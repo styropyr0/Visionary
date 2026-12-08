@@ -465,6 +465,57 @@ export const GUIDE: GuideSection[] = [
     ],
   },
   {
+    id: "jobs",
+    group: "Background",
+    title: "Jobs",
+    route: "jobs",
+    intro: "Every background job run: what failed, what was retried or gave up, how long runs take and how long they waited in the queue.",
+    steps: [
+      {
+        title: "Record your jobs",
+        text: "Wrap each job in the SDK's job helper, or add the hook for Celery, RQ, Sidekiq, ActiveJob, BullMQ, Spring, Hangfire or asynq. **Help** has each language's code. Queries and calls inside a job become its spans, so a run opens as its own trace.",
+      },
+      {
+        title: "Find what is failing",
+        text: "Jobs with failures sort first. **Failed** counts every failed attempt, retried or not; **Gave up** counts runs that failed on their last attempt, where the work never happened. When the last run failed, the row says when the job last succeeded.",
+      },
+      {
+        title: "Spot too few workers",
+        text: "**Wait p95** is the time from being queued to starting. Waits that grow while durations stay flat mean the workers can't keep up; check the queue on **Queues**.",
+      },
+    ],
+  },
+  {
+    id: "queues",
+    group: "Background",
+    title: "Queues",
+    route: "queues",
+    intro: "Your message brokers' health and every queue's depth, consumers and rates: RabbitMQ, Redis-backed queues and Kafka consumer lag.",
+    steps: [
+      {
+        title: "Connect a broker",
+        text: "Give the host agent a read-only user's URL in `VISIONARY_AGENT_QUEUES`, for example `rabbitmq://monitor:…@mq:15672?name=orders` or `redis://redis:6379?name=jobs`. RabbitMQ needs only the monitoring tag; **Help** has the commands.",
+      },
+      {
+        title: "Read a queue",
+        text: "**Waiting** is messages not yet delivered (Kafka: the consumer group's lag), **In progress** is delivered but not acknowledged, and **Oldest** is how long the head message has waited. A queue with messages waiting and no consumers is flagged.",
+      },
+    ],
+  },
+  {
+    id: "cron",
+    group: "Background",
+    title: "Cron",
+    route: "cron",
+    intro: "Whether each scheduled job, backup or task ran on time and succeeded.",
+    steps: [
+      {
+        title: "Add a cron monitor",
+        text: "**New cron monitor** asks for the job's schedule, every N minutes or a cron expression in its time zone, and a grace time. Then call its secret URL from the job: `/start` before it runs, and the exit code or `/fail` after. They are Uptime heartbeat checks, so they alert and open incidents like any check.",
+      },
+    ],
+  },
+  {
     id: "uptime",
     group: "Reliability",
     title: "Uptime",

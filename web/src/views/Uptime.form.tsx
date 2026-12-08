@@ -66,12 +66,14 @@ interface Props {
   onClose: () => void;
   onSaved: (c: UptimeCheck) => void;
   onDeleted?: () => void;
+  /** The kind a new check starts as. */
+  kind?: CheckKind;
 }
 
 /** Create or edit a check. Masked header values stay masked unless retyped. */
-export function CheckDrawer({ check, onClose, onSaved, onDeleted }: Props) {
+export function CheckDrawer({ check, onClose, onSaved, onDeleted, kind }: Props) {
   const toast = useToast();
-  const [form, setForm] = useState<CheckInput>(() => (check ? { ...BLANK, ...check, locations: check.locations?.length ? check.locations : ["server"] } : { ...BLANK }));
+  const [form, setForm] = useState<CheckInput>(() => (check ? { ...BLANK, ...check, locations: check.locations?.length ? check.locations : ["server"] } : kind && kind !== "http" ? { ...BLANK, kind, ...kindDefaults(kind) } : { ...BLANK }));
   const [headers, setHeaders] = useState<{ k: string; v: string }[]>(() => Object.entries(check?.headers ?? {}).map(([k, v]) => ({ k, v })));
   const [steps, setSteps] = useState<BrowserStep[]>(() => (check?.steps?.length ? check.steps : FIRST_STEPS));
   const [secrets, setSecrets] = useState<{ k: string; v: string }[]>(() => Object.entries(check?.secrets ?? {}).map(([k, v]) => ({ k, v })));

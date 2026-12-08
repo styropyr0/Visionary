@@ -32,7 +32,7 @@ dialect filters the same way. `user_id` is text in PostgreSQL and MySQL
 ## Tables
 
 Create them at startup with the exact SQL in `sdks/go/schema/<dialect>/requests.sql`,
-`system.sql` and `telemetry.sql` (`logs.sql` and `metrics.sql` as their sections say), statement by statement (split on `;`). Ship copies inside each
+`system.sql` and `telemetry.sql` (`logs.sql`, `metrics.sql` and `jobs.sql` as their sections say), statement by statement (split on `;`). Ship copies inside each
 SDK package; do not hand-edit the schema. MySQL has no `CREATE INDEX IF NOT
 EXISTS`: ignore error 1061 (duplicate key name) when creating indexes.
 
@@ -1004,6 +1004,57 @@ A separate background worker, like logs: the same batching (a batch or 3 s,
 retries), a queue of 20000 rows, dropped and counted when full. On shutdown,
 write the last interval before flushing. With `VISIONARY_LOG_RETENTION_DAYS`
 set it also purges `metrics` the same way.
+
+## Job runs (`job_runs`)
+
+Background work that is its own unit, not part of a request: a queued job,
+a scheduled task, a consumer handling one message. Create the table with
+`jobs.sql` when the app first records a run. One row per run, written when
+it ends (so a run still going is not visible yet).
+
+### API
+
+A wrapper runs the function, times it and writes the row; it returns or
+re-raises what the function did:
+
+- Go: `visionary.Job(ctx, name, func(ctx context.Context) error, opts...)`
+- Node: `visionary.job(name, async () => ..., opts?)`
+- Python: `@visionary.job(name)` and `with visionary.job_run(name):`
+- Ruby: `Visionary.job(name, **opts) { ... }`
+- Java: `Visionary.job(name, callable, opts)`
+- .NET: `Visionary.Job(name, async ct => ..., opts)`
+
+Options: `queue`, `run_id`, `attempt`, `max_attempts`, `enqueued_at`,
+`parent_request_id`, `args`. Framework hooks (Celery, RQ, Sidekiq,
+ActiveJob, BullMQ, Spring, Hangfire, asynq) fill them from the framework.
+
+### Columns
+
+- `created_at` when the run started; `ended_at` when it ended;
+  `duration_ms` the difference.
+- `service`, `instance`, `version` as on every row.
+- `name` the job (the class, task or handler name, never with arguments),
+  up to 255; `queue` and `run_id` when known.
+- `attempt` 1 for the first try.
+- `status`: `ok`; `failed` (no retry is known to follow); `retrying` (failed
+  and `attempt < max_attempts`, or the framework says it will retry);
+  `dead` (failed on the last attempt); `timeout` (the framework's time
+  limit). Without `max_attempts` a failure is `failed`.
+- `wait_ms` from `enqueued_at` to the start, when known, never negative.
+- `error`, `error_type` the exception's message (clipped to 2000) and type.
+  A failed run is also captured in `errors` with `route` = `job:` + name and
+  the run's `request_id`, so Errors groups it and links back.
+- `request_id` a new id per run, used as the run's trace: spans recorded
+  inside the wrapper carry it as their `request_id`, like a request's.
+  `parent_request_id` the request that enqueued it, when the framework
+  carries it (pass it in the job's headers or metadata).
+- `args` empty unless `VISIONARY_JOB_ARGS=true`: then the arguments as JSON,
+  redacted with the request body rules and clipped to 2 KB.
+
+### Writer
+
+The request writer's queue and batching; job rows are few next to requests.
+With `VISIONARY_LOG_RETENTION_DAYS` set it also purges `job_runs`.
 
 ## Client ingest API (browser and mobile)
 

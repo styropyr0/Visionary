@@ -483,6 +483,37 @@ export default defineConfig({
     any: { code: `curl -fsSL https://raw.githubusercontent.com/styropyr0/Visionary/main/deploy/agent/install.sh \\
   | sudo VISIONARY_URL=${origin} VISIONARY_KEY=<server key> sh` },
   },
+  jobs: {
+    id: "jobs",
+    title: "Record your background jobs",
+    intro:
+      "Wrap each job in the SDK's job helper, or add the hook for your job framework. Every run writes one row when it ends: the job's name, queue, attempt, how long it ran, how long it waited after being queued, and whether it succeeded, failed and will be retried, or gave up. A failure also shows on Errors. Queries and calls made inside the job are its spans, so a run opens as its own trace. Arguments are not stored unless `VISIONARY_JOB_ARGS=true`, and then redacted like request bodies.",
+    langs: {
+      go: {
+        note: "The agent from `visionary.New` as in step 1. `Job` returns the function's error. Options name the queue and attempt when your queue library knows them.",
+        code: `err := agent.Job(ctx, "SendInvoice", func(ctx context.Context) error {
+	return sendInvoice(ctx, id) // queries here are the run's spans
+}, visionary.JobQueue("mail"), visionary.JobAttempt(attempt, 5))`,
+      },
+    },
+  },
+  queues: {
+    id: "queues",
+    title: "Watch your message brokers",
+    intro:
+      "The host agent reads each broker's own statistics every 15 s with a read-only user: for RabbitMQ the management API (each queue's ready and unacknowledged messages, consumers, publish and deliver rates and the oldest message's age, and the node's memory and disk alarms); for Redis the queues Sidekiq, BullMQ, Celery and RQ keep there, found by their key names, plus `queues=` for others; for Kafka each consumer group's lag per topic. Run it on any machine that reaches the broker. Every reading is also a metric (`queue_depth`, `queue_consumers`, `queue_lag`…), so dashboards and metric alerts work on it.",
+    any: {
+      label: "The agent's environment",
+      code: `# space- or comma-separated; name= labels one
+VISIONARY_AGENT_QUEUES="rabbitmq://monitor:<password>@mq:15672?name=orders redis://:<password>@redis:6379/0?name=jobs kafka://kafka:9092?name=events"
+VISIONARY_AGENT_QUEUE_INTERVAL=15s
+
+# RabbitMQ: a user with the monitoring tag only
+rabbitmqctl add_user monitor '<password>'
+rabbitmqctl set_user_tags monitor monitoring
+rabbitmqctl set_permissions -p / monitor '' '' ''`,
+    },
+  },
   dbactivity: {
     id: "dbactivity",
     title: "Watch your databases",
@@ -1128,6 +1159,38 @@ export const HELP: Record<Route, PageHelp> = {
       "A check that runs from several locations shows a dot per location in the list, and By location on its page: each location's uptime and response time. Its state combines them by its rule; Not reporting means a location is stale and left out.",
     ],
     setup: ["checks", "apicheck", "browsercheck", "netcheck", "heartbeat", "locations", "cichecks", "playwright", "statuspage"],
+  },
+  jobs: {
+    title: "Jobs",
+    tip: "Every background job run: what failed, what was retried or gave up, how long runs take and how long they wait in the queue.",
+    what: "The runs your services' job workers recorded through the SDK's job helper or framework hooks, one row per job name and service: runs in the range, how many failed (retried or not), p50 and p95 duration, p95 wait from being queued to starting, and the last run with the last success when the last run failed. The tiles add up all jobs. Jobs with failures sort first.",
+    read: [
+      "Failed counts every failed attempt, including those that were retried and later succeeded; Gave up counts runs that failed on their last attempt, where the work did not happen.",
+      "Wait is the time between being queued and starting, when the framework tells the SDK when the job was queued. Waits that grow while durations stay flat mean too few workers.",
+      "A run is written when it ends, so a job still running shows on its next run. For scheduled jobs, a cron monitor tells you when a run never started at all.",
+    ],
+    setup: ["sdk", "jobs"],
+  },
+  queues: {
+    title: "Queues",
+    tip: "Your message brokers' health and every queue's depth, consumers and rates: RabbitMQ, Redis-backed queues and Kafka consumer lag.",
+    what: "The brokers the host agent reads, each with whether it answered, its alarms, connections and memory, and below them every queue at the latest reading: messages waiting, messages being worked on, consumers, rates in and out, and how long the oldest message has waited. Queues with messages waiting and no consumers, or with dead messages, are flagged.",
+    read: [
+      "Waiting is RabbitMQ's ready count, the length of a Redis queue, or a Kafka consumer group's lag; In progress is delivered but not yet acknowledged.",
+      "In faster than out for a while means the queue grows: add consumers or find why they are slow on Jobs.",
+      "Not reporting means the agent has not sent the broker for 10 minutes; Unreachable means the agent could not connect to it.",
+    ],
+    setup: ["agent", "queues"],
+  },
+  cron: {
+    title: "Cron",
+    tip: "Scheduled work: whether each cron job, backup or scheduled task ran on time and succeeded.",
+    what: "Cron monitors are Uptime heartbeat checks: your job calls a secret URL when it starts and when it ends, and the monitor knows its schedule, every N minutes or a cron expression in its time zone, with a grace time. Each shows its state, the schedule, 90 days of runs and the last ping. Click one for its pings, durations and incidents on Uptime.",
+    read: [
+      "Down means a ping is later than the schedule plus the grace time, the job reported a failure, or a started job did not finish within the grace time.",
+      "They alert and open incidents like any Uptime check, through the rule that covers them.",
+    ],
+    setup: ["heartbeat", "jobs"],
   },
   ci: {
     title: "CI",

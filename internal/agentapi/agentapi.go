@@ -49,6 +49,67 @@ type Report struct {
 	// Databases are the database servers the agent samples
 	// (VISIONARY_AGENT_DATABASES); nil when none is configured.
 	Databases []Database `json:"databases,omitempty"`
+	// Brokers are the message brokers the agent samples
+	// (VISIONARY_AGENT_QUEUES); nil when none is configured.
+	Brokers []Broker `json:"brokers,omitempty"`
+}
+
+// Broker is one message broker's health and queues, sampled every
+// queue-interval since the previous report.
+type Broker struct {
+	// Name labels it: the URL's name= parameter, else host:port. Same
+	// characters as Database.Server.
+	Name string `json:"name"`
+	// Kind is rabbitmq, redis or kafka.
+	Kind    string `json:"kind"`
+	Version string `json:"version,omitempty"`
+	// Notes say what could not be read and why.
+	Notes   []string       `json:"notes,omitempty"`
+	Samples []BrokerSample `json:"samples,omitempty"`
+}
+
+// BrokerSample is one read of a broker: its health and every queue seen.
+type BrokerSample struct {
+	At string `json:"at"`
+	// Up is false when the broker could not be reached; Alarms are what it
+	// reports wrong, e.g. "memory", "disk" (RabbitMQ) or "maxmemory" (Redis).
+	Up     bool     `json:"up"`
+	Alarms []string `json:"alarms,omitempty"`
+	// Connections and Channels are client connections now (channels:
+	// RabbitMQ only); MemoryBytes is the broker's own memory use.
+	Connections *int64        `json:"connections,omitempty"`
+	Channels    *int64        `json:"channels,omitempty"`
+	MemoryBytes *int64        `json:"memory_bytes,omitempty"`
+	Queues      []QueueSample `json:"queues,omitempty"`
+}
+
+// MaxQueues is how many queues one broker sample may carry; the agent keeps
+// the deepest.
+const MaxQueues = 500
+
+// QueueSample is one queue (a Kafka consumer group on a topic, a Sidekiq or
+// BullMQ queue in Redis) at one read. Counts not known for the kind are nil.
+type QueueSample struct {
+	// Name is the queue, or "topic/group" for Kafka; VHost RabbitMQ's.
+	Name  string `json:"name"`
+	VHost string `json:"vhost,omitempty"`
+	// Ready waits to be delivered; Unacked is delivered and being worked on;
+	// Delayed is scheduled for later; Dead gave up (dead-letter, Sidekiq's
+	// dead set, BullMQ failed); Retry waits to be retried.
+	Ready   *int64 `json:"ready,omitempty"`
+	Unacked *int64 `json:"unacked,omitempty"`
+	Delayed *int64 `json:"delayed,omitempty"`
+	Retry   *int64 `json:"retry,omitempty"`
+	Dead    *int64 `json:"dead,omitempty"`
+	// Lag is a Kafka consumer group's messages behind the topic's end.
+	Lag       *int64 `json:"lag,omitempty"`
+	Consumers *int64 `json:"consumers,omitempty"`
+	// Rates are per second over the sample interval.
+	PublishRate *float64 `json:"publish_rate,omitempty"`
+	DeliverRate *float64 `json:"deliver_rate,omitempty"`
+	AckRate     *float64 `json:"ack_rate,omitempty"`
+	// OldestAgeS is how long the head message has waited.
+	OldestAgeS *float64 `json:"oldest_age_s,omitempty"`
 }
 
 // Database is what one database server ran since the previous report.
