@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -27,6 +28,11 @@ type HeartbeatConfig struct {
 	Timezone string `json:"timezone,omitempty"`
 	GraceS   int    `json:"grace_s"`
 	Token    string `json:"token,omitempty"`
+	// Job binds the check to a job the SDKs record in job_runs, by name and
+	// optionally service: each run counts as a ping, success or failure,
+	// so a scheduled job needs no URL to call.
+	Job        string `json:"job,omitempty"`
+	JobService string `json:"job_service,omitempty"`
 }
 
 const (
@@ -46,6 +52,10 @@ func newHeartbeatToken() string {
 
 func (h *HeartbeatConfig) normalize(old *HeartbeatConfig) error {
 	h.Cron, h.Timezone = strings.TrimSpace(h.Cron), strings.TrimSpace(h.Timezone)
+	h.Job, h.JobService = clip(strings.TrimSpace(h.Job), 255), clip(strings.TrimSpace(h.JobService), 128)
+	if h.Job == "" {
+		h.JobService = ""
+	}
 	switch {
 	case h.Cron != "" && h.PeriodS != 0:
 		return errors.New("give a period or a cron schedule, not both")
@@ -140,6 +150,77 @@ func (s *Server) lastHeartbeats(ctx context.Context, id int64) (heartbeatPings, 
 	return p, nil
 }
 
+// jobFailed are the job_runs statuses that end a run without the work done;
+// retrying is not one, since the job will run again.
+var jobFailed = []string{"failed", "dead", "timeout"}
+
+// jobPings reads a bound job's latest runs as pings.
+func (s *Server) jobPings(ctx context.Context, h *HeartbeatConfig) (heartbeatPings, error) {
+	var p heartbeatPings
+	where, args := " WHERE name = ?", []any{h.Job}
+	if h.JobService != "" {
+		where, args = where+" AND service = ?", append(args, h.JobService)
+	}
+	rows, err := s.db.Query(ctx, `SELECT status, MAX(created_at) FROM job_runs`+where+` GROUP BY status`, args...)
+	if err != nil {
+		if missingTable(err, "job_runs") {
+			return p, nil
+		}
+		return p, err
+	}
+	failed := map[string]bool{}
+	for _, st := range jobFailed {
+		failed[st] = true
+	}
+	for _, row := range rows.Rows {
+		t, err := time.Parse(tsLayout, toString(row[1]))
+		if err != nil {
+			continue
+		}
+		switch st := toString(row[0]); {
+		case st == "ok" && t.After(p.success):
+			p.success = t
+		case failed[st] && t.After(p.fail):
+			p.fail = t
+		}
+	}
+	if !p.fail.IsZero() && p.fail.After(p.success) {
+		r, err := s.db.Query(ctx, `SELECT error FROM job_runs`+where+` AND created_at = ? LIMIT 1`, append(args, p.fail.Format(tsLayout))...)
+		if err == nil && len(r.Rows) > 0 {
+			p.failMessage = toString(r.Rows[0][0])
+		}
+	}
+	if !p.success.IsZero() {
+		r, err := s.db.Query(ctx, `SELECT duration_ms FROM job_runs`+where+` AND created_at = ? AND status = 'ok' LIMIT 1`, append(args, p.success.Format(tsLayout))...)
+		if err == nil && len(r.Rows) > 0 {
+			if v, ok := asFloat(r.Rows[0][0]); ok {
+				p.durationMs = &v
+			}
+		}
+	}
+	return p, nil
+}
+
+// checkPings are a heartbeat check's latest pings: its URL's, and its bound
+// job's runs, the newer of each kind winning.
+func (s *Server) checkPings(ctx context.Context, c UptimeCheck) (heartbeatPings, error) {
+	p, err := s.lastHeartbeats(ctx, c.ID)
+	if err != nil || c.Heartbeat == nil || c.Heartbeat.Job == "" {
+		return p, err
+	}
+	j, err := s.jobPings(ctx, c.Heartbeat)
+	if err != nil {
+		return p, err
+	}
+	if j.success.After(p.success) {
+		p.success, p.durationMs = j.success, j.durationMs
+	}
+	if j.fail.After(p.fail) {
+		p.fail, p.failCode, p.failMessage = j.fail, nil, j.failMessage
+	}
+	return p, nil
+}
+
 type heartbeatVerdict struct {
 	ok      bool
 	waiting bool
@@ -186,7 +267,7 @@ func (h *HeartbeatConfig) verdict(p heartbeatPings, created, now time.Time) hear
 
 func (s *Server) heartbeatResult(ctx context.Context, c UptimeCheck, now time.Time) uptimeResult {
 	res := uptimeResult{CreatedAt: now.UTC().Format(tsLayout)}
-	p, err := s.lastHeartbeats(ctx, c.ID)
+	p, err := s.checkPings(ctx, c)
 	if err != nil {
 		res.Error = "could not read the pings"
 		res.Skip = res.Error
@@ -345,7 +426,7 @@ func (s *Server) handleHeartbeatView(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	p, err := s.lastHeartbeats(ctx, c.ID)
+	p, err := s.checkPings(ctx, c)
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -362,6 +443,18 @@ WHERE check_id = ? AND created_at >= ? AND created_at < ? ORDER BY created_at DE
 	pings := make([]map[string]any, 0, len(rows.Rows))
 	for _, row := range rows.Rows {
 		pings = append(pings, map[string]any{"created_at": toString(row[0]), "kind": toString(row[1]), "exit_code": row[2], "message": toString(row[3]), "duration_ms": row[4]})
+	}
+	if h := c.Heartbeat; h.Job != "" {
+		runs, err := s.jobRunPings(ctx, h, tr)
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		pings = append(pings, runs...)
+		sort.SliceStable(pings, func(i, j int) bool { return pings[i]["created_at"].(string) > pings[j]["created_at"].(string) })
+		if len(pings) > heartbeatMaxPings {
+			pings = pings[:heartbeatMaxPings]
+		}
 	}
 	ts := func(t time.Time) string {
 		if t.IsZero() {
@@ -384,6 +477,36 @@ WHERE check_id = ? AND created_at >= ? AND created_at < ? ORDER BY created_at DE
 		out["path"] = "/api/heartbeat/" + c.Heartbeat.Token
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// jobRunPings are a bound job's runs in the range, shaped as pings; a retried
+// failure is shown as one, with the retry in its message.
+func (s *Server) jobRunPings(ctx context.Context, h *HeartbeatConfig, tr timeRange) ([]map[string]any, error) {
+	where, args := " WHERE name = ? AND created_at >= ? AND created_at < ?", []any{h.Job, tr.From.UTC().Format(tsLayout), tr.To.UTC().Format(tsLayout)}
+	if h.JobService != "" {
+		where, args = where+" AND service = ?", append(args, h.JobService)
+	}
+	rows, err := s.db.Query(ctx, `SELECT created_at, status, error, duration_ms, trace_id FROM job_runs`+where+
+		` ORDER BY created_at DESC LIMIT `+strconv.Itoa(heartbeatMaxPings), args...)
+	if err != nil {
+		if missingTable(err, "job_runs") {
+			return nil, nil
+		}
+		return nil, err
+	}
+	out := make([]map[string]any, 0, len(rows.Rows))
+	for _, row := range rows.Rows {
+		kind, msg := "success", ""
+		if st := toString(row[1]); st != "ok" {
+			kind, msg = "fail", toString(row[2])
+			if st == "retrying" {
+				msg = "will be retried: " + msg
+			}
+		}
+		out = append(out, map[string]any{"created_at": toString(row[0]), "kind": kind, "exit_code": nil, "message": clip(msg, heartbeatMaxMessage),
+			"duration_ms": row[3], "source": "job", "trace_id": toString(row[4])})
+	}
+	return out, nil
 }
 
 func (s *Server) handleHeartbeatToken(w http.ResponseWriter, r *http.Request) {

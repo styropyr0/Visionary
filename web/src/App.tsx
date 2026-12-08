@@ -11,6 +11,9 @@ import { loadPrefs, prefs } from "./lib/prefs";
 import { MetaContext } from "./lib/meta";
 import { clearSession, refreshSession } from "./lib/team";
 import { Explore } from "./views/Explore";
+import { Jobs } from "./views/Jobs";
+import { Queues } from "./views/Queues";
+import { Cron } from "./views/Cron";
 import { Login } from "./views/Login";
 import { Logs } from "./views/Logs";
 import { AppLogs } from "./views/AppLogs";
@@ -210,6 +213,9 @@ export function App() {
             {route === "frontend" && <Frontend />}
             {route === "uptime" && <Uptime />}
             {route === "ci" && <CI />}
+            {route === "jobs" && <Jobs />}
+            {route === "queues" && <Queues />}
+            {route === "cron" && <Cron />}
             {route === "security" && <Security />}
             {route === "dashboards" && <Dashboards />}
             {route === "alerts" && <Alerts meta={meta.data} />}

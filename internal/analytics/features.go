@@ -32,6 +32,7 @@ import (
 //	             PromQL and the Prometheus HTTP API (promql*.go)
 //	sso.go       single sign-on (OIDC, SAML) and SCIM provisioning
 //	ci.go        CI pipelines, jobs and tests: GitHub Actions webhook, JUnit, flaky tests
+//	jobs.go      background job runs, message brokers and their queues
 //	replay.go    session replay recorded by the browser SDK
 //	leases.go    several replicas on one database: which one runs each job
 //	workspaces.go workspaces: people scoped to sets of services
@@ -41,7 +42,7 @@ import (
 // after the core tables exist.
 func (s *Server) featureSchemas() []string {
 	var out []string
-	for _, f := range [][]string{s.telemetrySchema(), s.alertsSchema(), s.uptimeSchema(), s.uptimeBrowserSchema(), s.uptimeLocationsSchema(), s.uptimeTagsSchema(), s.uptimeRunsSchema(), s.uptimePlaywrightSchema(), s.uptimeKindsSchema(), s.rollupsSchema(), s.rumSchema(), s.teamSchema(), s.hostsSchema(), s.insightsSchema(), s.settingsSchema(), s.accountsSchema(), s.securitySchema(), s.securityBlocksSchema(), s.securityPostureSchema(), s.applogsSchema(), s.tracesSchema(), s.incidentsSchema(), s.metricsSchema(), s.scimSchema(), s.ciSchema(), s.replaySchema(), s.q.leasesSchema(), s.workspacesSchema(), s.rateLimitSchema()} {
+	for _, f := range [][]string{s.telemetrySchema(), s.alertsSchema(), s.uptimeSchema(), s.uptimeBrowserSchema(), s.uptimeLocationsSchema(), s.uptimeTagsSchema(), s.uptimeRunsSchema(), s.uptimePlaywrightSchema(), s.uptimeKindsSchema(), s.rollupsSchema(), s.rumSchema(), s.teamSchema(), s.hostsSchema(), s.insightsSchema(), s.settingsSchema(), s.accountsSchema(), s.securitySchema(), s.securityBlocksSchema(), s.securityPostureSchema(), s.applogsSchema(), s.tracesSchema(), s.incidentsSchema(), s.metricsSchema(), s.scimSchema(), s.ciSchema(), s.jobsSchema(), s.replaySchema(), s.q.leasesSchema(), s.workspacesSchema(), s.rateLimitSchema()} {
 		out = append(out, f...)
 	}
 	return out
@@ -69,6 +70,7 @@ func (s *Server) featureRoutes(mux *http.ServeMux) {
 	s.metricsRoutes(mux)
 	s.ssoRoutes(mux)
 	s.ciRoutes(mux)
+	s.jobsRoutes(mux)
 	s.replayRoutes(mux)
 	s.replicasRoutes(mux)
 	s.workspacesRoutes(mux)
@@ -108,7 +110,7 @@ func (s *Server) featurePrompt() string {
 	var parts []string
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	for _, p := range []string{s.telemetryPrompt(), s.rumPrompt(), s.alertsPrompt(), s.uptimePrompt(), s.rollupsPrompt(), s.hostsPrompt(), s.securityPrompt(), s.applogsPrompt(), s.tracesPrompt(), s.incidentsPrompt(), s.metricsPrompt(), s.ciPrompt(), s.ownTablesPrompt(ctx)} {
+	for _, p := range []string{s.telemetryPrompt(), s.rumPrompt(), s.alertsPrompt(), s.uptimePrompt(), s.rollupsPrompt(), s.hostsPrompt(), s.securityPrompt(), s.applogsPrompt(), s.tracesPrompt(), s.incidentsPrompt(), s.metricsPrompt(), s.ciPrompt(), jobsPrompt, s.ownTablesPrompt(ctx)} {
 		if p = strings.TrimSpace(p); p != "" {
 			parts = append(parts, p)
 		}

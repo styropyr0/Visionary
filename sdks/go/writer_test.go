@@ -1,6 +1,7 @@
 package visionary
 
 import (
+	"context"
 	"io"
 	"log/slog"
 	"strings"
@@ -55,4 +56,15 @@ func TestWriterD1OneRowPerStatement(t *testing.T) {
 func columnsOf(sql string) []string {
 	open, close := strings.Index(sql, "("), strings.Index(sql, ")")
 	return strings.Split(sql[open+1:close], ", ")
+}
+
+func TestCloseWithoutStartReturns(t *testing.T) {
+	w := jobAgent(&fakeStore{}).writer
+	done := make(chan struct{})
+	go func() { w.close(context.Background()); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("close blocked on a writer that never started")
+	}
 }

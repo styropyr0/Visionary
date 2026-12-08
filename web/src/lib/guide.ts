@@ -465,6 +465,91 @@ export const GUIDE: GuideSection[] = [
     ],
   },
   {
+    id: "jobs",
+    group: "Background",
+    title: "Jobs",
+    route: "jobs",
+    intro: "Every background job run: what failed, what was retried or gave up, how long runs take and how long they waited in the queue.",
+    shot: "jobs",
+    caption: "Six jobs over a day; the report job fails most, so it sorts first.",
+    steps: [
+      {
+        title: "Record your jobs",
+        text: "Wrap each job in the SDK's job helper, or add the hook for Celery, RQ, Sidekiq, ActiveJob, BullMQ, Spring, Hangfire or asynq. **Help** has each language's code. Queries and calls inside a job become its spans, so a run opens as its own trace.",
+      },
+      {
+        title: "Find what is failing",
+        text: "Jobs with failures sort first. **Failed** counts every failed attempt, retried or not; **Gave up** counts runs that failed on their last attempt, where the work never happened. When the last run failed, the row says when the job last succeeded.",
+      },
+      {
+        title: "Open a job",
+        text: "Click a job for its runs by outcome and its p50 and p95 duration over the range, **Why it failed** with each error and how often it happened, and its latest runs with the attempt, how long each waited and on which worker. **Trace** opens a run with its queries and calls.",
+        shot: "jobs-run",
+        caption: "One job: outcomes, durations, the error behind its failures and its latest runs.",
+      },
+      {
+        title: "Spot too few workers",
+        text: "**Wait p95** is the time from being queued to starting. Waits that grow while durations stay flat mean the workers can't keep up; check the queue on **Queues**.",
+      },
+    ],
+  },
+  {
+    id: "queues",
+    group: "Background",
+    title: "Queues",
+    route: "queues",
+    intro: "Your message brokers' health and every queue's depth, consumers and rates: RabbitMQ, Redis-backed queues and Kafka consumer lag.",
+    shot: "queues",
+    caption: "Three brokers; four queues need attention and sort first.",
+    steps: [
+      {
+        title: "Connect a broker",
+        text: "Give the host agent a read-only user's URL in `VISIONARY_AGENT_QUEUES`, for example `rabbitmq://monitor:…@mq:15672?name=orders`, `redis://redis:6379?name=jobs` or `kafka://k1:9092,k2:9092?name=events`. In Redis it finds Sidekiq, BullMQ, RQ and Celery queues and streams' consumer groups by their keys; in Kafka every consumer group is a queue with its lag. **Help** has the users and options.",
+      },
+      {
+        title: "Read a queue",
+        text: "**Waiting** is messages not yet delivered (Kafka: the consumer group's lag) with its trend over the range beside it, **Trend** is how fast it grows or shrinks now, **In progress** is delivered but not acknowledged, **Oldest** is how long the head message has waited and **Empties in** is when it will be empty at its current pace.",
+      },
+      {
+        title: "Find the queues in trouble",
+        text: "Flags mark queues with messages and no consumers, queues growing fast, old messages, dead letters and Kafka groups far behind; flagged queues sort first. **Needs attention** shows only them, **Find a queue** searches by name and the broker list narrows to one broker.",
+      },
+      {
+        title: "Open a queue",
+        text: "Click a queue for what each flag means and what to do, its messages, rates in and out, consumers and oldest message over the range, and the jobs that ran from it, when your jobs pass their queue to the SDK. The time range in the top bar sets how far back.",
+        shot: "queues-queue",
+        caption: "A queue with no consumers: messages pile up and age.",
+      },
+      {
+        title: "Check a broker",
+        text: "Click a broker card for the share of reads that reached it, its connections and memory over the range, and its queues; click one of them to open it.",
+        shot: "queues-broker",
+        caption: "A RabbitMQ broker over the last day.",
+      },
+    ],
+  },
+  {
+    id: "cron",
+    group: "Background",
+    title: "Cron",
+    route: "cron",
+    intro: "Whether each scheduled job, backup or task ran on time and succeeded.",
+    shot: "cron",
+    caption: "Two jobs on time and one that reported a failure.",
+    steps: [
+      {
+        title: "Add a cron monitor",
+        text: "**New cron monitor** asks how the job reports, its schedule (every N minutes or a cron expression in its time zone) and a grace time. If your services record the job with an SDK's job helper, pick **Its runs are recorded** and the job's name: every run counts, and one that fails for good marks the monitor down with its error. Otherwise call the monitor's secret URL from the job: `/start` before it runs, and the exit code or `/fail` after. They are Uptime heartbeat checks, so they alert and open incidents like any check.",
+        shot: "cron-form",
+        caption: "A new cron monitor: the schedule, the grace time and who hears when it is late.",
+      },
+      {
+        title: "Read a monitor",
+        text: "Each row shows the schedule, the last 90 days and the last ping. **Down** means a ping was late past its grace time, the job pinged `/fail` or a non-zero exit code, or a `/start` did not finish in time; the reason is under the last ping. Click a row for every ping and its incidents.",
+      },
+    ],
+  },
+  {
     id: "uptime",
     group: "Reliability",
     title: "Uptime",

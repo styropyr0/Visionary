@@ -403,7 +403,7 @@ agent, err := visionary.New(cfg)`,
     id: "heartbeat",
     title: "Watch a cron job with a heartbeat",
     intro:
-      "A heartbeat check is called by your job instead of calling it. Choose how often the job runs, every N minutes or hours or a cron expression in its time zone, and a grace time. After saving, the check shows its secret URL; call it with GET, POST or HEAD when the job succeeds. Add /start before the job to measure how long it runs, and /fail, or the exit code as /0 to /255, to report how it ended; a POST body up to 500 characters is kept as the message. The check is down when a ping is later than the schedule plus the grace time, when a job reports a failure, or when a started job does not finish within the grace time. New URL makes another one and stops the old. Runs from CI skip heartbeats, which only a ping can move.",
+      "A heartbeat check is called by your job instead of calling it. Choose how often the job runs, every N minutes or hours or a cron expression in its time zone, and a grace time. After saving, the check shows its secret URL; call it with GET, POST or HEAD when the job succeeds. Add /start before the job to measure how long it runs, and /fail, or the exit code as /0 to /255, to report how it ended; a POST body up to 500 characters is kept as the message. The check is down when a ping is later than the schedule plus the grace time, when a job reports a failure, or when a started job does not finish within the grace time. New URL makes another one and stops the old. Runs from CI skip heartbeats, which only a ping can move. A job your services record with an SDK's job helper needs no URL: choose Its runs are recorded and name the job (and optionally its service); each run counts as a ping, and a run that failed for good marks the check down with its error.",
     any: {
       note: "The URL needs no sign-in, so keep it like a password; unknown URLs get a plain 404, and pings are rate limited. It stays open when Settings → Security limits the dashboard to some addresses.",
       code: `0 3 * * * curl -fsS -m 10 --retry 3 ${origin}/api/heartbeat/<token>/start && /usr/local/bin/backup.sh; curl -fsS -m 10 --retry 3 ${origin}/api/heartbeat/<token>/$?`,
@@ -482,6 +482,41 @@ export default defineConfig({
       "The SDKs see the process they run in. The agent watches a whole Linux machine, app or not: CPU, memory, disks, processes, systemd services, Docker or Podman containers, SSH logins and open ports, and for Security new SSH keys, changes to system files (passwd, sudoers, cron, systemd units), suspicious processes and risky containers. It runs as a systemd service and posts here over HTTPS with a Server ingest key from Settings → API keys. It needs no database credentials, unless you also want it to read your databases' activity (Databases). The machine shows up in System within a minute, and its containers in Containers.",
     any: { code: `curl -fsSL https://raw.githubusercontent.com/styropyr0/Visionary/main/deploy/agent/install.sh \\
   | sudo VISIONARY_URL=${origin} VISIONARY_KEY=<server key> sh` },
+  },
+  jobs: {
+    id: "jobs",
+    title: "Record your background jobs",
+    intro:
+      "Wrap each job in the SDK's job helper, or add the hook for your job framework. Every run writes one row when it ends: the job's name, queue, attempt, how long it ran, how long it waited after being queued, and whether it succeeded, failed and will be retried, or gave up. A failure also shows on Errors. Queries and calls made inside the job are its spans, so a run opens as its own trace. Arguments are not stored unless `VISIONARY_JOB_ARGS=true`, and then redacted like request bodies.",
+    langs: {
+      go: {
+        note: "The agent from `visionary.New` as in step 1. `Job` returns the function's error. Options name the queue and attempt when your queue library knows them; `JobEnqueuedAt` gives the wait, `JobWillRetry` marks a failure the library will retry, and `JobParent` links the request that queued it. A poller returns `visionary.ErrNoWork` when it found nothing, and that run is not stored.",
+        code: `err := agent.Job(ctx, "SendInvoice", func(ctx context.Context) error {
+	return sendInvoice(ctx, id) // queries here are the run's spans
+}, visionary.JobQueue("mail"), visionary.JobAttempt(attempt, 5))`,
+      },
+    },
+  },
+  queues: {
+    id: "queues",
+    title: "Watch your message brokers",
+    intro:
+      "The host agent reads each broker's own statistics every 15 s with a read-only user, from any machine that reaches it. RabbitMQ: the management API, for each queue's ready and unacknowledged messages, consumers, rates and oldest message, and the nodes' memory and alarms; queues others dead-letter into, or named like `.dlq`, count as dead. Redis: the queues job libraries keep there, found by their keys (Sidekiq, BullMQ, RQ, Celery, and every stream's consumer groups with their lag), plus any key in `queues=`; lengths only. Kafka: each consumer group on each topic, with its lag, members and rates; `groups=` limits which. Every reading is also a metric (`queue_depth`, `queue_lag`, `queue_consumers`, `queue_oldest_seconds`, `broker_up`…), so dashboards and metric alerts work on it.",
+    any: {
+      label: "The agent's environment",
+      code: `# space- or comma-separated; name= labels one
+VISIONARY_AGENT_QUEUES="rabbitmq://monitor:<password>@mq:15672?name=orders redis://:<password>@redis:6379/0?name=jobs kafka://kafka:9092?name=events"
+VISIONARY_AGENT_QUEUE_INTERVAL=15s
+# options: redis namespace=, bull_prefix=, queues=, scan=false; kafka groups=, tls=true, sasl=plain
+
+# RabbitMQ: a user with the monitoring tag only
+rabbitmqctl add_user monitor '<password>'
+rabbitmqctl set_user_tags monitor monitoring
+rabbitmqctl set_permissions -p / monitor '' '' ''
+
+# Redis 6+: a user that can only read lengths
+ACL SETUSER visionary on ><password> ~* +info +scan +type +llen +zcard +scard +hlen +lindex +hget +smembers +xinfo`,
+    },
   },
   dbactivity: {
     id: "dbactivity",
@@ -1128,6 +1163,40 @@ export const HELP: Record<Route, PageHelp> = {
       "A check that runs from several locations shows a dot per location in the list, and By location on its page: each location's uptime and response time. Its state combines them by its rule; Not reporting means a location is stale and left out.",
     ],
     setup: ["checks", "apicheck", "browsercheck", "netcheck", "heartbeat", "locations", "cichecks", "playwright", "statuspage"],
+  },
+  jobs: {
+    title: "Jobs",
+    tip: "Every background job run: what failed, what was retried or gave up, how long runs take and how long they wait in the queue.",
+    what: "The runs your services' job workers recorded through the SDK's job helper or framework hooks, one row per job name and service: runs in the range, how many failed (retried or not), p50 and p95 duration, p95 wait from being queued to starting, and the last run with the last success when the last run failed. The tiles add up all jobs. Jobs with failures sort first.",
+    read: [
+      "Failed counts every failed attempt, including those that were retried and later succeeded; Gave up counts runs that failed on their last attempt, where the work did not happen.",
+      "Wait is the time between being queued and starting, when the framework tells the SDK when the job was queued. Waits that grow while durations stay flat mean too few workers.",
+      "A run is written when it ends, so a job still running shows on its next run. For scheduled jobs, a cron monitor tells you when a run never started at all.",
+    ],
+    setup: ["sdk", "jobs"],
+  },
+  queues: {
+    title: "Queues",
+    tip: "Your message brokers' health and every queue's depth, consumers and rates: RabbitMQ, Redis-backed queues and Kafka consumer lag.",
+    what: "Totals for every queue, a card per broker with whether it answered, its alarms, how many messages wait in it over the range, rates, connections and memory, and below them every queue at the latest reading: a trend of messages waiting over the range, how fast it grows or shrinks now, messages being worked on, consumers, rates in and out, how long the oldest message has waited and when the queue will be empty at its current pace. Queues that need attention sort first and are flagged.",
+    read: [
+      "Waiting is RabbitMQ's ready count, the length of a Redis queue, or a Kafka consumer group's lag; In progress is delivered but not yet acknowledged.",
+      "Trend is the change in messages waiting per minute over the last 10 minutes. Empties in divides what waits by how fast it has been shrinking, or by out minus in when there is no trend yet; Not draining means it is not getting shorter.",
+      "Flags: No consumers (messages wait and nothing reads them), Growing (over 10 a minute, and a real share of what waits), Old messages (the oldest has waited 5 minutes), Dead letters, and Consumer lag (a Kafka group 10,000 behind).",
+      "Click a broker for whether it answered, its connections and memory over the range, and its queues; click a queue for its messages, rates, consumers and oldest message over the range, and the jobs that ran from it.",
+      "Not reporting means the agent has not sent the broker for 10 minutes; Unreachable means the agent could not connect to it.",
+    ],
+    setup: ["agent", "queues"],
+  },
+  cron: {
+    title: "Cron",
+    tip: "Scheduled work: whether each cron job, backup or scheduled task ran on time and succeeded.",
+    what: "Cron monitors are Uptime heartbeat checks that know a job's schedule, every N minutes or a cron expression in its time zone, with a grace time. The job either calls a secret URL when it starts and ends, or is recorded by an SDK's job helper and the monitor watches its runs by name. Each shows its state, the schedule, 90 days of runs and the last ping. Click one for its pings or runs, durations and incidents on Uptime.",
+    read: [
+      "Down means a ping or successful run is later than the schedule plus the grace time, the job reported a failure (for a recorded job, a run that failed for good, not one that will be retried), or a started job did not finish within the grace time.",
+      "They alert and open incidents like any Uptime check, through the rule that covers them.",
+    ],
+    setup: ["heartbeat", "jobs"],
   },
   ci: {
     title: "CI",

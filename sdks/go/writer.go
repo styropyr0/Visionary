@@ -26,6 +26,7 @@ type writer struct {
 	db       store
 	ident    identity
 	logger   *slog.Logger
+	started  atomic.Bool
 	redact   *redactor
 	requests bool // api_logs is written (and purged)
 	// logsOnly marks the writer of app_logs, which purges only that table,
@@ -34,7 +35,7 @@ type writer struct {
 	metricsOnly bool
 	logSecrets  map[string]bool
 
-	insertRequest, insertSpan, insertError, insertLog, insertMetric string
+	insertRequest, insertSpan, insertError, insertLog, insertMetric, insertJob string
 
 	// queue holds *entry, *spanRecord and *errorRecord values.
 	queue   chan any
@@ -82,6 +83,7 @@ func newWriter(cfg RequestsConfig, requests bool, ident identity, db store, logg
 		insertError:   insertSQL("errors", errorColumns, sp),
 		insertLog:     insertSQL("app_logs", logColumns, sp),
 		insertMetric:  insertSQL("metrics", metricColumns, sp),
+		insertJob:     insertSQL("job_runs", jobColumns, sp),
 		queue:         make(chan any, cfg.QueueSize),
 		stop:          make(chan struct{}),
 		done:          make(chan struct{}),
@@ -89,6 +91,7 @@ func newWriter(cfg RequestsConfig, requests bool, ident identity, db store, logg
 }
 
 func (w *writer) start(ctx context.Context) {
+	w.started.Store(true)
 	go w.run()
 	if w.cfg.RetentionDays > 0 {
 		go w.runRetention(ctx)
@@ -112,6 +115,10 @@ func (w *writer) enqueue(row any) {
 
 func (w *writer) close(ctx context.Context) {
 	w.once.Do(func() { close(w.stop) })
+	// nothing drains the queue of a writer that never started
+	if !w.started.Load() {
+		return
+	}
 	select {
 	case <-w.done:
 	case <-ctx.Done():
@@ -195,6 +202,7 @@ func (w *writer) write(batch []any) {
 	errs := rowGroup{table: "errors", columns: errorColumns, insert: w.insertError}
 	logs := rowGroup{table: "app_logs", columns: logColumns, insert: w.insertLog}
 	metrics := rowGroup{table: "metrics", columns: metricColumns, insert: w.insertMetric}
+	jobs := rowGroup{table: "job_runs", columns: jobColumns, insert: w.insertJob}
 	for _, row := range batch {
 		switch r := row.(type) {
 		case *entry:
@@ -210,11 +218,16 @@ func (w *writer) write(batch []any) {
 			logs.rows = append(logs.rows, w.logParams(r))
 		case *metricRecord:
 			metrics.rows = append(metrics.rows, w.metricParams(r))
+		case *jobRecord:
+			jobs.rows = append(jobs.rows, w.jobParams(r))
+			for _, s := range r.spans {
+				spans.rows = append(spans.rows, w.spanParams(s))
+			}
 		}
 	}
 	d1 := w.db.stringParams()
 	var stmts []stmt
-	for _, g := range []*rowGroup{&reqs, &spans, &errs, &logs, &metrics} {
+	for _, g := range []*rowGroup{&reqs, &spans, &errs, &logs, &metrics, &jobs} {
 		stmts = g.statements(stmts, d1)
 	}
 	// D1 takes 50 statements a call, so a batch can need several calls, each
@@ -294,6 +307,7 @@ func (w *writer) runRetention(ctx context.Context) {
 	if w.requests {
 		tables = append(tables, "api_logs")
 	}
+	tables = append(tables, "job_runs")
 	if w.logsOnly {
 		tables = []string{"app_logs"}
 	}

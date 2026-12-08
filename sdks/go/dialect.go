@@ -31,6 +31,9 @@ func (d Dialect) LogsSchema() string { return d.schema("logs.sql") }
 // MetricsSchema returns the CREATE statements for the metrics table in d
 func (d Dialect) MetricsSchema() string { return d.schema("metrics.sql") }
 
+// JobsSchema returns the CREATE statements for job_runs in d
+func (d Dialect) JobsSchema() string { return d.schema("jobs.sql") }
+
 // SystemSchema returns the CREATE statements for system_metrics in d.
 func (d Dialect) SystemSchema() string { return d.schema("system.sql") }
 

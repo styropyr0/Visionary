@@ -154,6 +154,46 @@ performance_schema is off by default on MariaDB; without it there are no
 statement stats there. What a server does not allow shows as a note on its
 card in Visionary, with the grant that fixes it.
 
+## Message brokers
+
+The agent can read your message brokers' own statistics for the **Queues**
+page: each queue's waiting, in-progress, scheduled and dead messages,
+consumers, rates in and out and its oldest message, and each broker's health.
+Name them with URLs of a read-only user:
+
+```sh
+VISIONARY_AGENT_QUEUES="rabbitmq://monitor:<password>@mq:15672?name=orders redis://:<password>@redis:6379/0?name=jobs kafka://k1:9092,k2:9092?name=events"
+```
+
+Separate URLs with spaces or commas; `name=` labels a broker (default the
+first `host:port`). Every 15 s (`VISIONARY_AGENT_QUEUE_INTERVAL`,
+`-queue-interval`, at least 5 s) each broker is read on its own with a 10 s
+limit. Every reading is also a metric (`queue_depth`, `queue_in_progress`,
+`queue_dead`, `queue_lag`, `queue_consumers`, `queue_oldest_seconds`,
+`queue_published_per_second`, `queue_delivered_per_second`, `broker_up`,
+`broker_connections`, labelled `broker`, `kind` and `queue`).
+
+- **RabbitMQ** (`rabbitmq://`, `rabbitmqs://` or `tls=true` for HTTPS) uses
+  the management API on port 15672; a user with the `monitoring` tag and no
+  permissions is enough. Queues that others dead-letter into, and names
+  ending in `.dlq`, `-dlx`, `.dead` and the like, count as dead letters.
+- **Redis** (`redis://`, `rediss://`) has no queues of its own, so the agent
+  finds the layouts job libraries keep there: Sidekiq (`namespace=` for a
+  namespace), BullMQ (`bull_prefix=`, default `bull`), RQ, Celery's `celery`
+  list, every stream's consumer groups, and any list, sorted set or set named
+  in `queues=`. It reads lengths only, and finds BullMQ queues and streams
+  with a bounded `SCAN` every 5 minutes (`scan=false` turns that off). A
+  user that may run `INFO`, `SCAN`, `TYPE`, `LLEN`, `ZCARD`, `SCARD`, `HLEN`,
+  `LINDEX`, `HGET`, `SMEMBERS` and `XINFO` is enough:
+  `ACL SETUSER visionary on >password ~* +info +scan +type +llen +zcard +scard +hlen +lindex +hget +smembers +xinfo`.
+- **Kafka** (`kafka://`, `kafkas://` or `tls=true`) treats each consumer
+  group on each topic as a queue: its lag behind the end of the topic, the
+  members reading it, and how fast messages arrive and are committed.
+  `groups=billing,/^etl-/` reads only some groups; `sasl=plain` uses the
+  URL's user and password (over TLS).
+
+What the agent could not read shows as a note on the broker's card.
+
 ## Run it in a container
 
 The host install above is still the recommended way. Where a container is

@@ -135,6 +135,9 @@ func (s *Server) hostsRetention(ctx context.Context) {
 		if err := s.db.Exec(cctx, `DELETE FROM db_servers WHERE last_seen < ?`, cutoff); err != nil && ctx.Err() == nil && !missingTable(err, "db_servers") {
 			s.logger.Warn("db_servers retention", "err", err)
 		}
+		if err := s.db.Exec(cctx, `DELETE FROM queue_brokers WHERE last_seen < ?`, cutoff); err != nil && ctx.Err() == nil && !missingTable(err, "queue_brokers") {
+			s.logger.Warn("queue_brokers retention", "err", err)
+		}
 		cancel()
 		timer.Reset(6 * time.Hour)
 	}

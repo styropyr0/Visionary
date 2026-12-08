@@ -40,6 +40,8 @@ var dataKinds = []dataKind{
 		tables: []dataTable{{"system_metrics", true}}},
 	{Key: "metrics", Label: "Custom metrics", Description: "Counters, gauges and histograms from the SDKs, OpenTelemetry and Prometheus.", Service: true,
 		tables: []dataTable{{"metrics", true}}},
+	{Key: "jobs", Label: "Job runs", Description: "Background job runs with their outcomes and errors.", Service: true,
+		tables: []dataTable{{"job_runs", true}}},
 	{Key: "profiles", Label: "CPU profiles", Description: "Sampled CPU profiles and their flame graphs.", Service: true,
 		tables: []dataTable{{"profiles", true}}},
 	{Key: "releases", Label: "Deploys", Description: "Version starts: the deploy marks on charts.", Service: true,

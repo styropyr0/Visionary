@@ -5,6 +5,8 @@ import {
   Bell,
   Bookmark,
   BookOpen,
+  CalendarClock,
+  ListChecks,
   Bug,
   ChartLine,
   Database,
@@ -15,6 +17,7 @@ import {
   Boxes,
   LayoutDashboard,
   LayoutGrid,
+  Layers,
   LogOut,
   Logs,
   MonitorSmartphone,
@@ -58,6 +61,9 @@ export type Route =
   | "frontend"
   | "uptime"
   | "ci"
+  | "jobs"
+  | "queues"
+  | "cron"
   | "security"
   | "explore"
   | "applogs"
@@ -70,7 +76,7 @@ export type Route =
   | "settings"
   | "guide";
 
-export const ROUTES: Route[] = ["overview", "performance", "queries", "dependencies", "profiles", "system", "containers", "databases", "metrics", "errors", "frontend", "uptime", "ci", "security", "explore", "applogs", "logs", "traces", "dashboards", "saved", "alerts", "incidents", "settings", "guide"];
+export const ROUTES: Route[] = ["overview", "performance", "queries", "dependencies", "profiles", "system", "containers", "databases", "metrics", "errors", "frontend", "uptime", "ci", "jobs", "queues", "cron", "security", "explore", "applogs", "logs", "traces", "dashboards", "saved", "alerts", "incidents", "settings", "guide"];
 
 export const NAV: { group: string; items: { route: Route; label: string; icon: typeof LayoutDashboard }[] }[] = [
   {
@@ -99,6 +105,14 @@ export const NAV: { group: string; items: { route: Route; label: string; icon: t
       { route: "containers", label: "Containers", icon: Boxes },
       { route: "databases", label: "Databases", icon: DatabaseZap },
       { route: "metrics", label: "Metrics", icon: ChartLine },
+    ],
+  },
+  {
+    group: "Background",
+    items: [
+      { route: "jobs", label: "Jobs", icon: ListChecks },
+      { route: "queues", label: "Queues", icon: Layers },
+      { route: "cron", label: "Cron", icon: CalendarClock },
     ],
   },
   {

@@ -74,8 +74,10 @@ type config struct {
 	// how often to scan what fills the disks; 0 is off
 	storageEvery time.Duration
 
-	databases  []dbTarget
-	dbInterval time.Duration
+	databases     []dbTarget
+	dbInterval    time.Duration
+	queues        []queueTarget
+	queueInterval time.Duration
 
 	firewall      bool
 	firewallClear bool
@@ -133,6 +135,8 @@ func loadConfig(args []string) (config, error) {
 	fs.IntVar(&c.browserWorkers, "browser-workers", envInt("VISIONARY_AGENT_BROWSER_WORKERS", 1), "browser checks run at once in location mode (VISIONARY_AGENT_BROWSER_WORKERS)")
 	storage := fs.String("storage-scan", os.Getenv("VISIONARY_AGENT_STORAGE_SCAN"), `how often to find what fills the disks, at the lowest priority: a duration such as 6h, or "off" (VISIONARY_AGENT_STORAGE_SCAN, default 6h)`)
 	databases := fs.String("databases", os.Getenv("VISIONARY_AGENT_DATABASES"), "PostgreSQL and MySQL servers to watch: postgres:// or mysql:// URLs of a read-only monitoring user, separated by spaces or commas; name= labels one (VISIONARY_AGENT_DATABASES)")
+	queues := fs.String("queues", os.Getenv("VISIONARY_AGENT_QUEUES"), "message brokers to watch: rabbitmq://, redis:// or kafka:// URLs of a read-only user, separated by spaces or commas; name= labels one (VISIONARY_AGENT_QUEUES)")
+	fs.DurationVar(&c.queueInterval, "queue-interval", envDuration("VISIONARY_AGENT_QUEUE_INTERVAL", 15*time.Second), "how often to read the brokers, at least 5s (VISIONARY_AGENT_QUEUE_INTERVAL)")
 	fs.DurationVar(&c.dbInterval, "db-interval", envDuration("VISIONARY_AGENT_DB_INTERVAL", 15*time.Second), "how often to read the databases' sessions and locks, at least 5s (VISIONARY_AGENT_DB_INTERVAL)")
 	fs.BoolVar(&c.firewall, "firewall", envBool("VISIONARY_AGENT_FIREWALL", true), "block the IPs the server lists, with nftables or ipset and iptables (VISIONARY_AGENT_FIREWALL)")
 	fs.BoolVar(&c.firewallClear, "firewall-clear", false, "remove the agent's IP block rules and exit")
@@ -158,6 +162,12 @@ func loadConfig(args []string) (config, error) {
 	}
 	if c.dbInterval < 5*time.Second {
 		c.dbInterval = 5 * time.Second
+	}
+	if c.queues, err = parseQueues(*queues); err != nil {
+		return c, err
+	}
+	if c.queueInterval < 5*time.Second {
+		c.queueInterval = 5 * time.Second
 	}
 	c.url = strings.TrimRight(strings.TrimSpace(c.url), "/")
 	u, err := url.Parse(c.url)
@@ -225,11 +235,14 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 	if a.dbs != nil {
 		a.dbs.run(ctx)
 	}
+	if a.queues != nil {
+		a.queues.run(ctx)
+	}
 	fw := newFirewall(cfg, logger, hostRunner{})
 	go fw.run(ctx)
 	logger.Info("visionary-agent started", "version", version, "host", cfg.host, "server", cfg.url,
 		"interval", cfg.interval.String(), "report", cfg.report.String(), "security", cfg.security, "docker", fallbackStr(cfg.docker, "auto"), "gpu", cfg.gpu,
-		"logs", fallbackStr(strings.Join(cfg.logs, ","), "off"), "storage_scan", scanEveryText(cfg.storageEvery), "databases", len(cfg.databases), "firewall", fw.mode)
+		"logs", fallbackStr(strings.Join(cfg.logs, ","), "off"), "storage_scan", scanEveryText(cfg.storageEvery), "databases", len(cfg.databases), "brokers", len(cfg.queues), "firewall", fw.mode)
 
 	sampleT := time.NewTicker(cfg.interval)
 	defer sampleT.Stop()
