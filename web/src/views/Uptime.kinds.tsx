@@ -3,6 +3,7 @@ import { Select } from "../components/Select";
 import { formatMs } from "../lib/format";
 import { useApp } from "../lib/state";
 import { useQuery } from "../lib/useQuery";
+import { jobsApi } from "../lib/jobs";
 import type { CheckInput, CheckKind, UptimeCheck } from "../lib/uptime";
 import { deviceLabel, formatInterval } from "../lib/uptime";
 import { getPingStatus, type DnsConfig, type DnsType, type HeartbeatConfig, type PingConfig, type SslConfig, type TcpConfig } from "../lib/uptimeKinds";
@@ -118,8 +119,9 @@ function hostPort(h: string, p: number) {
 export function heartbeatSchedule(h?: HeartbeatConfig): string {
   if (!h) return "";
   const grace = h.grace_s ? `, ${formatInterval(h.grace_s)} grace` : "";
-  if (h.cron) return `cron ${h.cron}${h.timezone && h.timezone !== "UTC" ? ` (${h.timezone})` : " (UTC)"}${grace}`;
-  return `every ${formatInterval(h.period_s ?? 0)}${grace}`;
+  const job = h.job ? `, runs of ${h.job}${h.job_service ? ` in ${h.job_service}` : ""}` : "";
+  if (h.cron) return `cron ${h.cron}${h.timezone && h.timezone !== "UTC" ? ` (${h.timezone})` : " (UTC)"}${grace}${job}`;
+  return `every ${formatInterval(h.period_s ?? 0)}${grace}${job}`;
 }
 
 export function PingNotice({ always }: { always?: boolean }) {
@@ -309,15 +311,29 @@ export function HeartbeatFields({ value, onChange }: { value: HeartbeatConfig; o
   const cron = value.period_s === undefined;
   const periodOptions = [...new Set([...PERIODS, value.period_s ?? 86400])].sort((a, b) => a - b).map((s) => ({ value: String(s), label: `Every ${formatInterval(s)}` }));
   const graceOptions = [...new Set([...GRACES, value.grace_s])].sort((a, b) => a - b).map((s) => ({ value: String(s), label: s === 0 ? "None" : formatInterval(s) }));
+  const bound = value.job !== undefined;
+  const keep = { job: value.job, job_service: value.job_service };
   return (
     <>
       <div className="field">
-        <span>Expect a ping</span>
+        <span>How the job reports</span>
+        <div className="segmented" role="radiogroup" aria-label="How the job reports">
+          <button type="button" role="radio" aria-checked={!bound} className={!bound ? "on" : ""} onClick={() => onChange({ ...value, job: undefined, job_service: undefined })}>
+            It calls a URL
+          </button>
+          <button type="button" role="radio" aria-checked={bound} className={bound ? "on" : ""} onClick={() => onChange({ ...value, job: value.job ?? "" })}>
+            Its runs are recorded
+          </button>
+        </div>
+      </div>
+      {bound && <JobPicker value={value} onChange={onChange} />}
+      <div className="field">
+        <span>{bound ? "Expect a run" : "Expect a ping"}</span>
         <div className="segmented" role="radiogroup" aria-label="Schedule">
-          <button type="button" role="radio" aria-checked={!cron} className={!cron ? "on" : ""} onClick={() => onChange({ grace_s: value.grace_s, period_s: value.period_s ?? 86400 })}>
+          <button type="button" role="radio" aria-checked={!cron} className={!cron ? "on" : ""} onClick={() => onChange({ ...keep, grace_s: value.grace_s, period_s: value.period_s ?? 86400 })}>
             Every period
           </button>
-          <button type="button" role="radio" aria-checked={cron} className={cron ? "on" : ""} onClick={() => onChange({ grace_s: value.grace_s, cron: value.cron ?? "0 3 * * *", timezone: value.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone })}>
+          <button type="button" role="radio" aria-checked={cron} className={cron ? "on" : ""} onClick={() => onChange({ ...keep, grace_s: value.grace_s, cron: value.cron ?? "0 3 * * *", timezone: value.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone })}>
             On a cron schedule
           </button>
         </div>
@@ -348,9 +364,49 @@ export function HeartbeatFields({ value, onChange }: { value: HeartbeatConfig; o
         </div>
       </div>
       <small className="up-hint">
-        The check is down when no ping arrives by the expected time plus the grace time, when the job pings <code>/fail</code> or a non-zero exit code, or when it pings <code>/start</code> and does not finish within the grace time. The URL to call is shown once the check is saved.
+        {bound ? (
+          <>
+            The check is down when no successful run starts by the expected time plus the grace time, or when the latest run failed for good (a failure the job will retry does not count). Runs come from the SDKs' job helpers; the check's URL also works, for anything else that reports.
+          </>
+        ) : (
+          <>
+            The check is down when no ping arrives by the expected time plus the grace time, when the job pings <code>/fail</code> or a non-zero exit code, or when it pings <code>/start</code> and does not finish within the grace time. The URL to call is shown once the check is saved.
+          </>
+        )}
       </small>
     </>
+  );
+}
+
+/** The jobs seen in the last 30 days, to bind a check to one. */
+function JobPicker({ value, onChange }: { value: HeartbeatConfig; onChange: (v: HeartbeatConfig) => void }) {
+  const q = useQuery("cron-jobs", (signal) => jobsApi.summary(new Date(Date.now() - 30 * 86400_000), new Date(), {}, signal));
+  const jobs = q.data?.jobs ?? [];
+  const names = [...new Set(jobs.map((j) => j.name))].sort();
+  const services = [...new Set([...jobs.filter((j) => j.name === value.job).map((j) => j.service), ...(value.job_service ? [value.job_service] : [])])].sort();
+  return (
+    <div className="up-row">
+      <label className="field" style={{ flex: 1.4 }}>
+        <span>Job</span>
+        <input className="input mono" list="cron-job-names" value={value.job ?? ""} onChange={(e) => onChange({ ...value, job: e.target.value })} placeholder="nightly image purge" required />
+        <datalist id="cron-job-names">
+          {names.map((n) => (
+            <option key={n} value={n} />
+          ))}
+        </datalist>
+        <small>{q.loading ? "Looking for recorded jobs…" : names.length ? "The name its job helper records; pick one seen in the last 30 days." : "No job runs recorded in the last 30 days; type the name your job helper will record."}</small>
+      </label>
+      <div className="field" style={{ flex: 1 }}>
+        <span>Service</span>
+        <Select
+          label="Service"
+          value={value.job_service ?? ""}
+          align="left"
+          onChange={(v) => onChange({ ...value, job_service: v || undefined })}
+          options={[{ value: "", label: "Any service" }, ...services.map((s) => ({ value: s, label: s }))]}
+        />
+      </div>
+    </div>
   );
 }
 

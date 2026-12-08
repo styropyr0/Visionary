@@ -265,7 +265,7 @@ function QueuesSetupCard() {
         <AgentSteps />
       </SetupOption>
       <SetupOption title="2. Tell it which brokers to read" text="With a read-only monitoring user. name= labels one.">
-        <SetupCommand code={`VISIONARY_AGENT_QUEUES="rabbitmq://monitor:<password>@mq:15672?name=orders redis://redis:6379?name=jobs"`} />
+        <SetupCommand code={`VISIONARY_AGENT_QUEUES="rabbitmq://monitor:<password>@mq:15672?name=orders redis://redis:6379?name=jobs kafka://kafka:9092?name=events"`} />
       </SetupOption>
     </SetupCard>
   );

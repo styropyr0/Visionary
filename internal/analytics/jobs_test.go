@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 
@@ -158,5 +159,67 @@ func TestJobsSummary(t *testing.T) {
 	j := got.Jobs[0]
 	if j["failure_rate"] != 66.7 || j["retrying"] != 1.0 || j["last_status"] != "dead" || j["last_ok_at"] == "" {
 		t.Fatalf("job %v", j)
+	}
+}
+
+func TestBrokerReadingsAreMetrics(t *testing.T) {
+	s := openTestDB(t)
+	n := func(v int64) *int64 { return &v }
+	rep := &agentapi.Report{Host: "mq-box", Brokers: []agentapi.Broker{{Name: "events", Kind: "kafka", Samples: []agentapi.BrokerSample{
+		{At: time.Now().UTC().Format(time.RFC3339Nano), Up: true, Queues: []agentapi.QueueSample{{Name: "orders/billing", Lag: n(40), Consumers: n(2)}}},
+	}}}}
+	rows := &otlpRows{tables: map[*otlpTable][][]any{}}
+	s.brokerMetrics(rep, rows)
+	got := map[string]float64{}
+	for _, row := range rows.tables[metricsTable] {
+		got[row[3].(string)] = row[8].(float64)
+	}
+	if got["queue_lag"] != 40 || got["queue_consumers"] != 2 || got["broker_up"] != 1 {
+		t.Fatalf("metrics %v", got)
+	}
+	if _, ok := got["queue_depth"]; ok {
+		t.Fatal("a reading the broker did not give is not a zero")
+	}
+}
+
+func TestCronMonitorWatchesAJob(t *testing.T) {
+	s := openTestDB(t)
+	ctx := context.Background()
+	now := time.Now().UTC()
+	run := func(ago time.Duration, status, errMsg string) {
+		t.Helper()
+		if err := s.db.Exec(ctx, `INSERT INTO job_runs (created_at, service, instance, name, status, duration_ms, error) VALUES (?, 'api', 'i1', 'image purge', ?, 1200, ?)`,
+			now.Add(-ago).Format(tsLayout), status, otlpNullStr(errMsg)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c := UptimeCheck{Kind: "heartbeat", CreatedAt: now.Add(-48 * time.Hour).Format(tsLayout),
+		Heartbeat: &HeartbeatConfig{PeriodS: 86400, GraceS: 3600, Job: "image purge"}}
+	verdict := func() heartbeatVerdict {
+		t.Helper()
+		p, err := s.checkPings(ctx, c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c.Heartbeat.verdict(p, now.Add(-48*time.Hour), now)
+	}
+	if v := verdict(); v.ok {
+		t.Fatal("no run in two days of a daily job is late", v)
+	}
+	run(2*time.Hour, "ok", "")
+	if v := verdict(); !v.ok {
+		t.Fatal("a run two hours ago is on time", v.reason)
+	}
+	run(time.Hour, "retrying", "S3 timeout")
+	if v := verdict(); !v.ok {
+		t.Fatal("a failure that will be retried is not down", v.reason)
+	}
+	run(30*time.Minute, "dead", "AccessDenied")
+	if v := verdict(); v.ok || !strings.Contains(v.reason, "AccessDenied") {
+		t.Fatal("a run that gave up is down with its error", v.reason)
+	}
+	c.Heartbeat.JobService = "worker"
+	if v := verdict(); v.ok {
+		t.Fatal("another service's runs do not count", v.reason)
 	}
 }

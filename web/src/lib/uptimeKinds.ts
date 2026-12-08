@@ -72,6 +72,9 @@ export interface HeartbeatConfig {
   cron?: string;
   timezone?: string;
   grace_s: number;
+  /** Watch this job's recorded runs instead of, or as well as, URL pings. */
+  job?: string;
+  job_service?: string;
 }
 
 export interface ApiRequestResult {
@@ -141,6 +144,9 @@ export interface HeartbeatPing {
   exit_code: number | null;
   message: string;
   duration_ms: number | null;
+  /** "job" for a run of the bound job */
+  source?: string;
+  trace_id?: string;
 }
 
 export interface HeartbeatView {

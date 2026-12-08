@@ -113,6 +113,7 @@ func (s *Server) handleAgentReport(w http.ResponseWriter, r *http.Request) {
 	}
 
 	rows, n := hostRows(&rep, at)
+	s.brokerMetrics(&rep, rows)
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
 	prevBoot, err := s.hostBootTime(ctx, rep.Host)

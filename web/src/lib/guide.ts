@@ -504,7 +504,7 @@ export const GUIDE: GuideSection[] = [
     steps: [
       {
         title: "Connect a broker",
-        text: "Give the host agent a read-only user's URL in `VISIONARY_AGENT_QUEUES`, for example `rabbitmq://monitor:…@mq:15672?name=orders` or `redis://redis:6379?name=jobs`. RabbitMQ needs only the monitoring tag; **Help** has the commands.",
+        text: "Give the host agent a read-only user's URL in `VISIONARY_AGENT_QUEUES`, for example `rabbitmq://monitor:…@mq:15672?name=orders`, `redis://redis:6379?name=jobs` or `kafka://k1:9092,k2:9092?name=events`. In Redis it finds Sidekiq, BullMQ, RQ and Celery queues and streams' consumer groups by their keys; in Kafka every consumer group is a queue with its lag. **Help** has the users and options.",
       },
       {
         title: "Read a queue",
@@ -539,7 +539,7 @@ export const GUIDE: GuideSection[] = [
     steps: [
       {
         title: "Add a cron monitor",
-        text: "**New cron monitor** asks for the job's schedule, every N minutes or a cron expression in its time zone, and a grace time. Then call its secret URL from the job: `/start` before it runs, and the exit code or `/fail` after. They are Uptime heartbeat checks, so they alert and open incidents like any check.",
+        text: "**New cron monitor** asks how the job reports, its schedule (every N minutes or a cron expression in its time zone) and a grace time. If your services record the job with an SDK's job helper, pick **Its runs are recorded** and the job's name: every run counts, and one that fails for good marks the monitor down with its error. Otherwise call the monitor's secret URL from the job: `/start` before it runs, and the exit code or `/fail` after. They are Uptime heartbeat checks, so they alert and open incidents like any check.",
         shot: "cron-form",
         caption: "A new cron monitor: the schedule, the grace time and who hears when it is late.",
       },

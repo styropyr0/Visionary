@@ -11,7 +11,8 @@ import { formatMs, toNumber } from "../lib/format";
 import { dateFormat, formatLogTime, formatRelative } from "../lib/time";
 import type { CheckKind, UptimeCheck } from "../lib/uptime";
 import { formatDuration } from "../lib/uptime";
-import { heartbeatURL, newHeartbeatURL, type DetailRun, type HeartbeatView } from "../lib/uptimeKinds";
+import { heartbeatURL, newHeartbeatURL, type DetailRun, type HeartbeatPing, type HeartbeatView } from "../lib/uptimeKinds";
+import { traceHref } from "../lib/traces";
 import { heartbeatSchedule, msText } from "./Uptime.kinds";
 import { StateBadge } from "./Uptime.parts";
 import { useConfirm } from "../components/Confirm";
@@ -292,13 +293,42 @@ export function HeartbeatPanels({ check, view, loading, error, canEdit, onChange
       setBusy(false);
     }
   };
-  const table = view && asResult(["created_at", "kind", "exit_code", "duration_ms", "message"], view.pings.map((p) => [p.created_at, p.kind, p.exit_code, p.duration_ms, p.message]));
+  const job = check.heartbeat?.job;
+  const table = view && asResult(["created_at", "kind", "exit_code", "duration_ms", "message", "trace"], view.pings.map((p) => [p.created_at, p, p.exit_code, p.duration_ms, p.message, p.trace_id ?? ""]));
   const cols: Column[] = [
     { key: "created_at", label: "Time", width: 190, render: time },
-    { key: "kind", label: "Ping", width: 120, render: (v) => (v === "start" ? <span className="dim">Start</span> : <StateBadge state={v === "success" ? "up" : "down"} />) },
+    {
+      key: "kind",
+      label: "Ping",
+      width: 150,
+      render: (v) => {
+        const p = v as HeartbeatPing;
+        if (p.kind === "start") return <span className="dim">Start</span>;
+        return (
+          <span>
+            <StateBadge state={p.kind === "success" ? "up" : "down"} /> {p.source === "job" && <span className="dim">run</span>}
+          </span>
+        );
+      },
+    },
     { key: "exit_code", label: "Exit code", align: "right", render: (v) => (v === null || v === undefined ? <span className="dim">—</span> : String(v)) },
     { key: "duration_ms", label: "Run time", align: "right", render: (v) => (toNumber(v) === null ? <span className="dim">—</span> : formatDuration(toNumber(v)! / 1000)) },
     { key: "message", label: "Message", render: (v) => (v ? <span className="mono">{String(v)}</span> : <span className="dim">—</span>) },
+    ...(job
+      ? [
+          {
+            key: "trace",
+            label: "",
+            width: 90,
+            render: (v: unknown) =>
+              v ? (
+                <a className="btn sm" href={traceHref(String(v))}>
+                  Trace
+                </a>
+              ) : null,
+          } as Column,
+        ]
+      : []),
   ];
   return (
     <>
@@ -329,6 +359,15 @@ export function HeartbeatPanels({ check, view, loading, error, canEdit, onChange
               </div>
             )}
             <dl className="kv">
+              {job && (
+                <>
+                  <dt>Watching</dt>
+                  <dd>
+                    Runs of <span className="mono">{job}</span>
+                    {check.heartbeat?.job_service ? ` in ${check.heartbeat.job_service}` : " in any service"} · <a href="#/jobs">Jobs</a>
+                  </dd>
+                </>
+              )}
               <dt>Last ping</dt>
               <dd>{view.last_ping ? `${formatRelative(view.last_ping)} (${formatLogTime(view.last_ping)})` : "None yet"}</dd>
               <dt>Next expected</dt>
@@ -337,7 +376,7 @@ export function HeartbeatPanels({ check, view, loading, error, canEdit, onChange
                 {view.waiting && <span className="dim"> · waiting for the first ping</span>}
               </dd>
               <dt>Last run time</dt>
-              <dd>{view.last_duration_ms === null ? <span className="dim">Send /start before the job to measure it</span> : formatDuration(view.last_duration_ms / 1000)}</dd>
+              <dd>{view.last_duration_ms === null ? <span className="dim">{job ? "No successful run yet" : "Send /start before the job to measure it"}</span> : formatDuration(view.last_duration_ms / 1000)}</dd>
               {!view.ok && (
                 <>
                   <dt>Why it is down</dt>
@@ -352,7 +391,7 @@ export function HeartbeatPanels({ check, view, loading, error, canEdit, onChange
       <Panel
         className="span-12"
         title="Pings"
-        description="Pings received in this range, newest first: success, start and failure, with exit codes, messages and run times (start to success)."
+        description={job ? "Runs of the job and pings to the URL in this range, newest first, with each run's time, error and trace." : "Pings received in this range, newest first: success, start and failure, with exit codes, messages and run times (start to success)."}
         result={table}
         loading={loading}
         error={error ?? undefined}

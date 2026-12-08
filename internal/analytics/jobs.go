@@ -152,6 +152,69 @@ func brokerRows(rep *agentapi.Report, rows *otlpRows, n map[string]int) {
 	}
 }
 
+// brokerMetrics writes each broker reading as gauges too, so dashboards,
+// PromQL and metric alerts work on queues: queue_depth (waiting),
+// queue_in_progress, queue_dead, queue_lag, queue_consumers,
+// queue_oldest_seconds, queue_published_per_second,
+// queue_delivered_per_second, broker_up and broker_connections.
+func (s *Server) brokerMetrics(rep *agentapi.Report, rows *otlpRows) {
+	mi := s.metricIngest()
+	now := time.Now()
+	gauge := func(at time.Time, name, unit string, labels map[string]string, v any) {
+		var f float64
+		switch x := v.(type) {
+		case *int64:
+			if x == nil || *x < 0 {
+				return
+			}
+			f = float64(*x)
+		case *float64:
+			if x == nil || *x < 0 {
+				return
+			}
+			f = *x
+		case float64:
+			f = x
+		default:
+			return
+		}
+		mi.add(rows, metricPoint{at: at, instance: rep.Host, name: name, kind: "gauge", unit: unit, labels: labels, value: f})
+	}
+	for _, b := range capped(rep.Brokers, brokerMaxPerHost) {
+		if !dbServerName.MatchString(b.Name) || !brokerKinds[b.Kind] {
+			continue
+		}
+		for _, smp := range capped(b.Samples, brokerMaxSamples) {
+			ts, ok := reportTime(smp.At, now)
+			if !ok {
+				continue
+			}
+			at, err := time.Parse(tsLayout, ts)
+			if err != nil {
+				continue
+			}
+			bl := map[string]string{"broker": b.Name, "kind": b.Kind}
+			gauge(at, "broker_up", "", bl, float64(boolInt(smp.Up)))
+			gauge(at, "broker_connections", "connections", bl, smp.Connections)
+			for _, q := range capped(smp.Queues, agentapi.MaxQueues) {
+				name := clip(strings.TrimSpace(q.Name), 255)
+				if name == "" {
+					continue
+				}
+				l := map[string]string{"broker": b.Name, "kind": b.Kind, "queue": name}
+				gauge(at, "queue_depth", "messages", l, q.Ready)
+				gauge(at, "queue_in_progress", "messages", l, q.Unacked)
+				gauge(at, "queue_dead", "messages", l, q.Dead)
+				gauge(at, "queue_lag", "messages", l, q.Lag)
+				gauge(at, "queue_consumers", "consumers", l, q.Consumers)
+				gauge(at, "queue_oldest_seconds", "s", l, q.OldestAgeS)
+				gauge(at, "queue_published_per_second", "messages/s", l, q.PublishRate)
+				gauge(at, "queue_delivered_per_second", "messages/s", l, q.DeliverRate)
+			}
+		}
+	}
+}
+
 func queueCount(v *int64) any {
 	if v == nil || *v < 0 {
 		return nil

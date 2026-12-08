@@ -403,7 +403,7 @@ agent, err := visionary.New(cfg)`,
     id: "heartbeat",
     title: "Watch a cron job with a heartbeat",
     intro:
-      "A heartbeat check is called by your job instead of calling it. Choose how often the job runs, every N minutes or hours or a cron expression in its time zone, and a grace time. After saving, the check shows its secret URL; call it with GET, POST or HEAD when the job succeeds. Add /start before the job to measure how long it runs, and /fail, or the exit code as /0 to /255, to report how it ended; a POST body up to 500 characters is kept as the message. The check is down when a ping is later than the schedule plus the grace time, when a job reports a failure, or when a started job does not finish within the grace time. New URL makes another one and stops the old. Runs from CI skip heartbeats, which only a ping can move.",
+      "A heartbeat check is called by your job instead of calling it. Choose how often the job runs, every N minutes or hours or a cron expression in its time zone, and a grace time. After saving, the check shows its secret URL; call it with GET, POST or HEAD when the job succeeds. Add /start before the job to measure how long it runs, and /fail, or the exit code as /0 to /255, to report how it ended; a POST body up to 500 characters is kept as the message. The check is down when a ping is later than the schedule plus the grace time, when a job reports a failure, or when a started job does not finish within the grace time. New URL makes another one and stops the old. Runs from CI skip heartbeats, which only a ping can move. A job your services record with an SDK's job helper needs no URL: choose Its runs are recorded and name the job (and optionally its service); each run counts as a ping, and a run that failed for good marks the check down with its error.",
     any: {
       note: "The URL needs no sign-in, so keep it like a password; unknown URLs get a plain 404, and pings are rate limited. It stays open when Settings → Security limits the dashboard to some addresses.",
       code: `0 3 * * * curl -fsS -m 10 --retry 3 ${origin}/api/heartbeat/<token>/start && /usr/local/bin/backup.sh; curl -fsS -m 10 --retry 3 ${origin}/api/heartbeat/<token>/$?`,
@@ -501,17 +501,21 @@ export default defineConfig({
     id: "queues",
     title: "Watch your message brokers",
     intro:
-      "The host agent reads each broker's own statistics every 15 s with a read-only user: for RabbitMQ the management API (each queue's ready and unacknowledged messages, consumers, publish and deliver rates and the oldest message's age, and the node's memory and disk alarms); for Redis the queues Sidekiq, BullMQ, Celery and RQ keep there, found by their key names, plus `queues=` for others; for Kafka each consumer group's lag per topic. Run it on any machine that reaches the broker. Every reading is also a metric (`queue_depth`, `queue_consumers`, `queue_lag`…), so dashboards and metric alerts work on it.",
+      "The host agent reads each broker's own statistics every 15 s with a read-only user, from any machine that reaches it. RabbitMQ: the management API, for each queue's ready and unacknowledged messages, consumers, rates and oldest message, and the nodes' memory and alarms; queues others dead-letter into, or named like `.dlq`, count as dead. Redis: the queues job libraries keep there, found by their keys (Sidekiq, BullMQ, RQ, Celery, and every stream's consumer groups with their lag), plus any key in `queues=`; lengths only. Kafka: each consumer group on each topic, with its lag, members and rates; `groups=` limits which. Every reading is also a metric (`queue_depth`, `queue_lag`, `queue_consumers`, `queue_oldest_seconds`, `broker_up`…), so dashboards and metric alerts work on it.",
     any: {
       label: "The agent's environment",
       code: `# space- or comma-separated; name= labels one
 VISIONARY_AGENT_QUEUES="rabbitmq://monitor:<password>@mq:15672?name=orders redis://:<password>@redis:6379/0?name=jobs kafka://kafka:9092?name=events"
 VISIONARY_AGENT_QUEUE_INTERVAL=15s
+# options: redis namespace=, bull_prefix=, queues=, scan=false; kafka groups=, tls=true, sasl=plain
 
 # RabbitMQ: a user with the monitoring tag only
 rabbitmqctl add_user monitor '<password>'
 rabbitmqctl set_user_tags monitor monitoring
-rabbitmqctl set_permissions -p / monitor '' '' ''`,
+rabbitmqctl set_permissions -p / monitor '' '' ''
+
+# Redis 6+: a user that can only read lengths
+ACL SETUSER visionary on ><password> ~* +info +scan +type +llen +zcard +scard +hlen +lindex +hget +smembers +xinfo`,
     },
   },
   dbactivity: {
@@ -1187,9 +1191,9 @@ export const HELP: Record<Route, PageHelp> = {
   cron: {
     title: "Cron",
     tip: "Scheduled work: whether each cron job, backup or scheduled task ran on time and succeeded.",
-    what: "Cron monitors are Uptime heartbeat checks: your job calls a secret URL when it starts and when it ends, and the monitor knows its schedule, every N minutes or a cron expression in its time zone, with a grace time. Each shows its state, the schedule, 90 days of runs and the last ping. Click one for its pings, durations and incidents on Uptime.",
+    what: "Cron monitors are Uptime heartbeat checks that know a job's schedule, every N minutes or a cron expression in its time zone, with a grace time. The job either calls a secret URL when it starts and ends, or is recorded by an SDK's job helper and the monitor watches its runs by name. Each shows its state, the schedule, 90 days of runs and the last ping. Click one for its pings or runs, durations and incidents on Uptime.",
     read: [
-      "Down means a ping is later than the schedule plus the grace time, the job reported a failure, or a started job did not finish within the grace time.",
+      "Down means a ping or successful run is later than the schedule plus the grace time, the job reported a failure (for a recorded job, a run that failed for good, not one that will be retried), or a started job did not finish within the grace time.",
       "They alert and open incidents like any Uptime check, through the rule that covers them.",
     ],
     setup: ["heartbeat", "jobs"],

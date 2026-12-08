@@ -47,6 +47,7 @@ type agent struct {
 	docker  *dockerCollector // nil when VISIONARY_AGENT_DOCKER is off
 	storage *storageScanner  // nil when VISIONARY_AGENT_STORAGE_SCAN is off
 	dbs     *dbCollector     // nil without VISIONARY_AGENT_DATABASES
+	queues  *queueCollector  // nil without VISIONARY_AGENT_QUEUES
 	sampler *visionary.HostSampler
 }
 
@@ -67,6 +68,9 @@ func newAgent(cfg config, logger *slog.Logger) *agent {
 	}
 	if len(cfg.databases) > 0 {
 		a.dbs = newDBCollector(a, cfg.databases)
+	}
+	if len(cfg.queues) > 0 {
+		a.queues = newQueueCollector(a, cfg.queues)
 	}
 	if cfg.security {
 		a.auth = newAuthCollector(a, cfg.authLog)
@@ -121,6 +125,9 @@ func (a *agent) report(ctx context.Context, samples []agentapi.Sample) *agentapi
 	}
 	if a.dbs != nil {
 		rep.Databases = a.dbs.take()
+	}
+	if a.queues != nil {
+		rep.Brokers = a.queues.take()
 	}
 	if a.cfg.security {
 		rep.Events = append(rep.Events, a.auth.collect(ctx)...)
