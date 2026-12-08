@@ -3,6 +3,7 @@ package visionary
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"strings"
@@ -141,5 +142,19 @@ func TestJobNilAgentRuns(t *testing.T) {
 	ran := false
 	if err := a.Job(context.Background(), "x", func(context.Context) error { ran = true; return nil }); err != nil || !ran {
 		t.Fatal("a nil agent must still run the job")
+	}
+}
+
+func TestJobNoWorkRecordsNothing(t *testing.T) {
+	a := jobAgent(&fakeStore{})
+	err := a.Job(context.Background(), "poll outbox", func(ctx context.Context) error {
+		StartSpan(ctx, KindDB, "SELECT outbox")(nil)
+		return fmt.Errorf("outbox empty: %w", ErrNoWork)
+	})
+	if err != nil {
+		t.Fatal("an idle run is not a failure", err)
+	}
+	if recs := drain(a); len(recs) != 0 {
+		t.Fatalf("recorded %d rows for an idle run", len(recs))
 	}
 }

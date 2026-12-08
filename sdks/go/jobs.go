@@ -28,6 +28,11 @@ const (
 	JobTimeout  = "timeout"
 )
 
+// ErrNoWork, returned by a job's function, says the run found nothing to do:
+// Job returns nil and records nothing, so a poller checking every few seconds
+// stores only the runs that did something.
+var ErrNoWork = errors.New("visionary: no work")
+
 type jobRecord struct {
 	start, end      time.Time
 	name, queue     string
@@ -132,6 +137,12 @@ func (a *Agent) Job(ctx context.Context, name string, fn func(ctx context.Contex
 	}()
 	err = fn(jctx)
 	completed = true
+	if errors.Is(err, ErrNoWork) {
+		ann.mu.Lock()
+		ann.done = true
+		ann.mu.Unlock()
+		return nil
+	}
 	if err != nil && a.errorsOn() {
 		if rec := a.newError(rootType(err), err.Error(), false); rec != nil {
 			a.addError(ann, rec)
