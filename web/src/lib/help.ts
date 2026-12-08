@@ -490,7 +490,7 @@ export default defineConfig({
       "Wrap each job in the SDK's job helper, or add the hook for your job framework. Every run writes one row when it ends: the job's name, queue, attempt, how long it ran, how long it waited after being queued, and whether it succeeded, failed and will be retried, or gave up. A failure also shows on Errors. Queries and calls made inside the job are its spans, so a run opens as its own trace. Arguments are not stored unless `VISIONARY_JOB_ARGS=true`, and then redacted like request bodies.",
     langs: {
       go: {
-        note: "The agent from `visionary.New` as in step 1. `Job` returns the function's error. Options name the queue and attempt when your queue library knows them; `JobEnqueuedAt` gives the wait, `JobWillRetry` marks a failure the library will retry, and `JobParent` links the request that queued it.",
+        note: "The agent from `visionary.New` as in step 1. `Job` returns the function's error. Options name the queue and attempt when your queue library knows them; `JobEnqueuedAt` gives the wait, `JobWillRetry` marks a failure the library will retry, and `JobParent` links the request that queued it. A poller returns `visionary.ErrNoWork` when it found nothing, and that run is not stored.",
         code: `err := agent.Job(ctx, "SendInvoice", func(ctx context.Context) error {
 	return sendInvoice(ctx, id) // queries here are the run's spans
 }, visionary.JobQueue("mail"), visionary.JobAttempt(attempt, 5))`,

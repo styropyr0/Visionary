@@ -26,6 +26,7 @@ type writer struct {
 	db       store
 	ident    identity
 	logger   *slog.Logger
+	started  atomic.Bool
 	redact   *redactor
 	requests bool // api_logs is written (and purged)
 	// logsOnly marks the writer of app_logs, which purges only that table,
@@ -90,6 +91,7 @@ func newWriter(cfg RequestsConfig, requests bool, ident identity, db store, logg
 }
 
 func (w *writer) start(ctx context.Context) {
+	w.started.Store(true)
 	go w.run()
 	if w.cfg.RetentionDays > 0 {
 		go w.runRetention(ctx)
@@ -113,6 +115,10 @@ func (w *writer) enqueue(row any) {
 
 func (w *writer) close(ctx context.Context) {
 	w.once.Do(func() { close(w.stop) })
+	// nothing drains the queue of a writer that never started
+	if !w.started.Load() {
+		return
+	}
 	select {
 	case <-w.done:
 	case <-ctx.Done():
