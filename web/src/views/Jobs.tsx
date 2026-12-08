@@ -13,6 +13,7 @@ import { Select } from "../components/Select";
 import { ErrorNotice } from "../components/ErrorNotice";
 import { SetupCard, SetupHelpButton, SetupOption } from "../components/SetupCard";
 import { localResult } from "./Security.triage";
+import { JobDrawer } from "./Jobs.drawer";
 import "./Jobs.css";
 
 const STATUS_LABEL: Record<string, string> = { ok: "Succeeded", failed: "Failed", retrying: "Failed, retrying", dead: "Gave up", timeout: "Timed out" };
@@ -24,6 +25,7 @@ export function JobStatus({ status }: { status: string }) {
 export function Jobs() {
   const { resolved, tick } = useApp();
   const [service, setService] = useState("");
+  const [open, setOpen] = useState<JobRow | null>(null);
   const q = useQuery(`jobs?${resolved.from.toISOString()}|${resolved.to.toISOString()}|${service}#${tick}`, (signal) =>
     jobsApi.summary(resolved.from, resolved.to, { service }, signal),
   );
@@ -160,7 +162,7 @@ export function Jobs() {
                 {d && jobs.length === 0 ? (
                   <div className="panel-state">No runs in this range.</div>
                 ) : (
-                  <DataTable result={result} columns={columns} sortable={false} maxHeight={640} rowKey={(r) => `${(r[0] as JobRow).service}\x00${(r[0] as JobRow).name}`} />
+                  <DataTable result={result} columns={columns} sortable={false} maxHeight={640} rowKey={(r) => `${(r[0] as JobRow).service}\x00${(r[0] as JobRow).name}`} onRowClick={(r) => setOpen(r[0] as JobRow)} />
                 )}
                 {d?.truncated && <p className="dim">Only the first 100,000 runs in this range are counted; pick a shorter range for exact numbers.</p>}
               </div>
@@ -168,6 +170,7 @@ export function Jobs() {
           </div>
         )}
       </div>
+      {open && <JobDrawer key={`${open.service}/${open.name}`} job={open} onClose={() => setOpen(null)} />}
     </>
   );
 }

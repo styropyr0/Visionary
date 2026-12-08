@@ -490,7 +490,7 @@ export default defineConfig({
       "Wrap each job in the SDK's job helper, or add the hook for your job framework. Every run writes one row when it ends: the job's name, queue, attempt, how long it ran, how long it waited after being queued, and whether it succeeded, failed and will be retried, or gave up. A failure also shows on Errors. Queries and calls made inside the job are its spans, so a run opens as its own trace. Arguments are not stored unless `VISIONARY_JOB_ARGS=true`, and then redacted like request bodies.",
     langs: {
       go: {
-        note: "The agent from `visionary.New` as in step 1. `Job` returns the function's error. Options name the queue and attempt when your queue library knows them.",
+        note: "The agent from `visionary.New` as in step 1. `Job` returns the function's error. Options name the queue and attempt when your queue library knows them; `JobEnqueuedAt` gives the wait, `JobWillRetry` marks a failure the library will retry, and `JobParent` links the request that queued it.",
         code: `err := agent.Job(ctx, "SendInvoice", func(ctx context.Context) error {
 	return sendInvoice(ctx, id) // queries here are the run's spans
 }, visionary.JobQueue("mail"), visionary.JobAttempt(attempt, 5))`,
@@ -1174,10 +1174,12 @@ export const HELP: Record<Route, PageHelp> = {
   queues: {
     title: "Queues",
     tip: "Your message brokers' health and every queue's depth, consumers and rates: RabbitMQ, Redis-backed queues and Kafka consumer lag.",
-    what: "The brokers the host agent reads, each with whether it answered, its alarms, connections and memory, and below them every queue at the latest reading: messages waiting, messages being worked on, consumers, rates in and out, and how long the oldest message has waited. Queues with messages waiting and no consumers, or with dead messages, are flagged.",
+    what: "Totals for every queue, a card per broker with whether it answered, its alarms, how many messages wait in it over the range, rates, connections and memory, and below them every queue at the latest reading: a trend of messages waiting over the range, how fast it grows or shrinks now, messages being worked on, consumers, rates in and out, how long the oldest message has waited and when the queue will be empty at its current pace. Queues that need attention sort first and are flagged.",
     read: [
       "Waiting is RabbitMQ's ready count, the length of a Redis queue, or a Kafka consumer group's lag; In progress is delivered but not yet acknowledged.",
-      "In faster than out for a while means the queue grows: add consumers or find why they are slow on Jobs.",
+      "Trend is the change in messages waiting per minute over the last 10 minutes. Empties in divides what waits by how fast it has been shrinking, or by out minus in when there is no trend yet; Not draining means it is not getting shorter.",
+      "Flags: No consumers (messages wait and nothing reads them), Growing (over 10 a minute, and a real share of what waits), Old messages (the oldest has waited 5 minutes), Dead letters, and Consumer lag (a Kafka group 10,000 behind).",
+      "Click a broker for whether it answered, its connections and memory over the range, and its queues; click a queue for its messages, rates, consumers and oldest message over the range, and the jobs that ran from it.",
       "Not reporting means the agent has not sent the broker for 10 minutes; Unreachable means the agent could not connect to it.",
     ],
     setup: ["agent", "queues"],

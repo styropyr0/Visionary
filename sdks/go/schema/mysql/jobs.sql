@@ -15,6 +15,7 @@ CREATE TABLE IF NOT EXISTS job_runs (
     error             TEXT,
     error_type        VARCHAR(255),
     request_id        VARCHAR(128),
+    trace_id          VARCHAR(64),
     parent_request_id VARCHAR(128),
     args              TEXT
 ) CHARACTER SET utf8mb4;

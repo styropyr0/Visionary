@@ -15,6 +15,7 @@ CREATE TABLE IF NOT EXISTS job_runs (
     error             TEXT,
     error_type        TEXT,
     request_id        TEXT,
+    trace_id          TEXT,
     parent_request_id TEXT,
     args              TEXT
 );

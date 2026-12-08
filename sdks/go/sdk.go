@@ -39,6 +39,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -105,6 +106,9 @@ type Config struct {
 	ExplainOff bool
 	// Errors records panics that reach Middleware and CaptureError calls.
 	Errors bool
+	// JobArgs stores the arguments given with JobArgs, redacted
+	// (VISIONARY_JOB_ARGS=true). Off, they are never stored.
+	JobArgs bool
 	// ProfileOff is VISIONARY_PROFILE=false: never take CPU profiles, whatever
 	// the dashboard's Settings -> Profiling says. Otherwise profiling follows
 	// the dashboard (off until it is turned on there).
@@ -257,6 +261,7 @@ func FromEnv() Config {
 		InstrumentHTTP: envBool("VISIONARY_INSTRUMENT_HTTP", true),
 		ExplainOff:     !envBool("VISIONARY_EXPLAIN", true),
 		Errors:         envBool("VISIONARY_ERRORS", true),
+		JobArgs:        envBool("VISIONARY_JOB_ARGS", false),
 		ProfileOff:     !envBool("VISIONARY_PROFILE", true),
 		RateLimitOff:   !envBool("VISIONARY_RATE_LIMIT", true),
 		PackagesOff:    !envBool("VISIONARY_PACKAGES", true),
@@ -311,6 +316,7 @@ type Agent struct {
 	// limiter enforces Security → Rate limits; nil with VISIONARY_RATE_LIMIT=false.
 	rl             *ratelimit.Limiter
 	rlStop, rlDone chan struct{}
+	jobsTable      sync.Once
 }
 
 // ErrNotConfigured is returned when no database is configured. Callers can

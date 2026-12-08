@@ -20,7 +20,7 @@ func TestAgentReportStoresBrokers(t *testing.T) {
 	f := func(v float64) *float64 { return &v }
 	rep := &agentapi.Report{Host: "mq-box", At: at(0), Brokers: []agentapi.Broker{
 		{Name: "rabbit", Kind: "rabbitmq", Version: "3.13.2", Samples: []agentapi.BrokerSample{
-			{At: at(-15 * time.Second), Up: true, Queues: []agentapi.QueueSample{{Name: "mail", Ready: n(5), Consumers: n(2)}}},
+			{At: at(-3 * time.Minute), Up: true, Queues: []agentapi.QueueSample{{Name: "mail", Ready: n(5), Consumers: n(2)}}},
 			{At: at(0), Up: true, Alarms: []string{"memory"}, Connections: n(9), Queues: []agentapi.QueueSample{
 				{Name: "mail", VHost: "/", Ready: n(120), Unacked: n(4), Consumers: n(0), PublishRate: f(3.456), OldestAgeS: f(-1)},
 				{Name: " "},
@@ -44,34 +44,82 @@ func TestAgentReportStoresBrokers(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	rng := url.Values{"from": {now.Add(-time.Hour).Format(time.RFC3339)}, "to": {now.Add(time.Minute).Format(time.RFC3339)}}
 	w := httptest.NewRecorder()
-	s.handleQueues(w, httptest.NewRequest("GET", "/api/queues", nil))
+	s.handleQueues(w, httptest.NewRequest("GET", "/api/queues?"+rng.Encode(), nil))
 	var got struct {
+		Totals  map[string]any `json:"totals"`
 		Brokers []struct {
-			Name        string   `json:"name"`
-			Up          bool     `json:"up"`
-			Alarms      []string `json:"alarms"`
-			Connections float64  `json:"connections"`
+			Name        string     `json:"name"`
+			Up          bool       `json:"up"`
+			Alarms      []string   `json:"alarms"`
+			Connections float64    `json:"connections"`
+			Queues      int        `json:"queues"`
+			Spark       []*float64 `json:"spark"`
 		} `json:"brokers"`
-		Columns []string `json:"queue_columns"`
-		Queues  [][]any  `json:"queues"`
+		Queues []queueRow `json:"queues"`
 	}
 	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
 		t.Fatal(err, w.Body.String())
 	}
-	if len(got.Brokers) != 1 || got.Brokers[0].Name != "rabbit" || !got.Brokers[0].Up || len(got.Brokers[0].Alarms) != 1 || got.Brokers[0].Connections != 9 {
+	if len(got.Brokers) != 1 || got.Brokers[0].Name != "rabbit" || !got.Brokers[0].Up || len(got.Brokers[0].Alarms) != 1 || got.Brokers[0].Connections != 9 || got.Brokers[0].Queues != 1 {
 		t.Fatalf("brokers %+v", got.Brokers)
 	}
 	// only the latest sample's queues
 	if len(got.Queues) != 1 {
-		t.Fatalf("queues %v", got.Queues)
+		t.Fatalf("queues %+v", got.Queues)
 	}
-	row := map[string]any{}
-	for i, c := range got.Columns {
-		row[c] = got.Queues[0][i]
+	q := got.Queues[0]
+	if q.Waiting != 120 || val(q.Consumers) != 0 || val(q.PublishRate) != 3.46 || q.OldestAgeS != nil || len(q.Spark) != queueSparkPoints {
+		t.Fatalf("queue %+v", q)
 	}
-	if toString(row["ready"]) != "120" || toString(row["consumers"]) != "0" || toString(row["publish_rate"]) != "3.46" || row["oldest_age_s"] != nil {
-		t.Fatalf("queue %v", row)
+	if len(q.Flags) == 0 || q.Flags[0] != flagNoConsumers || q.GrowthMin == nil || *q.GrowthMin <= 0 {
+		t.Fatalf("flags %v growth %v", q.Flags, q.GrowthMin)
+	}
+	if got.Totals["attention"] != 1.0 || got.Totals["waiting"] != 120.0 {
+		t.Fatalf("totals %v", got.Totals)
+	}
+
+	hq := url.Values{"host": {"mq-box"}, "broker": {"rabbit"}, "queue": {"mail"}}
+	for k, v := range rng {
+		hq[k] = v
+	}
+	w = httptest.NewRecorder()
+	s.handleQueueHistory(w, httptest.NewRequest("GET", "/api/queues/history?"+hq.Encode(), nil))
+	var hist struct {
+		Depth Result `json:"depth"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &hist); err != nil || len(hist.Depth.Rows) == 0 {
+		t.Fatalf("history %v %s", err, w.Body.String())
+	}
+	w = httptest.NewRecorder()
+	s.handleBrokerHistory(w, httptest.NewRequest("GET", "/api/queues/broker?"+hq.Encode(), nil))
+	if w.Code != 200 || !json.Valid(w.Body.Bytes()) {
+		t.Fatalf("broker history %d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestQueueFlagsAndDrain(t *testing.T) {
+	f := func(v float64) *float64 { return &v }
+	q := &queueRow{Waiting: 600, Consumers: f(2), PublishRate: f(5), DeliverRate: f(8), OldestAgeS: f(400), GrowthMin: f(40)}
+	if drainSeconds(q) != nil {
+		t.Fatal("a growing queue never drains")
+	}
+	q.GrowthMin = f(-60)
+	if d := drainSeconds(q); d == nil || *d != 600 {
+		t.Fatal("drain from the trend", d)
+	}
+	q.GrowthMin = nil
+	if d := drainSeconds(q); d == nil || *d != 200 {
+		t.Fatal("drain from the rates", d)
+	}
+	q.GrowthMin = f(40)
+	if fl := queueFlags(q); len(fl) != 2 || fl[0] != flagGrowing || fl[1] != flagOld {
+		t.Fatal("flags", fl)
+	}
+	q.DeliverRate = f(4)
+	if drainSeconds(q) != nil {
+		t.Fatal("a queue filling faster than it drains never drains")
 	}
 }
 

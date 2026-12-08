@@ -1045,7 +1045,8 @@ ActiveJob, BullMQ, Spring, Hangfire, asynq) fill them from the framework.
   A failed run is also captured in `errors` with `route` = `job:` + name and
   the run's `request_id`, so Errors groups it and links back.
 - `request_id` a new id per run, used as the run's trace: spans recorded
-  inside the wrapper carry it as their `request_id`, like a request's.
+  inside the wrapper carry it as their `request_id`, like a request's;
+  `trace_id` the W3C trace id those spans share, so the run opens as a trace.
   `parent_request_id` the request that enqueued it, when the framework
   carries it (pass it in the job's headers or metadata).
 - `args` empty unless `VISIONARY_JOB_ARGS=true`: then the arguments as JSON,

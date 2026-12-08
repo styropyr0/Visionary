@@ -84,7 +84,7 @@ var retentionKinds = []retentionKind{
 	{Key: "databases", Label: "Database activity", Description: "Connections, lock waits and statement stats the agent reads from your databases.", DefaultDays: 30, tables: []string{"db_stats", "db_statements"}},
 	{Key: "db_sessions", Label: "Database sessions", Description: "The sessions and statements the agent saw running in your databases.", DefaultDays: 7, tables: []string{"db_sessions"}},
 	{Key: "jobs", Label: "Job runs", Description: "Every background job run with its outcome, duration and error.", DefaultDays: 30, tables: []string{"job_runs"}},
-	{Key: "queues", Label: "Queue samples", Description: "Queue depth, consumers and rates the agent reads from your brokers.", DefaultDays: 30, tables: []string{"queue_stats"}},
+	{Key: "queues", Label: "Queue samples", Description: "Queue depth, consumers and rates the agent reads from your brokers.", DefaultDays: 30, tables: []string{"queue_stats", "broker_stats"}},
 	{Key: "profiles", Label: "CPU profiles", Description: "Sampled flame graphs.", DefaultDays: 30, tables: []string{"profiles"}},
 	{Key: "logs", Label: "Logs: trace to info", Description: "Application log lines below warn.", DefaultDays: 7, tables: []string{"app_logs"}, where: "severity <= 3"},
 	{Key: "logs_important", Label: "Logs: warn and above", Description: "Application log lines at warn, error and fatal.", DefaultDays: 30, tables: []string{"app_logs"}, where: "severity >= 4"},
