@@ -6,6 +6,7 @@ import { load, save } from "./lib/state";
 import { useQuery } from "./lib/useQuery";
 import { ROUTES, Sidebar, type Route } from "./components/Sidebar";
 import { HelpHost } from "./components/Help";
+import { ErrorBoundary } from "./components/ErrorBoundary";
 import { loadPrefs, prefs } from "./lib/prefs";
 import { MetaContext } from "./lib/meta";
 import { clearSession, refreshSession } from "./lib/team";
@@ -195,7 +196,7 @@ export function App() {
           )}
           {!needsTwoStep && meta.data?.sign_in_open && <OpenBanner why={meta.data.sign_in_open} />}
 {!needsTwoStep && (
-            <>
+            <ErrorBoundary key={route}>
             {route === "overview" && <Overview />}
             {route === "performance" && <Performance meta={meta.data} />}
             {route === "queries" && <Queries />}
@@ -220,7 +221,7 @@ export function App() {
             {route === "logs" && <Logs meta={meta.data} />}
             {route === "traces" && <Traces />}
             {route === "guide" && <Guide />}
-            </>
+            </ErrorBoundary>
           )}
         </main>
       </MetaContext.Provider>

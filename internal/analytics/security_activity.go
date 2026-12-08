@@ -46,7 +46,11 @@ func (s *Server) securityActivityRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/security/needs", s.authed(s.handleSecurityNeeds))
 }
 
+// sortActivity never returns nil: the dashboard reads the timeline as a list
 func sortActivity(items []activityItem) []activityItem {
+	if items == nil {
+		return []activityItem{}
+	}
 	slices.SortStableFunc(items, func(a, b activityItem) int { return strings.Compare(b.At, a.At) })
 	return items[:min(len(items), activityMax)]
 }

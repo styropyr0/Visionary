@@ -369,7 +369,8 @@ function activityWhat(it: ActivityItem) {
 }
 
 /** One timeline across requests, host events, sudo, logs and the audit log. */
-export function ActivityTimeline({ items, onIP, maxHeight = 520 }: { items: ActivityItem[]; onIP?: (ip: string) => void; maxHeight?: number }) {
+export function ActivityTimeline({ items: given, onIP, maxHeight = 520 }: { items: ActivityItem[] | null; onIP?: (ip: string) => void; maxHeight?: number }) {
+  const items = useMemo(() => given ?? [], [given]);
   const [type, setType] = useState<ActivityType>("all");
   const counts = useMemo(() => {
     const c: Record<string, number> = { all: items.length };
