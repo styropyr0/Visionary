@@ -470,7 +470,7 @@ func probeSSL(ctx context.Context, c Check, allowPrivate func() bool) (res Resul
 		serverName = ""
 	}
 	// Verified below instead, so each problem can be named and some ignored
-	conn := tls.Client(raw, &tls.Config{ServerName: serverName, InsecureSkipVerify: true, MinVersion: tls.VersionTLS10}) //nolint:gosec
+	conn := tls.Client(raw, &tls.Config{ServerName: serverName, InsecureSkipVerify: true, MinVersion: tls.VersionTLS12}) //nolint:gosec
 	t0 := time.Now()
 	if err := conn.HandshakeContext(ctx); err != nil {
 		return fail(fmt.Errorf("TLS handshake failed: %w", err))

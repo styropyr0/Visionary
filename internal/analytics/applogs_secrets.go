@@ -19,14 +19,25 @@ import (
 var secretDetectors = []struct {
 	kind string
 	re   *regexp.Regexp
-	ok   func(string) bool
+	ok   func(text string, at []int) bool
 }{
-	{"card number", regexp.MustCompile(`\b(?:\d[ -]?){12,18}\d\b`), luhnCard},
+	{"card number", regexp.MustCompile(`\b(?:\d[ -]?){12,18}\d\b`), cardAt},
 	{"GitHub token", regexp.MustCompile(`\b(?:gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{22,})\b`), nil},
 	{"Slack token", regexp.MustCompile(`\bxox[abprs]-[A-Za-z0-9-]{10,}`), nil},
 	{"Stripe key", regexp.MustCompile(`\b[sr]k_(?:live|test)_[A-Za-z0-9]{16,}`), nil},
 	{"Google API key", regexp.MustCompile(`\bAIza[0-9A-Za-z_-]{35}\b`), nil},
 	{"private key", regexp.MustCompile(`-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)`), nil},
+}
+
+func cardAt(text string, at []int) bool {
+	isDigit := func(i int) bool { return i >= 0 && i < len(text) && text[i] >= '0' && text[i] <= '9' }
+	if at[0] >= 2 && text[at[0]-1] == '.' && isDigit(at[0]-2) {
+		return false
+	}
+	if at[1]+1 < len(text) && text[at[1]] == '.' && isDigit(at[1]+1) {
+		return false
+	}
+	return luhnCard(text[at[0]:at[1]])
 }
 
 // luhnCard accepts 13 to 19 digits passing the Luhn check.
@@ -56,15 +67,20 @@ func luhnCard(s string) bool {
 func redactSecrets(text string) (string, []string) {
 	var kinds []string
 	for _, d := range secretDetectors {
-		found := false
-		text = d.re.ReplaceAllStringFunc(text, func(m string) string {
-			if d.ok != nil && !d.ok(m) {
-				return m
+		var b strings.Builder
+		token := "[REDACTED:" + strings.ReplaceAll(strings.ToLower(d.kind), " ", "-") + "]"
+		last := 0
+		for _, at := range d.re.FindAllStringIndex(text, -1) {
+			if d.ok != nil && !d.ok(text, at) {
+				continue
 			}
-			found = true
-			return "[REDACTED:" + strings.ReplaceAll(strings.ToLower(d.kind), " ", "-") + "]"
-		})
-		if found {
+			b.WriteString(text[last:at[0]])
+			b.WriteString(token)
+			last = at[1]
+		}
+		if last > 0 {
+			b.WriteString(text[last:])
+			text = b.String()
 			kinds = append(kinds, d.kind)
 		}
 	}

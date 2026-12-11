@@ -62,11 +62,21 @@ const PRESETS: { value: string; label: string; issuer: string; groups: string; h
 ];
 
 function presetOf(issuer: string) {
-  if (issuer.includes("accounts.google.com")) return "google";
-  if (issuer.includes("login.microsoftonline.com")) return "entra";
-  if (issuer.includes(".okta.com") || issuer.includes(".oktapreview.com")) return "okta";
-  if (issuer.includes(".auth0.com")) return "auth0";
-  if (issuer.includes("/realms/")) return "keycloak";
+  let host = "";
+  let path = "";
+  try {
+    const u = new URL(issuer);
+    host = u.hostname.toLowerCase();
+    path = u.pathname;
+  } catch {
+    return "other";
+  }
+  const under = (domain: string) => host === domain || host.endsWith(`.${domain}`);
+  if (host === "accounts.google.com") return "google";
+  if (host === "login.microsoftonline.com") return "entra";
+  if (under("okta.com") || under("oktapreview.com")) return "okta";
+  if (under("auth0.com")) return "auth0";
+  if (path.includes("/realms/")) return "keycloak";
   return "other";
 }
 

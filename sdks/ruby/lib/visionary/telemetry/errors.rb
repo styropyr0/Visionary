@@ -42,8 +42,11 @@ module Visionary
       end
 
       def parse_line(line)
-        m = line.match(/\A(.+?):\d+:in [`'](.*)'\z/)
-        m && [m[2], m[1]]
+        at = line.index(/:\d+:in [`']/)
+        return nil unless at && at.positive? && line.end_with?("'")
+        open = line.index(/[`']/, at)
+        return nil if open >= line.length - 1
+        [line[(open + 1)...-1], line[0...at]]
       end
 
       def library?(file)

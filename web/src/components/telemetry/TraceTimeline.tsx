@@ -100,6 +100,7 @@ export function traceTree(t: TraceResponse | undefined): { nodes: TraceNode[]; s
     for (const c of (children.get(n.spanId) ?? []).sort(order)) walk(c, depth + 1);
   };
   for (const r of roots.sort(order)) walk(r, 0);
+  if (all.length === 0) return { nodes, start: 0, end: 0 };
   const start = Math.min(...all.map((n) => n.start));
   const end = Math.max(...all.map((n) => n.start + n.duration));
   return { nodes, start, end };

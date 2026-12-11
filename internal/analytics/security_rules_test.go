@@ -79,6 +79,7 @@ func TestRuleTemplatesValid(t *testing.T) {
 
 func TestRuleThreshold(t *testing.T) {
 	s := securityTestServer(t, nil)
+	allowPrivateOutbound(t, s)
 	ctx := context.Background()
 	now := time.Now().UTC()
 	at := now.Add(-2 * time.Minute)

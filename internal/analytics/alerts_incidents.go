@@ -64,7 +64,7 @@ func (s *Server) openIncidents(ctx context.Context, ruleID int64) (map[int64]map
 		}
 		inc := &alertIncident{ID: toInt(row[0]), RuleID: toInt(row[1]), SeriesKey: toString(row[2]), OpenedAt: toString(row[3]),
 			EventID: toInt(row[4]), AckedBy: toString(row[5]), AckedAt: toString(row[6]), AckNote: toString(row[7]),
-			EscalationStep: int(toInt(row[8])), Silent: toInt(row[9]) == 1}
+			EscalationStep: toSmallInt(row[8]), Silent: toInt(row[9]) == 1}
 		if out[inc.RuleID] == nil {
 			out[inc.RuleID] = map[string]*alertIncident{}
 		}

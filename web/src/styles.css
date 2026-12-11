@@ -63,6 +63,7 @@
   --series-7: #9085e9;
   --series-8: #e66767;
   --kind-request: #8b9bb3;
+  --kind-queue: #c344ae;
   /* Sequential ramp (heatmaps): one hue, dim to bright on dark surfaces. */
   --seq-1: #1f324d;
   --seq-2: #234a7a;
@@ -109,6 +110,7 @@
   --series-7: #6250d6;
   --series-8: #e34948;
   --kind-request: #5d6d85;
+  --kind-queue: #9827a0;
   /* Sequential ramp (heatmaps): one hue, pale to deep on light surfaces. */
   --seq-1: #dce9fa;
   --seq-2: #b3cff3;
@@ -2967,4 +2969,31 @@ pre.code {
 .two-step-page {
   max-width: 640px;
   margin: 32px auto;
+}
+
+/* Filter box at the top of a long dropdown */
+.menu-find {
+  position: sticky;
+  top: -6px;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: -6px -6px 4px;
+  padding: 6px 8px;
+  background: var(--surface-1);
+  border-bottom: 1px solid var(--border);
+}
+.menu-find > svg {
+  flex: none;
+  color: var(--text-3);
+}
+.menu-find .input {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+}
+.menu-empty {
+  padding: 8px 10px;
+  font-size: 12.5px;
 }

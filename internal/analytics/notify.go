@@ -150,7 +150,7 @@ func scanChannel(row []any) (alertChannel, bool) {
 	}
 	c := alertChannel{
 		ID: toInt(row[0]), Name: toString(row[1]), Kind: toString(row[2]),
-		DigestEnabled: toInt(row[4]) == 1, DigestWeekday: int(toInt(row[5])), DigestHour: int(toInt(row[6])),
+		DigestEnabled: toInt(row[4]) == 1, DigestWeekday: toSmallInt(row[5]), DigestHour: toSmallInt(row[6]),
 		DigestSentAt: toString(row[7]), CreatedAt: toString(row[8]), UpdatedAt: toString(row[9]),
 	}
 	_ = json.Unmarshal([]byte(toString(row[3])), &c.Config)
@@ -458,6 +458,7 @@ func sortedKeys(m map[string]string) []string {
 func round2(v float64) float64 { return math.Round(v*100) / 100 }
 
 func (s *Server) sendNotice(ctx context.Context, c alertChannel, n notice) error {
+	ctx = s.outboundCtx(ctx)
 	switch c.Kind {
 	case "slack":
 		return postJSON(ctx, c.Config.URL, slackBody(n), nil)
@@ -544,7 +545,8 @@ func discordBody(n notice) map[string]any {
 }
 
 var notifyClient = &http.Client{
-	Timeout: 10 * time.Second,
+	Timeout:   10 * time.Second,
+	Transport: strictTransport,
 	// Webhooks answer directly; following redirects would only widen where
 	// the request can be sent.
 	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },

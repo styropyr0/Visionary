@@ -155,7 +155,7 @@ func ParseSockStat(b []byte) (SockStat, bool) {
 		}
 		f := bytes.Fields(rest)
 		for i := 0; i+1 < len(f); i += 2 {
-			v, err := strconv.ParseUint(string(f[i+1]), 10, 64)
+			v, err := strconv.ParseUint(string(f[i+1]), 10, 63)
 			if err != nil {
 				continue
 			}

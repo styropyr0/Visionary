@@ -16,8 +16,8 @@ import (
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"modernc.org/sqlite"
 
-	"github.com/styropyr0/visionary/sdks/go/d1"
 	sdk "github.com/styropyr0/visionary/sdks/go"
+	"github.com/styropyr0/visionary/sdks/go/d1"
 )
 
 // untrustedTimeout bounds queries written by people or the model.
@@ -61,6 +61,7 @@ func (e *QueryError) Unwrap() error { return e.Err }
 type Config struct {
 	URL                                              string
 	D1APIBase, D1AccountID, D1DatabaseID, D1APIToken string
+	D1ReadToken                                      string
 }
 
 func Open(cfg Config) (DB, error) {
@@ -70,7 +71,11 @@ func Open(cfg Config) (DB, error) {
 		if c == nil {
 			return nil, errors.New("set VISIONARY_DATABASE_URL (postgres://, mysql://, sqlite:///path) or the D1_ACCOUNT_ID, D1_DATABASE_ID and D1_API_TOKEN variables")
 		}
-		return d1DB{c: c}, nil
+		d := d1DB{c: c}
+		if strings.TrimSpace(cfg.D1ReadToken) != "" {
+			d.ro = d1.New(cfg.D1APIBase, cfg.D1AccountID, cfg.D1DatabaseID, cfg.D1ReadToken)
+		}
+		return d, nil
 	}
 	conn, d, err := sdk.OpenURL(sqliteDefaults(url))
 	if err != nil {
@@ -87,7 +92,9 @@ func Open(cfg Config) (DB, error) {
 
 // --- Cloudflare D1 ---
 
-type d1DB struct{ c *d1.Client }
+type d1DB struct {
+	c, ro *d1.Client
+}
 
 func (d d1DB) Dialect() sdk.Dialect { return sdk.SQLite }
 func (d d1DB) Name() string         { return "Cloudflare D1 (SQLite)" }
@@ -101,11 +108,18 @@ func (d d1DB) Query(ctx context.Context, query string, args ...any) (*Rows, erro
 	return &Rows{Columns: r.Columns, Rows: r.Rows, RowsRead: r.RowsRead, DurationMs: r.DurationMs}, nil
 }
 
-// QueryUntrusted relies on the read-only guard: D1 has no read-only mode.
+// QueryUntrusted uses the read token when one is set
 func (d d1DB) QueryUntrusted(ctx context.Context, query string) (*Rows, error) {
 	ctx, cancel := context.WithTimeout(ctx, untrustedTimeout)
 	defer cancel()
-	return d.Query(ctx, query)
+	if d.ro == nil {
+		return d.Query(ctx, query)
+	}
+	r, err := d.ro.Query(ctx, query)
+	if err != nil {
+		return nil, d1Err(err)
+	}
+	return &Rows{Columns: r.Columns, Rows: r.Rows, RowsRead: r.RowsRead, DurationMs: r.DurationMs}, nil
 }
 
 func (d d1DB) Exec(ctx context.Context, query string, args ...any) error {

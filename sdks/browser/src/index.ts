@@ -52,7 +52,7 @@ export function init(options: InitOptions): void {
   started = true;
   safe(() => {
     if (!options?.endpoint || !options.key) throw new Error("endpoint and key are required");
-    const base = options.endpoint.replace(/\/+$/, "");
+    const base = trimSlashes(options.endpoint);
     const url = /\/api\/ingest\/client$/.test(base) ? base : `${base}/api/ingest/client`;
     const sid = sessionId();
     if (!sampled(sid, options.sampleRate ?? 1)) return;
@@ -76,7 +76,7 @@ export function init(options: InitOptions): void {
 
     const ignore = options.ignoreUrls ?? [];
     const own = new URL(url, location.href).href;
-    const traceOrigins = (options.traceOrigins ?? []).map((o) => (typeof o === "string" ? o.replace(/\/+$/, "") : o));
+    const traceOrigins = (options.traceOrigins ?? []).map((o) => (typeof o === "string" ? trimSlashes(o) : o));
     trackNetwork(
       report,
       (u) => {
@@ -136,3 +136,9 @@ export function flush(): void {
 
 const Visionary = { init, setUser, track, captureException, log, flush };
 export default Visionary;
+
+function trimSlashes(s: string): string {
+  let end = s.length;
+  while (end > 0 && s[end - 1] === "/") end--;
+  return s.slice(0, end);
+}

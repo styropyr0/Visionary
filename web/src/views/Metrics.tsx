@@ -30,6 +30,7 @@ interface MetricsState extends MetricQuery {
   service: string;
   mode: string;
   query: string;
+  chart: string;
 }
 
 function readState(): MetricsState {
@@ -48,6 +49,7 @@ function readState(): MetricsState {
     service: p.get("service") ?? "",
     mode: p.get("mode") ?? "",
     query: p.get("q") ?? "",
+    chart: p.get("chart") ?? "",
   };
 }
 
@@ -60,6 +62,7 @@ function writeState(s: MetricsState) {
   if (s.service) p.set("service", s.service);
   if (s.mode) p.set("mode", s.mode);
   if (s.mode && s.query) p.set("q", s.query);
+  if (s.chart) p.set("chart", s.chart);
   const qs = p.toString();
   window.location.hash = `#/metrics${qs ? `?${qs}` : ""}`;
 }
@@ -75,6 +78,39 @@ function useMetricsState(): [MetricsState, (patch: Partial<MetricsState>) => voi
 }
 
 const KIND_LABEL: Record<string, string> = { counter: "Counter", gauge: "Gauge", histogram: "Histogram" };
+
+type ChartKind = "dist" | "bars" | "line" | "area" | "step";
+
+const CHART_LABEL: Record<ChartKind, string> = {
+  dist: "Distribution",
+  bars: "Columns",
+  line: "Line",
+  area: "Area",
+  step: "Steps",
+};
+
+function defaultChart(kind: string): ChartKind {
+  return kind === "histogram" ? "dist" : kind === "counter" ? "bars" : "line";
+}
+
+function chartsFor(kind: string): ChartKind[] {
+  const over: ChartKind[] = ["line", "area", "step", "bars"];
+  return kind === "histogram" ? ["dist", ...over] : over;
+}
+
+function pivotDistribution(res: Result): { result: Result; groups: string[] } {
+  const groups: string[] = [];
+  const byBucket = new Map<string, Map<string, unknown>>();
+  for (const [bucket, group, n] of res.rows) {
+    const b = String(bucket);
+    const g = String(group);
+    if (!groups.includes(g)) groups.push(g);
+    if (!byBucket.has(b)) byBucket.set(b, new Map());
+    byBucket.get(b)!.set(g, n);
+  }
+  const rows = [...byBucket].map(([b, m]) => [b, ...groups.map((g) => m.get(g) ?? 0)]);
+  return { result: { ...res, columns: ["bucket", ...groups], rows }, groups };
+}
 
 export function Metrics() {
   const [state, set] = useMetricsState();
@@ -123,7 +159,7 @@ export function Metrics() {
           <MetricsSetup />
         ) : (
           <div className="grid">
-            <MetricList list={list} loading={names.loading} selected={state.name} onPick={(name) => set({ name, agg: "", group: "", labels: undefined })} />
+            <MetricList list={list} loading={names.loading} selected={state.name} onPick={(name) => set({ name, agg: "", group: "", labels: undefined, chart: "" })} />
             {state.name ? (
               <MetricChart state={state} set={set} info={list.find((m) => m.name === state.name)} />
             ) : (
@@ -209,10 +245,18 @@ function MetricChart({ state, set, info }: { state: MetricsState; set: (p: Parti
   const kind = info?.kind ?? labels.data?.kind ?? "";
   const aggs = aggsFor(kind);
   const agg = state.agg && aggs.includes(state.agg) ? state.agg : aggs[0];
-  const query: MetricQuery = { name: state.name, agg, group: state.group || undefined, labels: state.labels };
-  const series = useMetricSeries(query, state.service);
-  const unit = chartUnit(info?.unit ?? labels.data?.unit ?? "", agg);
-  const viz: Viz = { type: "timeseries", x: "t", y: ["value"], series: "series", unit };
+  const charts = chartsFor(kind);
+  const chart: ChartKind = charts.includes(state.chart as ChartKind) ? (state.chart as ChartKind) : defaultChart(kind);
+  const dist = chart === "dist";
+  const query: MetricQuery = { name: state.name, agg: dist ? "dist" : agg, group: state.group || undefined, labels: state.labels };
+  const series = useMetricSeries(kind ? query : null, state.service);
+  const unit = dist ? "count" : chartUnit(info?.unit ?? labels.data?.unit ?? "", agg);
+  const pivot = useMemo(() => (dist && series.data ? pivotDistribution(series.data) : null), [dist, series.data]);
+  const increase = kind === "counter" && (agg === "sum" || agg === "rate");
+  const viz: Viz = dist
+    ? { type: "bar", x: "bucket", y: pivot?.groups ?? ["count"], unit, orient: "vertical" }
+    : { type: "timeseries", x: "t", y: ["value"], series: "series", unit, mark: chart as Viz["mark"], connect: !increase, fill: increase ? "zero" : undefined };
+  const shown = pivot?.result ?? series.data;
 
   const keys = labels.data?.labels ?? [];
   const groupOptions = [
@@ -238,19 +282,27 @@ function MetricChart({ state, set, info }: { state: MetricsState; set: (p: Parti
     set({ labels: next });
   };
 
-  const title = `${AGG_LABEL[agg] ?? agg} of ${state.name}`;
+  const unitNote = info?.unit ?? labels.data?.unit ?? "";
+  const title = dist ? `Distribution of ${state.name}${unitNote ? ` (${unitNote})` : ""}` : `${AGG_LABEL[agg] ?? agg} of ${state.name}`;
   const what = [
     filters.length ? filters.map(([k, v]) => `${k}=${v}`).join(", ") : "",
     state.group ? `by ${state.group.replace(/^:/, "")}` : "",
     state.service ? `in ${state.service}` : "",
   ].filter(Boolean);
-  const description = `${KIND_LABEL[kind] ?? "Metric"} ${state.name}${what.length ? `, ${what.join(", ")}` : ""}. ${aggNote(kind, agg)}`;
-  const note = series.data && (series.data.truncated && state.group ? "Showing the 20 largest groups." : vizNote(series.data, viz, tokens));
+  const description = `${KIND_LABEL[kind] ?? "Metric"} ${state.name}${what.length ? `, ${what.join(", ")}` : ""}. ${dist ? "How many observations fell in each bucket over the whole range." : aggNote(kind, agg)}`;
+  const note = shown && (series.data?.truncated && state.group ? "Showing the 20 largest groups." : dist && (pivot?.groups.length ?? 0) > 4 ? "Showing the first 4 groups; the table has them all." : vizNote(shown, viz, tokens));
 
   return (
     <div className="span-8 mt-detail">
       <div className="filter-row mt-controls">
-        <Select label="Aggregation" align="left" value={agg} options={aggs.map((a) => ({ value: a, label: AGG_LABEL[a] ?? a }))} onChange={(a) => set({ agg: a })} />
+        <Select
+          label="Chart"
+          align="left"
+          value={chart}
+          options={charts.map((c) => ({ value: c, label: c === defaultChart(kind) ? `${CHART_LABEL[c]} (default)` : CHART_LABEL[c] }))}
+          onChange={(c) => set({ chart: c === defaultChart(kind) ? "" : c })}
+        />
+        {!dist && <Select label="Aggregation" align="left" value={agg} options={aggs.map((a) => ({ value: a, label: AGG_LABEL[a] ?? a }))} onChange={(a) => set({ agg: a })} />}
         <Select label="Group by" align="left" value={state.group ?? ""} options={groupOptions} onChange={(group) => set({ group })} maxWidth={220} />
         {keys.length > 0 && (
           <div className="mt-add">
@@ -282,13 +334,17 @@ function MetricChart({ state, set, info }: { state: MetricsState; set: (p: Parti
       <Panel
         title={title}
         description={description}
-        result={series.data}
+        result={shown}
         loading={series.loading}
         bodyHeight={320}
-        chart={series.data && <VizView result={series.data} viz={viz} height={320} title={title} empty="No readings match in this time range." />}
-        table={series.data && <DataTable result={series.data} maxHeight={320} defaultUnit={unit} />}
+        chart={shown && <VizView result={shown} viz={viz} height={320} title={title} empty="No readings match in this time range." />}
+        table={shown && <DataTable result={shown} maxHeight={320} defaultUnit={unit} />}
         note={note}
-        dashboard={{ kind: "builtin", ref: "metrics/series", params: queryParams(query, state.service), viz, title, description }}
+        dashboard={
+          dist && state.group
+            ? undefined
+            : { kind: "builtin", ref: "metrics/series", params: queryParams(query, state.service), viz: dist ? { ...viz, y: ["count"] } : viz, title, description }
+        }
       />
       <p className="mt-meta dim">
         {labels.data ? `${formatCount(labels.data.series)} series` : ""}

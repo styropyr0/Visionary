@@ -39,6 +39,11 @@ export interface LogLine {
   code_file: string | null;
   code_line: number | null;
   pattern: string | null;
+  instance?: string | null;
+  version?: string | null;
+  span_id?: string | null;
+  session_id?: string | null;
+  code_func?: string | null;
 }
 
 export function toLines(res: Result | undefined): LogLine[] {
@@ -155,11 +160,12 @@ const enc = encodeURIComponent;
 export const logsApi = {
   list: (from: Date, to: Date, q: string, extra: Record<string, string> = {}, signal?: AbortSignal) =>
     api<LogResult>(`/api/applogs?${rangeQuery(from, to, { q, ...extra })}`, { signal }),
-  histogram: (from: Date, to: Date, q: string, signal?: AbortSignal) => api<Result>(`/api/applogs/histogram?${rangeQuery(from, to, { q })}`, { signal }),
+  histogram: (from: Date, to: Date, q: string, opts: { by?: string; interval?: string } = {}, signal?: AbortSignal) =>
+    api<Result & { series?: string[] }>(`/api/applogs/histogram?${rangeQuery(from, to, { q, ...opts })}`, { signal }),
   fields: (from: Date, to: Date, q: string, signal?: AbortSignal) =>
     api<{ fields: FieldCount[]; sampled: number }>(`/api/applogs/fields?${rangeQuery(from, to, { q })}`, { signal }),
-  values: (from: Date, to: Date, q: string, field: string) =>
-    api<{ field: string; values: FieldValue[]; total: number }>(`/api/applogs/fields?${rangeQuery(from, to, { q, field })}`),
+  values: (from: Date, to: Date, q: string, field: string, prefix = "", signal?: AbortSignal) =>
+    api<{ field: string; values: FieldValue[]; total: number }>(`/api/applogs/fields?${rangeQuery(from, to, { q, field, ...(prefix ? { prefix } : {}) })}`, { signal }),
   line: (id: number, signal?: AbortSignal) =>
     api<{ line: Record<string, unknown>; pattern?: { id: string; template: string; first_seen: string; last_seen: string; first_version: string | null; lines: number } }>(
       `/api/applogs/${id}`,
@@ -199,6 +205,35 @@ export function addTerm(q: string, term: string): string {
   const kept = parts.filter((p) => p !== opposite);
   if (kept.includes(term)) return kept.join(" ");
   return [...kept, term].join(" ");
+}
+
+/** A filter pill, one field:value term kept apart from the typed search */
+export interface LogFilter {
+  field: string;
+  value: string;
+  negate: boolean;
+  disabled: boolean;
+  pinned: boolean;
+}
+
+export function filterTerm(f: Pick<LogFilter, "field" | "value" | "negate">): string {
+  return fieldTerm(f.field, f.value, f.negate);
+}
+
+/** The typed query joined with every pill that is on */
+export function withFilters(q: string, filters: LogFilter[]): string {
+  const terms = filters.filter((f) => !f.disabled).map(filterTerm);
+  if (terms.length === 0) return q;
+  return [q.trim() ? `(${q.trim()})` : "", ...terms].filter(Boolean).join(" ");
+}
+
+/** Reads a term written by filterTerm back into its parts */
+export function parseFilterTerm(term: string): Pick<LogFilter, "field" | "value" | "negate"> | null {
+  const m = /^(-?)([A-Za-z_@][A-Za-z0-9_.@-]*):(.+)$/.exec(term.trim());
+  if (!m) return null;
+  let value = m[3];
+  if (value.startsWith('"') && value.endsWith('"') && value.length >= 2) value = value.slice(1, -1).replace(/\\(.)/g, "$1");
+  return { negate: m[1] === "-", field: m[2], value };
 }
 
 export function logsHref(q: string, range?: { from: Date | string; to: Date | string }): string {

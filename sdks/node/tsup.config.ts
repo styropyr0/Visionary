@@ -11,6 +11,7 @@ export default defineConfig({
   clean: true,
   target: "node18",
   platform: "node",
+  removeNodeProtocol: false,
   // import.meta.url in the CommonJS build, used to find optional drivers.
   shims: true,
   // The schema files are embedded as text; sdks/node/schema stays a

@@ -583,7 +583,7 @@ func probeAPI(ctx context.Context, c Check, allowPrivate func() bool) (res Resul
 		}
 		rr.State = "passed"
 	}
-	vals := make([]string, 0, len(c.Secrets)+len(vars))
+	var vals []string
 	for _, v := range c.Secrets {
 		vals = append(vals, v)
 	}

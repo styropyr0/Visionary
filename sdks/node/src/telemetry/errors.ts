@@ -25,13 +25,17 @@ export function parseFrames(stack: string): Frame[] {
     const body = line.slice(3).replace(/^async /, "");
     let fn = "<anonymous>";
     let loc = body;
-    const paren = /^(.*?) \((.*)\)$/.exec(body);
-    if (paren) {
-      fn = paren[1]!;
-      loc = paren[2]!;
+    const open = body.indexOf(" (");
+    if (open >= 0 && body.endsWith(")")) {
+      fn = body.slice(0, open);
+      loc = body.slice(open + 2, -1);
     }
     // eval frames: "eval at fn (file:1:2), <anonymous>:1:2"
-    if (loc.startsWith("eval at ")) loc = /\((.*?)\)/.exec(loc)?.[1] ?? loc;
+    if (loc.startsWith("eval at ")) {
+      const a = loc.indexOf("(");
+      const b = a >= 0 ? loc.indexOf(")", a + 1) : -1;
+      if (b > a) loc = loc.slice(a + 1, b);
+    }
     const file = loc.replace(/:\d+(?::\d+)?$/, "");
     out.push({ fn, file: file.startsWith("file://") ? safePath(file) : file });
   }

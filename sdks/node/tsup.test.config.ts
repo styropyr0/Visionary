@@ -8,6 +8,7 @@ export default defineConfig({
   clean: true,
   target: "node18",
   platform: "node",
+  removeNodeProtocol: false,
   loader: { ".sql": "text" },
   define: { __SDK_VERSION__: JSON.stringify("0.0.0-test") },
 });

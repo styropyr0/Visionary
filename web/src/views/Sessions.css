@@ -1,0 +1,59 @@
+.ss-filters {
+  flex-wrap: wrap;
+}
+.ss-search {
+  width: 240px;
+}
+.ss-url {
+  width: 220px;
+}
+.ss-filters .btn.on {
+  background: var(--accent-wash);
+  border-color: color-mix(in srgb, var(--accent) 40%, transparent);
+}
+.ss-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 4px 2px 10px;
+  border-radius: 999px;
+  background: var(--accent-wash);
+  font-size: 12.5px;
+}
+.ss-chip .icon-btn {
+  width: 20px;
+  height: 20px;
+}
+.ss-tiles {
+  margin: 12px 0;
+}
+.ss-tiles > .panel {
+  grid-column: span 12;
+}
+@media (min-width: 900px) {
+  .ss-tiles > .panel {
+    grid-column: auto / span 2;
+  }
+}
+.ss-panel .panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.ss-table td {
+  white-space: nowrap;
+}
+.ss-id {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.ss-replay {
+  color: var(--accent);
+}
+.ss-bad {
+  color: var(--critical-text);
+}
+tr.selected td {
+  background: var(--accent-wash);
+}

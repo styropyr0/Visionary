@@ -300,7 +300,7 @@ func TestServiceBodies(t *testing.T) {
 	old := []string{pagerDutyURL, opsgenieURL["us"], telegramAPI, twilioAPI}
 	pagerDutyURL, opsgenieURL["us"], telegramAPI, twilioAPI = srv.URL+"/pd", srv.URL+"/og", srv.URL+"/tg", srv.URL+"/tw"
 	defer func() { pagerDutyURL, opsgenieURL["us"], telegramAPI, twilioAPI = old[0], old[1], old[2], old[3] }()
-	ctx := context.Background()
+	ctx := withOutbound(context.Background(), true)
 	n := notice{Event: "firing", Title: "[FIRING] Checkout errors", Severity: "critical", Lines: []string{"5xx is 12%"}, Key: "visionary-rule-3", At: time.Now().UTC()}
 
 	if err := sendPagerDuty(ctx, channelConfig{Secret: "routing-key-0123456789"}, n); err != nil {
@@ -424,6 +424,7 @@ func eventsOf(t *testing.T, s *Server, ruleID int64) []alertEvent {
 
 func TestAlertsEndToEnd(t *testing.T) {
 	s := openTestDB(t)
+	allowPrivateOutbound(t, s)
 	ctx := context.Background()
 	e := s.alertEngine()
 

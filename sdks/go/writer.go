@@ -266,7 +266,7 @@ func (g *rowGroup) statements(out []stmt, d1 bool) []stmt {
 	per := max(1, maxParamsPerStatement/len(g.columns))
 	for rows := g.rows; len(rows) > 0; {
 		n := min(len(rows), per)
-		args := make([]any, 0, n*len(g.columns))
+		var args []any
 		for _, r := range rows[:n] {
 			args = append(args, r...)
 		}

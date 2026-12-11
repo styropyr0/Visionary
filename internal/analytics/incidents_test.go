@@ -56,6 +56,7 @@ func incidentDo(t *testing.T, h http.Handler, method, path, body string, want in
 
 func TestIncidentLifecycle(t *testing.T) {
 	s := logsTestServer(t, nil)
+	allowPrivateOutbound(t, s)
 	ctx := context.Background()
 	editor, viewer := incidentMux(s, "editor"), incidentMux(s, "viewer")
 

@@ -212,7 +212,7 @@ ORDER BY created_at LIMIT 5000`, args...)
 			}
 			isProbe := toInt(row[2]) == 1
 			out[toString(row[0])] = append(out[toString(row[0])], ipEvidence{at: at, probe: isProbe, login: !isProbe, path: toString(row[3]),
-				status: int(toInt(row[4])), who: toString(row[5])})
+				status: toSmallInt(row[4]), who: toString(row[5])})
 		}
 	}
 	return out, nil

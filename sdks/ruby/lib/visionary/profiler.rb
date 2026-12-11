@@ -276,7 +276,7 @@ module Visionary
           next unless key.start_with?(d)
           return gem_file(p[d.length..])
         end
-        if (m = p.match(%r{/vendor/bundle/[^/]+/[^/]+/(?:bundler/)?gems/(.+)\z}))
+        if (at = p.index("/vendor/bundle/")) && (m = p[at..].match(%r{\A/vendor/bundle/[^/]+/[^/]+/(?:bundler/)?gems/(.+)\z}))
           return gem_file(m[1])
         end
         @std_dirs.each do |d|
@@ -289,7 +289,8 @@ module Visionary
       # "rack-3.2.7/lib/rack/builder.rb" -> "lib:rack/rack/builder.rb".
       def gem_file(rest)
         dir, inner = rest.split("/", 2)
-        name = dir.sub(/-\d[^-]*(?:-.+)?\z/, "").sub(/-\h{7,40}\z/, "")
+        cut = dir.index(/-\d/)
+        name = (cut ? dir[0...cut] : dir).sub(/-\h{7,40}\z/, "")
         name = dir if name.empty?
         "lib:#{name}/#{inner.to_s.delete_prefix('lib/')}"
       end

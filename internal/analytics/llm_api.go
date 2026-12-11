@@ -66,7 +66,7 @@ func (s *Server) handleAIModels(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
 	defer cancel()
-	models, err := newLLMClient(cfg, &http.Client{Timeout: 15 * time.Second}).listModels(ctx)
+	models, err := newLLMClient(cfg, &http.Client{Timeout: 15 * time.Second, Transport: localTransport}).listModels(ctx)
 	if err != nil {
 		out["error"] = err.Error()
 	} else if len(models) > 0 {

@@ -105,6 +105,9 @@ func newSAMLClient(ctx context.Context, p *ssoProvider, spPEM, publicURL string)
 }
 
 func fetchMetadata(ctx context.Context, u string) ([]byte, error) {
+	if p, err := url.Parse(u); err != nil || (p.Scheme != "https" && p.Scheme != "http") || p.Host == "" {
+		return nil, errors.New("the metadata URL must be an http(s) address")
+	}
 	cctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(cctx, http.MethodGet, u, nil)

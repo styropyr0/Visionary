@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -21,7 +22,7 @@ const (
 	logsTailWindow = 30 * time.Minute
 )
 
-const logListColumns = `id, created_at, level, severity, service, source, host, container, logger, message, attrs, request_id, trace_id, user_id, code_file, code_line, pattern`
+const logListColumns = `id, created_at, level, severity, service, source, host, container, logger, message, attrs, request_id, trace_id, user_id, code_file, code_line, pattern, instance, version, span_id, session_id, code_func`
 
 func (s *Server) applogsAPIRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/applogs", s.authed(s.handleAppLogs))
@@ -105,6 +106,15 @@ func (s *Server) handleAppLogs(w http.ResponseWriter, r *http.Request) {
 		ls.where = append(ls.where, "id < ?")
 		ls.args = append(ls.args, id)
 	}
+	if a := r.URL.Query().Get("after"); a != "" {
+		id, err := strconv.ParseInt(a, 10, 64)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "after must be a log id")
+			return
+		}
+		ls.where = append(ls.where, "id > ?")
+		ls.args = append(ls.args, id)
+	}
 	limit := logsPage
 	if n, err := strconv.Atoi(r.URL.Query().Get("limit")); err == nil && n > 0 && n < limit {
 		limit = n
@@ -124,20 +134,125 @@ func (s *Server) handleAppLogs(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, logResult{Result: res, Terms: ls.terms, Masked: masked})
 }
 
+var logIntervals = []int64{1, 5, 10, 30, 60, 300, 600, 1800, 3600, 10800, 21600, 43200, 86400, 604800}
+
+const (
+	logHistMaxBuckets = 400
+	logBreakdownTop   = 7
+)
+
 func (s *Server) handleAppLogsHistogram(w http.ResponseWriter, r *http.Request) {
 	ls, err := s.logSearchOf(r)
 	if err != nil {
 		s.logFail(w, err)
 		return
 	}
+	if v := r.URL.Query().Get("interval"); v != "" && v != "auto" {
+		n, err := strconv.ParseInt(v, 10, 64)
+		if err != nil || !slices.Contains(logIntervals, n) {
+			writeError(w, http.StatusBadRequest, "interval must be auto or one of the offered sizes")
+			return
+		}
+		if int64(ls.tr.To.Sub(ls.tr.From).Seconds())/n > logHistMaxBuckets {
+			writeError(w, http.StatusBadRequest, "that interval makes too many bars for this range; pick a longer one")
+			return
+		}
+		ls.tr.Bucket = n
+	}
 	bucket := strconv.FormatInt(ls.tr.Bucket, 10)
-	q := `SELECT ` + s.q.bucketOf(bucket) + ` AS t, level, COUNT(*) AS n FROM app_logs WHERE ` + ls.sql() + ` GROUP BY 1, level ORDER BY 1`
-	rows, err := s.db.Query(r.Context(), q, ls.args...)
+	by := strings.TrimSpace(r.URL.Query().Get("by"))
+	if by == "" || by == "level" {
+		q := `SELECT ` + s.q.bucketOf(bucket) + ` AS t, level, COUNT(*) AS n FROM app_logs WHERE ` + ls.sql() + ` GROUP BY 1, level ORDER BY 1`
+		rows, err := s.db.Query(r.Context(), q, ls.args...)
+		if err != nil {
+			s.logFail(w, dbErr(err))
+			return
+		}
+		writeJSON(w, http.StatusOK, newResult(rows, 100000, "", ls.tr))
+		return
+	}
+	if s.logFieldMasked(r, by) {
+		writeError(w, http.StatusForbidden, "that field is hidden from you")
+		return
+	}
+	expr, pre := s.logFieldExpr(by)
+	q := `SELECT ` + s.q.bucketOf(bucket) + ` AS t, ` + expr + ` AS v, COUNT(*) AS n FROM app_logs WHERE ` + ls.sql() + ` GROUP BY 1, 2 ORDER BY 1`
+	rows, err := s.db.Query(r.Context(), q, append(pre, ls.args...)...)
 	if err != nil {
 		s.logFail(w, dbErr(err))
 		return
 	}
-	writeJSON(w, http.StatusOK, newResult(rows, 100000, "", ls.tr))
+	writeJSON(w, http.StatusOK, foldBreakdown(rows, ls.tr))
+}
+
+func foldBreakdown(rows *db.Rows, tr timeRange) *Result {
+	totals := map[string]int64{}
+	key := func(v any) string {
+		if v == nil || toString(v) == "" {
+			return "(none)"
+		}
+		return toString(v)
+	}
+	for _, row := range rows.Rows {
+		totals[key(row[1])] += toInt(row[2])
+	}
+	order := make([]string, 0, len(totals))
+	for k := range totals {
+		order = append(order, k)
+	}
+	sort.Slice(order, func(i, j int) bool {
+		if totals[order[i]] != totals[order[j]] {
+			return totals[order[i]] > totals[order[j]]
+		}
+		return order[i] < order[j]
+	})
+	keep := map[string]bool{}
+	for i, k := range order {
+		if i < logBreakdownTop {
+			keep[k] = true
+		}
+	}
+	type cell struct{ t, v string }
+	sums := map[cell]int64{}
+	var cells []cell
+	for _, row := range rows.Rows {
+		v := key(row[1])
+		if !keep[v] {
+			v = "(other)"
+		}
+		c := cell{toString(row[0]), v}
+		if _, ok := sums[c]; !ok {
+			cells = append(cells, c)
+		}
+		sums[c] += toInt(row[2])
+	}
+	out := &db.Rows{Columns: []string{"t", "value", "n"}, RowsRead: rows.RowsRead, DurationMs: rows.DurationMs}
+	for _, c := range cells {
+		out.Rows = append(out.Rows, []any{c.t, c.v, sums[c]})
+	}
+	res := newResult(out, 100000, "", tr)
+	series := order
+	if len(series) > logBreakdownTop {
+		series = append(slices.Clone(order[:logBreakdownTop]), "(other)")
+	}
+	res.Series = series
+	return res
+}
+
+func (s *Server) logFieldExpr(field string) (string, []any) {
+	if col, ok := logColumns[strings.ToLower(field)]; ok {
+		if col == "severity" {
+			return "level", nil
+		}
+		return col, nil
+	}
+	p := &queryParser{d: s.q}
+	expr := p.attr(strings.TrimPrefix(field, "attrs."))
+	return expr, p.args
+}
+
+func (s *Server) logFieldMasked(r *http.Request, field string) bool {
+	return slices.Contains(s.maskedLogFields(r), strings.TrimPrefix(field, "attrs."))
 }
 
 var fieldColumns = []string{"level", "service", "source", "host", "container", "logger", "version", "instance", "code_file", "user_id", "request_id", "trace_id", "pattern"}
@@ -150,7 +265,7 @@ func (s *Server) handleAppLogsFields(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	if field := strings.TrimSpace(r.URL.Query().Get("field")); field != "" {
-		values, total, err := s.topLogValues(ctx, ls, field, r)
+		values, total, err := s.topLogValues(ctx, ls, field, r.URL.Query().Get("prefix"), r)
 		if err != nil {
 			s.logFail(w, err)
 			return
@@ -219,28 +334,18 @@ func (s *Server) handleAppLogsFields(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"fields": append(out, rest...), "sampled": len(rows.Rows)})
 }
 
-// topLogValues counts the ten most common values of a column or field.
-func (s *Server) topLogValues(ctx context.Context, ls *logSearch, field string, r *http.Request) ([]map[string]any, int64, error) {
-	for _, k := range s.maskedLogFields(r) {
-		if k == field {
-			return []map[string]any{}, 0, nil
-		}
+func (s *Server) topLogValues(ctx context.Context, ls *logSearch, field, prefix string, r *http.Request) ([]map[string]any, int64, error) {
+	if s.logFieldMasked(r, field) {
+		return []map[string]any{}, 0, nil
 	}
-	expr := ""
-	args := append([]any{}, ls.args...)
-	f := strings.ToLower(field)
-	if col, ok := logColumns[f]; ok {
-		expr = col
-		if col == "severity" {
-			expr = "level"
-		}
-	} else {
-		p := &queryParser{d: s.q}
-		expr = p.attr(strings.TrimPrefix(field, "attrs."))
-		// the path's arg is bound before the WHERE args
-		args = append(p.args, args...)
+	expr, pre := s.logFieldExpr(field)
+	args := append(pre, ls.args...)
+	match := ""
+	if prefix != "" && !numericColumns[strings.ToLower(expr)] {
+		match = ` AND LOWER(v) LIKE ? ESCAPE '!'`
+		args = append(args, strings.NewReplacer(`!`, `!!`, `%`, `!%`, `_`, `!_`).Replace(strings.ToLower(prefix))+"%")
 	}
-	q := `SELECT v, COUNT(*) AS n FROM (SELECT ` + expr + ` AS v FROM app_logs WHERE ` + ls.sql() + ` ORDER BY created_at DESC LIMIT ` + strconv.Itoa(logsFieldScan*4) + `) AS s WHERE v IS NOT NULL GROUP BY v ORDER BY n DESC LIMIT 10`
+	q := `SELECT v, COUNT(*) AS n FROM (SELECT ` + expr + ` AS v FROM app_logs WHERE ` + ls.sql() + ` ORDER BY created_at DESC LIMIT ` + strconv.Itoa(logsFieldScan*4) + `) AS s WHERE v IS NOT NULL` + match + ` GROUP BY v ORDER BY n DESC LIMIT 10`
 	rows, err := s.db.Query(ctx, q, args...)
 	if err != nil {
 		return nil, 0, dbErr(err)

@@ -23,9 +23,10 @@ const NUMBER_NOTE = "-- Planned with values used in arithmetic set to 1, so it i
 
 /** One statement EXPLAIN can plan; anything else is refused. */
 export function explainable(statement: string): string {
-  const s = statement.trim().replace(/;+\s*$/, "").trim();
+  let s = statement.trim();
+  while (s.endsWith(";")) s = s.slice(0, -1).trimEnd();
   if (!s || s.includes(";")) throw new Error("one statement only");
-  const word = /^\s*\(*\s*([A-Za-z]+)/.exec(s)?.[1]?.toUpperCase() ?? "";
+  const word = /^[\s(]*([A-Za-z]+)/.exec(s)?.[1]?.toUpperCase() ?? "";
   if (!["SELECT", "WITH", "INSERT", "UPDATE", "DELETE", "VALUES", "TABLE"].includes(word)) {
     throw new Error(`${word || "this"} statements have no plan`);
   }

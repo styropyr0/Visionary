@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { DEFAULT_RANGE, resolveRange, type Resolved, type TimeRange } from "./time";
 import { prefs, setPrefs } from "./prefs";
 import { queriesBusy } from "./useQuery";
+import { CHANGED_EVENT } from "./api";
 
 export type Theme = "dark" | "light";
 
@@ -94,17 +95,22 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const prev = current.current;
     setHistory((h) => (r.kind === "absolute" ? [...h, prev].slice(-MAX_HISTORY) : []));
     setRangeState(r);
-    save("va.range", r);
+    if (r.kind === "relative") save("va.range", r);
   }, []);
 
   const clearRange = useCallback(() => {
     const prev = history[history.length - 1] ?? defaultRange();
     setHistory((h) => h.slice(0, -1));
     setRangeState(prev);
-    save("va.range", prev);
+    if (prev.kind === "relative") save("va.range", prev);
   }, [history]);
 
   const refresh = useCallback(() => setTick((t) => t + 1), []);
+
+  useEffect(() => {
+    window.addEventListener(CHANGED_EVENT, refresh);
+    return () => window.removeEventListener(CHANGED_EVENT, refresh);
+  }, [refresh]);
 
   const setAutoRefresh = useCallback((ms: number) => {
     setAutoState(ms);
@@ -148,6 +154,29 @@ export function AppProvider({ children }: { children: ReactNode }) {
     () => ({ range, setRange, clearRange, resolved, tick, refresh, autoRefresh, setAutoRefresh, theme, setTheme }),
     [range, setRange, clearRange, resolved, tick, refresh, autoRefresh, setAutoRefresh, theme, setTheme],
   );
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
+
+/** A time range of the page's own, so changing it leaves the app's alone */
+export function LocalRange({ initial, children }: { initial?: TimeRange; children: ReactNode }) {
+  const app = useApp();
+  const [range, setRangeState] = useState<TimeRange>(initial ?? app.range);
+  const [history, setHistory] = useState<TimeRange[]>([]);
+  const current = useRef(range);
+  useEffect(() => {
+    current.current = range;
+  }, [range]);
+  const resolved = useMemo(() => resolveRange(range), [range, app.tick]);
+  const setRange = useCallback((r: TimeRange) => {
+    const prev = current.current;
+    setHistory((h) => (r.kind === "absolute" ? [...h, prev].slice(-MAX_HISTORY) : []));
+    setRangeState(r);
+  }, []);
+  const clearRange = useCallback(() => {
+    setRangeState(history[history.length - 1] ?? (app.range.kind === "relative" ? app.range : defaultRange()));
+    setHistory((h) => h.slice(0, -1));
+  }, [history, app.range]);
+  const value = useMemo<AppState>(() => ({ ...app, range, setRange, clearRange, resolved }), [app, range, setRange, clearRange, resolved]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

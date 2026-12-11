@@ -13,6 +13,7 @@ import { traceHref } from "../lib/traces";
 import { LevelBadge, LogLineDrawer } from "./AppLogs";
 import { LogDetail } from "./Logs";
 import { ReplayPlayer, type ReplayMarker } from "./Frontend.replay";
+import "./Frontend.css";
 
 interface TimelineItem {
   at: string;
@@ -66,6 +67,9 @@ export function SessionsPanel({ app }: { app: string }) {
       <header className="panel-head">
         <h3 className="panel-title">Recent sessions</h3>
         <span className="dim fe-sessions-note">Open one for everything it did, with the server's requests and logs for its API calls.</span>
+        <a className="btn sm" href={`#/sessions?app=${encodeURIComponent(app)}`}>
+          Search all sessions
+        </a>
       </header>
       <div className="panel-body">
         {list.error ? (
@@ -118,7 +122,7 @@ export function SessionsPanel({ app }: { app: string }) {
   );
 }
 
-function SessionDrawer({ id, onClose }: { id: string; onClose: () => void }) {
+export function SessionDrawer({ id, onClose }: { id: string; onClose: () => void }) {
   const q = useQuery(`rum-session:${id}`, (signal) => api<Timeline>(`/api/rum/session/${encodeURIComponent(id)}`, { signal }));
   const { can } = useSession();
   const [line, setLine] = useState<number | null>(null);

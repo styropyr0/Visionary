@@ -3,6 +3,7 @@ package analytics
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"math"
 	"net/http"
 	"net/http/httptest"
@@ -182,6 +183,14 @@ func TestOTLPCustomMetrics(t *testing.T) {
 	}
 	if _, _, err := s.runMetricQuery(ctx, metricQuery{Name: "queue.depth", Agg: "p95"}, from, to, 0); err == nil {
 		t.Fatal("p95 of a gauge should be refused")
+	}
+	pts, info, err = s.runMetricQuery(ctx, metricQuery{Name: "job.duration", Agg: "p50", dist: true}, from, to, 0)
+	dist := distributionResult(pts, info.Bounds, timeRange{From: from, To: to})
+	if err != nil || fmt.Sprint(dist.Rows) != "[[≤ 10 job.duration 5] [10–100 job.duration 2] [> 100 job.duration 1]]" {
+		t.Fatalf("distribution: %v %v", dist.Rows, err)
+	}
+	if _, _, err := s.runMetricQuery(ctx, metricQuery{Name: "queue.depth", Agg: "p50", dist: true}, from, to, 0); err == nil {
+		t.Fatal("a gauge's distribution should be refused")
 	}
 
 	rule := alertRule{ID: 1, Kind: "threshold", Spec: ruleSpec{Metric: "custom_metric", Op: ">", Threshold: 5, Window: "1h",

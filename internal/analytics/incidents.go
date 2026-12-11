@@ -254,7 +254,7 @@ func (s *Server) activeIncidents(ctx context.Context) int {
 	if err != nil || len(res.Rows) == 0 {
 		return 0
 	}
-	return int(toInt(res.Rows[0][0]))
+	return toSmallInt(res.Rows[0][0])
 }
 
 func noticeSeverity(sev string) string {

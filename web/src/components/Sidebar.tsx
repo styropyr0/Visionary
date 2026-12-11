@@ -32,8 +32,7 @@ import {
   Sparkles,
   Sun,
   Waypoints,
-  Workflow,
-} from "lucide-react";
+  Workflow, UsersRound } from "lucide-react";
 import type { SessionUser } from "../lib/api";
 import { Modal } from "./Modal";
 import { AboutDrawer } from "./AboutDrawer";
@@ -59,6 +58,7 @@ export type Route =
   | "metrics"
   | "errors"
   | "frontend"
+  | "sessions"
   | "uptime"
   | "ci"
   | "jobs"
@@ -76,7 +76,7 @@ export type Route =
   | "settings"
   | "guide";
 
-export const ROUTES: Route[] = ["overview", "performance", "queries", "dependencies", "profiles", "system", "containers", "databases", "metrics", "errors", "frontend", "uptime", "ci", "jobs", "queues", "cron", "security", "explore", "applogs", "logs", "traces", "dashboards", "saved", "alerts", "incidents", "settings", "guide"];
+export const ROUTES: Route[] = ["overview", "performance", "queries", "dependencies", "profiles", "system", "containers", "databases", "metrics", "errors", "frontend", "sessions", "uptime", "ci", "jobs", "queues", "cron", "security", "explore", "applogs", "logs", "traces", "dashboards", "saved", "alerts", "incidents", "settings", "guide"];
 
 export const NAV: { group: string; items: { route: Route; label: string; icon: typeof LayoutDashboard }[] }[] = [
   {
@@ -96,6 +96,7 @@ export const NAV: { group: string; items: { route: Route; label: string; icon: t
     group: "Apps",
     items: [
       { route: "frontend", label: "Frontend", icon: MonitorSmartphone },
+      { route: "sessions", label: "Sessions", icon: UsersRound },
     ],
   },
   {

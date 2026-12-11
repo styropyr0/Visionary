@@ -64,7 +64,7 @@ func newLLMClient(cfg llmConfig, hc *http.Client) llmClient {
 		if cfg.Reasoning != "" || cfg.Shape == shapeOllama {
 			timeout = 3 * time.Minute
 		}
-		hc = &http.Client{Timeout: timeout}
+		hc = &http.Client{Timeout: timeout, Transport: localTransport}
 	}
 	b := &llmBase{cfg: cfg, http: hc, model: cfg.Model}
 	switch cfg.Shape {

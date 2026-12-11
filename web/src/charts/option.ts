@@ -33,7 +33,7 @@ function toEpochMs(v: unknown): number | null {
 }
 
 function isAdditive(viz: Viz): boolean {
-  return viz.unit === "count" || viz.unit === "bytes" || !!viz.stack;
+  return viz.unit === "count" || viz.unit === "bytes" || !!viz.stack || viz.fill === "zero";
 }
 
 /**
@@ -143,7 +143,7 @@ function shapeTimeseries(res: Result, viz: Viz, t: ChartTokens): { series: Shape
       points: timeline.map((ts): [number, number | null] => [
         ts,
         // Stacked columns leave empty buckets blank; lines drop to zero.
-        pts.has(ts) ? (pts.get(ts) ?? null) : aligned && additive && !viz.stack ? 0 : null,
+        pts.has(ts) ? (pts.get(ts) ?? null) : aligned && additive && (!viz.stack || viz.fill === "zero") ? 0 : null,
       ]),
     };
   });
@@ -228,6 +228,7 @@ function buildTimeseries(res: Result, viz: Viz, t: ChartTokens): BuiltChart | nu
   if (series.length === 0) return null;
   const unit = viz.unit ?? "none";
   const stacked = !!viz.stack;
+  const columns = stacked || viz.mark === "bars";
   const names = series.map((s) => s.name);
   const hasLegend = names.length >= 2;
 
@@ -237,11 +238,11 @@ function buildTimeseries(res: Result, viz: Viz, t: ChartTokens): BuiltChart | nu
       animationDuration: 250,
       animationDurationUpdate: 200,
       grid: { left: 2, right: 10, top: hasLegend ? 30 : 10, bottom: 2, containLabel: true },
-      legend: legend(names, t, stacked),
+      legend: legend(names, t, columns),
       tooltip: {
         ...tooltipBox(t),
         trigger: "axis",
-        axisPointer: stacked
+        axisPointer: columns
           ? { type: "shadow", shadowStyle: { color: t.hover } }
           : { type: "line", lineStyle: { color: t.axis, width: 1 } },
         formatter: (raw: unknown) => {
@@ -270,11 +271,11 @@ function buildTimeseries(res: Result, viz: Viz, t: ChartTokens): BuiltChart | nu
       },
       yAxis: valueAxis(t, unit),
       series: series.map((s, i) =>
-        stacked
+        columns
           ? {
               type: "bar" as const,
               name: s.name,
-              stack: "total",
+              stack: stacked ? "total" : undefined,
               data: s.points,
               barMaxWidth: 24,
               itemStyle: {
@@ -282,21 +283,22 @@ function buildTimeseries(res: Result, viz: Viz, t: ChartTokens): BuiltChart | nu
                 // The surface-colored edge is the 2px gap between segments.
                 borderColor: t.surface,
                 borderWidth: 1,
-                borderRadius: i === series.length - 1 ? [3, 3, 0, 0] : 0,
+                borderRadius: !stacked || i === series.length - 1 ? [3, 3, 0, 0] : 0,
               },
               emphasis: { disabled: true },
             }
           : {
               type: "line" as const,
               name: s.name,
-              data: markIsolated(s.points),
+              data: viz.connect ? s.points : markIsolated(s.points),
               // Only isolated readings get a dot; everything else is a plain line.
               showSymbol: true,
               symbol: "none",
-              connectNulls: false,
+              step: viz.mark === "step" ? ("end" as const) : undefined,
+              connectNulls: !!viz.connect,
               lineStyle: { width: 2, color: s.color, cap: "round", join: "round" },
               itemStyle: { color: s.color, borderColor: t.surface, borderWidth: 2 },
-              areaStyle: series.length === 1 ? { color: s.color, opacity: 0.1 } : undefined,
+              areaStyle: viz.mark === "area" ? { color: s.color, opacity: series.length === 1 ? 0.18 : 0.08 } : series.length === 1 ? { color: s.color, opacity: 0.1 } : undefined,
               emphasis: { disabled: true },
             },
       ),
@@ -324,7 +326,7 @@ function buildBar(res: Result, viz: Viz, t: ChartTokens): BuiltChart | null {
   const unit = viz.unit ?? "none";
   const cats = res.rows.map((r) => (r[xi] === null || r[xi] === undefined ? "(none)" : String(r[xi])));
   const longest = cats.reduce((m, c) => Math.max(m, c.length), 0);
-  const horizontal = cats.length > 6 || longest > 12;
+  const horizontal = viz.orient !== "vertical" && (cats.length > 6 || longest > 12);
   const byStatus = viz.colorBy === "status" && ys.length === 1;
   const colors = colorize(ys, t);
   const single = ys.length === 1;

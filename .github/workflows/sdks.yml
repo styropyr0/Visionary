@@ -309,7 +309,7 @@ jobs:
           twine check --strict dist/*
           ls -l dist
       - if: steps.check.outputs.status == ''
-        uses: pypa/gh-action-pypi-publish@v1.14.2
+        uses: pypa/gh-action-pypi-publish@v1.14.3
         with:
           packages-dir: sdks/python/dist/
       - if: steps.check.outputs.status == ''

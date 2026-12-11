@@ -63,6 +63,18 @@ export function RulesTab({ meta, rules, channels, loading, onChange }: Props) {
 
   // #/alerts?rule=12 opens that rule.
   const linked = useRef(new URLSearchParams(window.location.hash.split("?")[1] ?? "").get("rule"));
+  const [linkedAt, setLinkedAt] = useState(0);
+  useEffect(() => {
+    const on = () => {
+      const id = new URLSearchParams(window.location.hash.split("?")[1] ?? "").get("rule");
+      if (id) {
+        linked.current = id;
+        setLinkedAt((n) => n + 1);
+      }
+    };
+    window.addEventListener("hashchange", on);
+    return () => window.removeEventListener("hashchange", on);
+  }, []);
   useEffect(() => {
     const id = Number(linked.current);
     if (!id) return;
@@ -72,7 +84,7 @@ export function RulesTab({ meta, rules, channels, loading, onChange }: Props) {
       setEditing({ rule: r });
       window.history.replaceState(null, "", "#/alerts");
     }
-  }, [rules]);
+  }, [rules, linkedAt]);
 
   const allLabels = useMemo(() => [...new Set(rules.flatMap((r) => labelPairs(r.spec.labels)))].sort(), [rules]);
   const shown = useMemo(() => {

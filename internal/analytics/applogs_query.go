@@ -494,6 +494,8 @@ func wildcard(s string, contains bool) string {
 	return out
 }
 
+func init() { sqliteRegexp() }
+
 var sqliteRegexp = sync.OnceValue(func() bool {
 	var mu sync.Mutex
 	cache := map[string]*regexp.Regexp{}

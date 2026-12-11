@@ -447,7 +447,7 @@ ORDER BY b.created_at DESC LIMIT 500`, id, tr.From.UTC().Format(tsLayout), tr.To
 			}
 		}
 		failedLabel := ""
-		if f := int(toInt(row[3])); f >= 0 && f < len(steps) {
+		if f := toSmallInt(row[3]); f >= 0 && f < len(steps) {
 			failedLabel = steps[f].Label
 		}
 		runs = append(runs, map[string]any{

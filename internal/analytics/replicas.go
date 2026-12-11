@@ -60,7 +60,7 @@ func (s *Server) heartbeat(ctx context.Context) (nowMs int64, live int, err erro
 	if err != nil || len(res.Rows) != 1 || len(res.Rows[0]) != 2 {
 		return 0, 0, firstErr(err, errNoRows)
 	}
-	nowMs, live = toInt(res.Rows[0][0]), int(toInt(res.Rows[0][1]))
+	nowMs, live = toInt(res.Rows[0][0]), toSmallInt(res.Rows[0][1])
 	rs.mu.Lock()
 	prune := time.Since(rs.prunedAt) > time.Hour
 	if prune {

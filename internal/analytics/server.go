@@ -69,6 +69,7 @@ func New(cfg Config, logger *slog.Logger, static fs.FS) (*Server, error) {
 		D1AccountID:  cfg.D1AccountID,
 		D1DatabaseID: cfg.D1DatabaseID,
 		D1APIToken:   cfg.D1APIToken,
+		D1ReadToken:  cfg.D1ReadToken,
 	})
 	if err != nil {
 		return nil, err

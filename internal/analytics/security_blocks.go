@@ -224,7 +224,7 @@ func (s *Server) blockHosts(ctx context.Context, list []block) ([]blockHost, err
 		if len(row) != 7 {
 			continue
 		}
-		h := blockHost{Host: toString(row[0]), Version: toString(row[1]), Backend: toString(row[2]), Applied: int(toInt(row[3])),
+		h := blockHost{Host: toString(row[0]), Version: toString(row[1]), Backend: toString(row[2]), Applied: toSmallInt(row[3]),
 			Error: firewallError(toString(row[4])), SeenAt: toString(row[6])}
 		if sk := toString(row[5]); sk != "" {
 			_ = json.Unmarshal([]byte(sk), &h.Skipped)

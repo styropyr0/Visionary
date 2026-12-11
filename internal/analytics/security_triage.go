@@ -370,7 +370,7 @@ func (s *Server) sendAction(r *http.Request, action, target string, f map[string
 		payload["account"] = target
 	}
 	body, _ := json.Marshal(payload)
-	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(s.outboundCtx(r.Context()), 10*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, hook, bytes.NewReader(body))
 	if err != nil {
@@ -383,7 +383,7 @@ func (s *Server) sendAction(r *http.Request, action, target string, f map[string
 		m.Write(body)
 		req.Header.Set("X-Visionary-Signature", "sha256="+hex.EncodeToString(m.Sum(nil)))
 	}
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := actionClient.Do(req)
 	if err != nil {
 		return 0, fmt.Errorf("the action webhook didn't answer: %w", err)
 	}
@@ -394,6 +394,8 @@ func (s *Server) sendAction(r *http.Request, action, target string, f map[string
 	}
 	return resp.StatusCode, nil
 }
+
+var actionClient = &http.Client{Transport: strictTransport, CheckRedirect: noRedirects}
 
 func (s *Server) insertSuppression(r *http.Request, sp suppression) (suppression, error) {
 	sess := sessionFrom(r)

@@ -133,7 +133,7 @@ func awsEscape(s string) string {
 	return strings.ReplaceAll(url.QueryEscape(s), "+", "%20")
 }
 
-var archiveClient = &http.Client{Timeout: 10 * time.Minute}
+var archiveClient = &http.Client{Timeout: 10 * time.Minute, Transport: localTransport}
 
 func (c archiveConf) put(ctx context.Context, key string, body io.ReadSeeker, size int64) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPut, c.objectURL(key), body)

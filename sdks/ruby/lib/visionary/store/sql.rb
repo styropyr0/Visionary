@@ -201,7 +201,7 @@ module Visionary
     def self.sqlite_path(raw, scheme)
       rest = raw.sub(%r{\A#{Regexp.escape(scheme)}://}i, "").sub(%r{\A/}, "")
       rest = "/#{rest}" if raw.match?(%r{\A#{Regexp.escape(scheme)}:///}i) && !rest.include?(":")
-      URI.decode_www_form_component(rest.sub(/\?.*\z/, ""))
+      URI.decode_www_form_component(rest.split("?", 2).first.to_s)
     end
 
     def self.driver(gem_name, dialect)

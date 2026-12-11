@@ -92,13 +92,13 @@ func (s *Server) portalGuard(next http.Handler) http.Handler {
 			return
 		}
 		ip := s.auth.clientIP(r)
+		if peer, err := netip.ParseAddr(peerIP(r)); err == nil && peer.Unmap().IsLoopback() && (!s.auth.trustProxy() || r.Header.Get("X-Forwarded-For") == "") {
+			next.ServeHTTP(w, r)
+			return
+		}
 		a, err := netip.ParseAddr(ip)
 		if err == nil {
 			a = a.Unmap()
-			if a.IsLoopback() {
-				next.ServeHTTP(w, r)
-				return
-			}
 			for _, p := range allow {
 				if p.Contains(a) {
 					next.ServeHTTP(w, r)

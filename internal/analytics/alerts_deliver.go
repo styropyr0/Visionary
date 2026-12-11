@@ -173,7 +173,7 @@ WHERE status = 'pending' AND next_at <> '' AND next_at <= ? ORDER BY next_at LIM
 		if len(row) != 4 {
 			continue
 		}
-		id, chanID, prior := toInt(row[0]), toInt(row[1]), int(toInt(row[2]))
+		id, chanID, prior := toInt(row[0]), toInt(row[1]), toSmallInt(row[2])
 		// The lease keeps the next tick from sending it again meanwhile.
 		if err := s.db.Exec(ctx, `UPDATE alert_deliveries SET next_at = ? WHERE id = ?`, now.Add(deliveryLease).Format(tsLayout), id); err != nil {
 			continue
@@ -225,7 +225,7 @@ FROM alert_deliveries WHERE event_id IN (`+strings.TrimSuffix(strings.Repeat("?,
 			}
 			d := deliveryView{
 				ID: toInt(row[0]), EventID: toInt(row[1]), ChannelID: toInt(row[2]), ChannelName: toString(row[3]),
-				ChannelKind: toString(row[4]), Event: toString(row[5]), Status: toString(row[6]), Attempts: int(toInt(row[7])),
+				ChannelKind: toString(row[4]), Event: toString(row[5]), Status: toString(row[6]), Attempts: toSmallInt(row[7]),
 				Error: toString(row[8]), CreatedAt: toString(row[9]), SentAt: toString(row[10]), NextAt: toString(row[11]),
 			}
 			out[d.EventID] = append(out[d.EventID], d)

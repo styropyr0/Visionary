@@ -6,7 +6,7 @@ module Visionary
     module SQLText
       STRING = /'(?:[^']|'')*'/
       # A number not part of an identifier (t1, $1 placeholders stay).
-      NUMBER = /(?<![\w$.])-?\d+(?:\.\d+)?(?:e[+-]?\d+)?(?![\w.])/i
+      NUMBER = /(?<![\w$.])(?>-?\d+(?:\.\d+)?(?:e[+-]?\d+)?)(?![\w.])/i
       IN_LIST = /\bIN\s*\(\s*\?(?:\s*,\s*\?)*\s*\)/i
       TABLE_AFTER = {
         "SELECT" => /\bFROM\s+([\w."`\[\]]+)/i,

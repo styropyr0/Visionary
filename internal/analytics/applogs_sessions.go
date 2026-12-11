@@ -3,8 +3,10 @@ package analytics
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -16,6 +18,7 @@ import (
 
 func (s *Server) applogsSessionRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/rum/session-list", s.authed(s.handleSessionList))
+	mux.Handle("GET /api/rum/session-summary", s.authed(s.handleSessionSummary))
 	mux.Handle("GET /api/rum/session/{id}", s.authed(s.handleSessionTimeline))
 }
 
@@ -34,7 +37,7 @@ func clientLogLines(rows []clientRow) (rest []clientRow, lines []*logLine) {
 		if r.Attrs != "" {
 			var a map[string]any
 			if json.Unmarshal([]byte(r.Attrs), &a) == nil {
-				takeLogFields(l, a)
+				takeLogFields(l, clientOnlyFields(a))
 			}
 		}
 		for k, v := range map[string]string{"url": r.URL, "device": r.Device, "os": r.OS, "country": r.Country, "app_version": r.AppVersion} {
@@ -50,6 +53,23 @@ func clientLogLines(rows []clientRow) (rest []clientRow, lines []*logLine) {
 	return rest, lines
 }
 
+var serverLogFields = map[string]bool{
+	"host": true, "hostname": true, "host.name": true, "host.hostname": true,
+	"container": true, "container.name": true, "container_name": true,
+	"service": true, "service.name": true, "service_name": true, "app": true, "application": true, "job": true,
+	"time": true, "ts": true, "timestamp": true, "@timestamp": true, "@t": true, "datetime": true, "time_unix_nano": true,
+}
+
+func clientOnlyFields(a map[string]any) map[string]any {
+	for k, v := range a {
+		if serverLogFields[strings.ToLower(k)] {
+			delete(a, k)
+			a["client."+k] = v
+		}
+	}
+	return a
+}
+
 func clientSource(app string) string {
 	switch app {
 	case "android", "ios":
@@ -58,34 +78,111 @@ func clientSource(app string) string {
 	return "browser"
 }
 
+type sessionQuery struct {
+	where  []string
+	args   []any
+	having []string
+}
+
+func (s *Server) sessionQueryOf(r *http.Request, tr timeRange) (*sessionQuery, error) {
+	v := r.URL.Query()
+	sq := &sessionQuery{
+		where: []string{"created_at >= ?", "created_at < ?", "session_id IS NOT NULL"},
+		args:  []any{tr.From.Format(tsLayout), tr.To.Format(tsLayout)},
+	}
+	for _, f := range []struct{ param, col string }{{"app", "app"}, {"device", "device"}, {"os", "os"}, {"country", "country"}, {"version", "app_version"}, {"user", "user_id"}} {
+		if x := strings.TrimSpace(v.Get(f.param)); x != "" {
+			sq.where = append(sq.where, f.col+" = ?")
+			sq.args = append(sq.args, x)
+		}
+	}
+	like := func(x string) string {
+		return "%" + strings.NewReplacer(`!`, `!!`, `%`, `!%`, `_`, `!_`).Replace(strings.ToLower(x)) + "%"
+	}
+	if q := strings.TrimSpace(v.Get("q")); q != "" {
+		sq.where = append(sq.where, "(LOWER(session_id) LIKE ? ESCAPE '!' OR LOWER(user_id) LIKE ? ESCAPE '!')")
+		sq.args = append(sq.args, like(q), like(q))
+	}
+	if u := strings.TrimSpace(v.Get("url")); u != "" {
+		sq.where = append(sq.where, "session_id IN (SELECT session_id FROM client_events WHERE created_at >= ? AND created_at < ? AND LOWER(url) LIKE ? ESCAPE '!')")
+		sq.args = append(sq.args, tr.From.Format(tsLayout), tr.To.Format(tsLayout), like(u))
+	}
+	if v.Get("replay") == "1" {
+		sq.where = append(sq.where, "session_id IN (SELECT session_id FROM replay_sessions)")
+	}
+	if v.Get("errors") == "1" {
+		sq.having = append(sq.having, countIf("kind = 'error'")+" > 0")
+	}
+	if v.Get("failed") == "1" {
+		sq.having = append(sq.having, countIf("kind = 'api' AND (status >= 500 OR status = 0)")+" > 0")
+	}
+	if m := v.Get("min_s"); m != "" {
+		n, err := strconv.Atoi(m)
+		if err != nil || n < 0 {
+			return nil, errors.New("min_s must be a number of seconds")
+		}
+		sq.having = append(sq.having, s.sessionLength()+" >= "+strconv.Itoa(n))
+	}
+	return sq, nil
+}
+
+func (s *Server) sessionLength() string {
+	return "(MAX(" + s.q.epoch() + ") - MIN(" + s.q.epoch() + "))"
+}
+
+func (sq *sessionQuery) grouped(cols string) string {
+	q := `SELECT ` + cols + ` FROM client_events WHERE ` + strings.Join(sq.where, " AND ") + ` GROUP BY session_id`
+	if len(sq.having) > 0 {
+		q += ` HAVING ` + strings.Join(sq.having, " AND ")
+	}
+	return q
+}
+
+const sessionsPage = 50
+
 func (s *Server) handleSessionList(w http.ResponseWriter, r *http.Request) {
 	tr, ok := s.rangeOf(w, r)
 	if !ok {
 		return
 	}
-	where := "created_at >= ? AND created_at < ? AND session_id IS NOT NULL"
-	args := []any{tr.From.Format(tsLayout), tr.To.Format(tsLayout)}
-	if app := r.URL.Query().Get("app"); app != "" {
-		where += " AND app = ?"
-		args = append(args, app)
-	}
-	if u := strings.TrimSpace(r.URL.Query().Get("user")); u != "" {
-		where += " AND user_id = ?"
-		args = append(args, u)
-	}
-	rows, err := s.db.Query(r.Context(), `SELECT session_id, MIN(created_at) AS started, MAX(created_at) AS last, MAX(user_id) AS user_id, MAX(app) AS app,
-  MAX(device) AS device, MAX(country) AS country, COUNT(*) AS events, `+countIf("kind = 'error'")+` AS errors, `+countIf("kind = 'api'")+` AS api_calls,
-  `+countIf("kind = 'api' AND status >= 500")+` AS failed_calls
-FROM client_events WHERE `+where+` GROUP BY session_id ORDER BY last DESC LIMIT 100`, args...)
+	sq, err := s.sessionQueryOf(r, tr)
 	if err != nil {
-		if missingTable(err, "client_events") {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	order := "last DESC"
+	switch r.URL.Query().Get("sort") {
+	case "longest":
+		order = "duration_s DESC, last DESC"
+	case "errors":
+		order = "errors DESC, last DESC"
+	case "events":
+		order = "events DESC, last DESC"
+	case "oldest":
+		order = "started ASC"
+	}
+	limit := sessionsPage
+	if n, err := strconv.Atoi(r.URL.Query().Get("limit")); err == nil && n > 0 && n <= 200 {
+		limit = n
+	}
+	offset := 0
+	if n, err := strconv.Atoi(r.URL.Query().Get("offset")); err == nil && n > 0 {
+		offset = n
+	}
+	cols := `session_id, MIN(created_at) AS started, MAX(created_at) AS last, MAX(user_id) AS user_id, MAX(app) AS app,
+  MAX(device) AS device, MAX(country) AS country, COUNT(*) AS events, ` + countIf("kind = 'error'") + ` AS errors, ` + countIf("kind = 'api'") + ` AS api_calls,
+  ` + countIf("kind = 'api' AND status >= 500") + ` AS failed_calls, MAX(os) AS os, MAX(app_version) AS app_version,
+  ` + countIf("kind IN ('page_load', 'screen')") + ` AS pages, ` + s.sessionLength() + ` AS duration_s`
+	rows, err := s.db.Query(r.Context(), sq.grouped(cols)+` ORDER BY `+order+` LIMIT `+strconv.Itoa(limit+1)+` OFFSET `+strconv.Itoa(offset), sq.args...)
+	if err != nil {
+		if missingTable(err, "client_events") || missingTable(err, "replay_sessions") {
 			writeJSON(w, http.StatusOK, &Result{Columns: []string{}, Rows: [][]any{}})
 			return
 		}
 		s.fail(w, dbErr(err))
 		return
 	}
-	res := newResult(rows, 100, "", tr)
+	res := newResult(rows, limit, "", tr)
 	ids := make([]any, len(res.Rows))
 	for i, row := range res.Rows {
 		ids[i] = row[0]
@@ -96,6 +193,51 @@ FROM client_events WHERE `+where+` GROUP BY session_id ORDER BY last DESC LIMIT 
 		res.Rows[i] = append(row, replays[toString(row[0])])
 	}
 	writeJSON(w, http.StatusOK, res)
+}
+
+func (s *Server) handleSessionSummary(w http.ResponseWriter, r *http.Request) {
+	tr, ok := s.rangeOf(w, r)
+	if !ok {
+		return
+	}
+	sq, err := s.sessionQueryOf(r, tr)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	ctx := r.Context()
+	inner := sq.grouped(`session_id, MAX(user_id) AS user_id, ` + countIf("kind = 'error'") + ` AS errors, ` +
+		countIf("kind = 'api' AND (status >= 500 OR status = 0)") + ` AS failed, ` + s.sessionLength() + ` AS duration_s`)
+	tot, err := s.db.Query(ctx, `SELECT COUNT(*), COUNT(DISTINCT user_id), `+countIf("errors > 0")+`, `+countIf("failed > 0")+`, AVG(duration_s) FROM (`+inner+`) AS s`, sq.args...)
+	if err != nil {
+		if missingTable(err, "client_events") || missingTable(err, "replay_sessions") {
+			writeJSON(w, http.StatusOK, map[string]any{"sessions": 0, "facets": map[string]any{}})
+			return
+		}
+		s.fail(w, dbErr(err))
+		return
+	}
+	out := map[string]any{"sessions": int64(0), "users": int64(0), "with_errors": int64(0), "with_failed": int64(0), "avg_s": 0.0}
+	if len(tot.Rows) == 1 {
+		row := tot.Rows[0]
+		out["sessions"], out["users"], out["with_errors"], out["with_failed"] = toInt(row[0]), toInt(row[1]), toInt(row[2]), toInt(row[3])
+		out["avg_s"] = toFloat(row[4])
+	}
+	facets := map[string][]string{}
+	for _, col := range []string{"app", "device", "os", "country", "app_version"} {
+		res, err := s.db.Query(ctx, `SELECT `+col+`, COUNT(DISTINCT session_id) AS n FROM client_events WHERE created_at >= ? AND created_at < ? AND session_id IS NOT NULL AND `+col+` IS NOT NULL AND `+col+` <> '' GROUP BY `+col+` ORDER BY n DESC LIMIT 30`,
+			tr.From.Format(tsLayout), tr.To.Format(tsLayout))
+		if err != nil {
+			continue
+		}
+		vals := []string{}
+		for _, row := range res.Rows {
+			vals = append(vals, toString(row[0]))
+		}
+		facets[col] = vals
+	}
+	out["facets"] = facets
+	writeJSON(w, http.StatusOK, out)
 }
 
 type timelineItem struct {

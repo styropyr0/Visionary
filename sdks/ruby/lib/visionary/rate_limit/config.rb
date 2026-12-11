@@ -70,7 +70,7 @@ module Visionary
       end
 
       def parse_addr(s)
-        s = s.to_s.strip.sub(/%.*\z/, "")
+        s = s.to_s.strip.split("%", 2).first.to_s
         return nil unless s.match?(/\A[0-9A-Fa-f:.]+\z/)
         addr = IPAddr.new(s)
         addr.ipv4_mapped? ? IPAddr.new(addr.native.to_s) : addr

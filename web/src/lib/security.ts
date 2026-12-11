@@ -1,4 +1,4 @@
-import { api, rangeQuery, type Result } from "./api";
+import { api, changed, rangeQuery, type Result } from "./api";
 import { useApp } from "./state";
 import { useQuery } from "./useQuery";
 import { dateFormat } from "./time";
@@ -291,16 +291,16 @@ export const securityApi = {
   finding: (id: number, signal?: AbortSignal) => api<FindingDetail>(`/api/security/findings/${id}`, { signal }),
   audit: (from: Date, to: Date, signal?: AbortSignal) =>
     api<{ entries: AuditEntry[]; counts: { action: string; count: number }[] }>(`/api/security/audit?${rangeQuery(from, to)}`, { signal }),
-  updateFinding: (id: number, change: { status?: FindingStatus; note?: string }) => api<Finding>(`/api/security/findings/${id}`, { method: "PATCH", json: change }),
+  updateFinding: (id: number, change: { status?: FindingStatus; note?: string }) => changed(api<Finding>(`/api/security/findings/${id}`, { method: "PATCH", json: change })),
   action: (
     id: number,
     action: FindingAction,
     extra: { account?: string; scope?: "ip" | "actor"; days?: number; note?: string; firewall?: boolean; app?: boolean; hosts?: string[]; hours?: number } = {},
   ) =>
-    api<Record<string, unknown>>(`/api/security/findings/${id}/actions`, { method: "POST", json: { action, ...extra } }),
+    changed(api<Record<string, unknown>>(`/api/security/findings/${id}/actions`, { method: "POST", json: { action, ...extra } })),
   suppressions: (signal?: AbortSignal) => api<{ suppressions: Suppression[] }>("/api/security/suppressions", { signal }),
-  addSuppression: (s: { kind: string; ip?: string; actor?: string; note?: string; days?: number }) => api<Suppression>("/api/security/suppressions", { method: "POST", json: s }),
-  deleteSuppression: (id: number) => api(`/api/security/suppressions/${id}`, { method: "DELETE" }),
+  addSuppression: (s: { kind: string; ip?: string; actor?: string; note?: string; days?: number }) => changed(api<Suppression>("/api/security/suppressions", { method: "POST", json: s })),
+  deleteSuppression: (id: number) => changed(api(`/api/security/suppressions/${id}`, { method: "DELETE" })),
   account: (account: string, days: number, signal?: AbortSignal) => api<AccountTimeline>(`/api/security/accounts/${encodeURIComponent(account)}?days=${days}`, { signal }),
   ip: (ip: string, signal?: AbortSignal) => api<IPInfo>(`/api/security/ip/${encodeURIComponent(ip)}`, { signal }),
   ipActivity: (ip: string, from: Date, to: Date, signal?: AbortSignal) =>
@@ -313,8 +313,8 @@ export const securityApi = {
   posture: (signal?: AbortSignal) => api<Posture>("/api/security/posture", { signal }),
   needs: (signal?: AbortSignal) => api<Needs>("/api/security/needs", { signal }),
   blocks: (signal?: AbortSignal) => api<BlockList>("/api/security/blocks", { signal }),
-  block: (b: BlockRequest) => api<Block>("/api/security/blocks", { method: "POST", json: b }),
-  unblock: (id: number) => api(`/api/security/blocks/${id}`, { method: "DELETE" }),
+  block: (b: BlockRequest) => changed(api<Block>("/api/security/blocks", { method: "POST", json: b })),
+  unblock: (id: number) => changed(api(`/api/security/blocks/${id}`, { method: "DELETE" })),
   intel: (refresh = false, signal?: AbortSignal) => api<IntelStatus>(`/api/security/intel${refresh ? "?refresh=1" : ""}`, { signal }),
   auditExportUrl: (from: Date, to: Date) => `/api/security/audit/export?${rangeQuery(from, to)}`,
   verifyAudit: (file: string) =>
@@ -577,7 +577,7 @@ export const rulesApi = {
   remove: (id: number) => api<void>(`/api/security/rules/${id}`, { method: "DELETE" }),
   test: (r: Partial<DetectionRule>) => api<RulePreview>("/api/security/rules/test", { method: "POST", json: r }),
   suppress: (id: number, s: { field: string; value: string; days: number; note?: string }) =>
-    api<DetectionRule>(`/api/security/rules/${id}/suppress`, { method: "POST", json: s }),
+    changed(api<DetectionRule>(`/api/security/rules/${id}/suppress`, { method: "POST", json: s })),
 };
 
 export const SOURCE_LABELS: Record<RuleSource, string> = {

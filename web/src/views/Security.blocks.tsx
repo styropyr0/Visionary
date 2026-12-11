@@ -442,7 +442,7 @@ function verdictText(v: Verdict) {
 
 /** Everything about one address: what it tried, whether it worked, and blocking it. */
 export function IPDrawer({ ip, onClose, findingId, reason }: { ip: string; onClose: () => void; findingId?: number; reason?: string }) {
-  const { resolved, setRange } = useApp();
+  const { resolved } = useApp();
   const { can } = useSession();
   const [n, setN] = useState(0);
   const [blocking, setBlocking] = useState(false);
@@ -484,10 +484,7 @@ export function IPDrawer({ ip, onClose, findingId, reason }: { ip: string; onClo
                 <button
                   type="button"
                   className="btn"
-                  onClick={() => {
-                    setRange({ kind: "absolute", from: resolved.from.toISOString(), to: resolved.to.toISOString() });
-                    window.location.hash = `#/logs?ip=${encodeURIComponent(ip)}`;
-                  }}
+                  onClick={() => (window.location.hash = `#/logs?ip=${encodeURIComponent(ip)}`)}
                 >
                   <ScrollText size={14} />
                   Open in Requests

@@ -154,7 +154,9 @@
 }
 .lg-hist-head {
   display: flex;
-  align-items: baseline;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
   justify-content: space-between;
   margin-bottom: 8px;
 }
@@ -339,7 +341,7 @@
   background: var(--accent-wash);
   z-index: 0;
 }
-.lg-values li > * {
+.lg-values li > :not(.lg-value-bar) {
   position: relative;
 }
 .lg-value {
@@ -792,4 +794,258 @@
   .lg-table-panel > .lg-table {
     overflow: visible;
   }
+}
+
+/* Search suggestions */
+.lg-suggest {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 30;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  max-height: 340px;
+  overflow-y: auto;
+  border-radius: var(--radius-lg);
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-pop);
+}
+.lg-suggest li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: var(--radius);
+  cursor: pointer;
+  font-size: 12.5px;
+}
+.lg-suggest li > svg {
+  flex: none;
+  color: var(--text-3);
+}
+.lg-suggest li.on {
+  background: var(--accent-wash);
+}
+.lg-suggest-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lg-suggest-hint {
+  margin-left: auto;
+  padding-left: 12px;
+  flex: none;
+  max-width: 55%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11.5px;
+}
+.lg-suggest li.lg-suggest-foot {
+  cursor: default;
+  font-size: 11px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+  margin-top: 2px;
+  border-radius: 0;
+}
+
+/* Filter pills */
+.lg-pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.lg-pill {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  background: var(--accent-wash);
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  font-size: 12px;
+  max-width: 360px;
+}
+.lg-pill.neg {
+  background: color-mix(in srgb, var(--critical) 12%, transparent);
+  border-color: color-mix(in srgb, var(--critical) 35%, transparent);
+}
+.lg-pill.off {
+  background: var(--surface-2);
+  border-color: var(--border);
+  border-style: dashed;
+}
+.lg-pill.off .lg-pill-main .mono {
+  text-decoration: line-through;
+  color: var(--text-3);
+}
+.lg-pill-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  padding: 3px 4px 3px 10px;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+.lg-pill-main .mono {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lg-pill-x {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  margin-right: 3px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--hover-wash);
+  color: var(--text-2);
+  cursor: pointer;
+}
+.lg-pill-x:hover {
+  color: var(--text-1);
+}
+.lg-pill-menu {
+  left: 0;
+  right: auto;
+}
+.lg-pills-end {
+  display: inline-flex;
+  gap: 6px;
+  margin-left: 4px;
+}
+
+/* Histogram breakdown legend */
+.lg-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-top: 8px;
+  font-size: 12px;
+}
+.lg-legend-item {
+  display: inline-flex;
+  align-items: center;
+  max-width: 260px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-2);
+}
+.lg-legend-item .mono {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+button.lg-legend-item {
+  cursor: pointer;
+}
+button.lg-legend-item:hover {
+  color: var(--text-1);
+}
+.lg-hist-tip-name {
+  display: inline-block;
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+
+/* Table tools and the document view */
+.lg-table-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+}
+.lg-table-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.lg-table-tools .btn.on {
+  background: var(--accent-wash);
+}
+.lg-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.lg-sort:hover {
+  color: var(--text-1);
+}
+.lg-time {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+.lg-table.expandable .lg-row > :nth-child(1) {
+  width: 172px;
+}
+.lg-time > svg {
+  flex: none;
+  color: var(--text-3);
+}
+.lg-table.dense .lg-row {
+  padding-top: 2px;
+  padding-bottom: 2px;
+  font-size: 12px;
+}
+.lg-table.nowrap .lg-msg {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lg-table.wrap .lg-msg {
+  white-space: pre-wrap;
+}
+.lg-expand {
+  padding: 12px 14px 14px 34px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-2);
+  cursor: default;
+}
+.lg-detail.inline {
+  gap: 10px;
+}
+.lg-detail-tabs {
+  margin-bottom: -4px;
+}
+.lg-detail-json {
+  position: relative;
+}
+.lg-detail-json .copy-btn,
+.lg-detail-json > button {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+}
+.lg-detail-json pre {
+  max-height: 420px;
+  overflow: auto;
+  margin: 0;
+}
+.lg-kv-actions .icon-btn.on {
+  background: var(--accent-wash);
+  color: var(--accent);
 }

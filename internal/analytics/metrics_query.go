@@ -20,6 +20,7 @@ type metricQuery struct {
 	Group   string            `json:"group,omitempty"`
 	Labels  map[string]string `json:"labels,omitempty"`
 	Service string            `json:"-"`
+	dist    bool
 }
 
 var metricAggs = []string{"sum", "avg", "max", "min", "rate", "count", "p50", "p95", "p99"}
@@ -33,12 +34,13 @@ const (
 var seriesID = regexp.MustCompile(`^[0-9a-f]{16}$`)
 
 type metricInfo struct {
-	Kind      string `json:"kind"`
-	Unit      string `json:"unit"`
-	Series    int    `json:"series"`
-	Agg       string `json:"agg"`
-	SQL       string `json:"-"`
-	Truncated bool   `json:"-"`
+	Kind      string    `json:"kind"`
+	Unit      string    `json:"unit"`
+	Series    int       `json:"series"`
+	Agg       string    `json:"agg"`
+	SQL       string    `json:"-"`
+	Truncated bool      `json:"-"`
+	Bounds    []float64 `json:"-"`
 }
 
 // maxInlineSeries keeps a statement listing series ids well under D1's 100 KB
@@ -105,6 +107,11 @@ func metricWhere(name, service string, from, to time.Time) (string, []any) {
 	return where, args
 }
 
+type cellKey struct {
+	t int64
+	g string
+}
+
 type metricCell struct {
 	total, n      float64
 	sum, count    float64
@@ -152,6 +159,9 @@ func (s *Server) runMetricQuery(ctx context.Context, mq metricQuery, from, to ti
 	if len(matched) == 0 {
 		return nil, info, checkAgg(fallback(info.Kind, "gauge"), info.Agg)
 	}
+	if mq.dist && info.Kind != "histogram" {
+		return nil, info, badInput("a distribution needs a histogram; " + info.Kind + "s are charted over time")
+	}
 	if err := checkAgg(info.Kind, info.Agg); err != nil {
 		return nil, info, err
 	}
@@ -188,8 +198,9 @@ func (s *Server) runMetricQuery(ctx context.Context, mq metricQuery, from, to ti
 		col, groupBy = ", instance", "1, 2, 3"
 	}
 	pct := map[string]float64{"p50": 0.5, "p95": 0.95, "p99": 0.99}[info.Agg]
+	collect := pct > 0 || mq.dist
 	var sql string
-	if pct > 0 {
+	if collect {
 		sql = `SELECT ` + t + ` AS t, series` + col + `, buckets FROM metrics WHERE ` + where + ` AND buckets IS NOT NULL ORDER BY 1 LIMIT ` + strconv.Itoa(maxBucketRows+1)
 	} else {
 		sql = `SELECT ` + t + ` AS t, series` + col + `, SUM(value), COUNT(*), MAX(value), MIN(value), SUM(count), SUM(sum), MAX(max), MIN(min)
@@ -216,10 +227,6 @@ FROM metrics WHERE ` + where + ` GROUP BY ` + groupBy + ` ORDER BY 1`
 		}
 		return mq.Name
 	}
-	type cellKey struct {
-		t int64
-		g string
-	}
 	cells := map[cellKey]*metricCell{}
 	off := 2
 	if col != "" {
@@ -235,7 +242,7 @@ FROM metrics WHERE ` + where + ` GROUP BY ` + groupBy + ` ORDER BY 1`
 			c = &metricCell{}
 			cells[k] = c
 		}
-		if pct > 0 {
+		if collect {
 			addBuckets(c, toString(row[off]))
 			continue
 		}
@@ -271,6 +278,11 @@ FROM metrics WHERE ` + where + ` GROUP BY ` + groupBy + ` ORDER BY 1`
 		}
 	}
 
+	if mq.dist {
+		var pts []point
+		pts, info.Bounds = distributionPoints(cells)
+		return pts, info, nil
+	}
 	secs := float64(bucket)
 	if bucket == 0 {
 		secs = to.Sub(from).Seconds()
@@ -342,6 +354,60 @@ func labelsMatch(have, want map[string]string) bool {
 		}
 	}
 	return true
+}
+
+func distributionPoints(cells map[cellKey]*metricCell) ([]point, []float64) {
+	seen := map[float64]bool{}
+	for _, c := range cells {
+		for b := range c.buckets {
+			seen[b] = true
+		}
+	}
+	bounds := make([]float64, 0, len(seen))
+	for b := range seen {
+		bounds = append(bounds, b)
+	}
+	sort.Float64s(bounds)
+	index := map[float64]int{}
+	for i, b := range bounds {
+		index[b] = i
+	}
+	var pts []point
+	for k, c := range cells {
+		for b, n := range c.buckets {
+			pts = append(pts, point{T: int64(index[b]), Series: k.g, Value: n})
+		}
+	}
+	sort.Slice(pts, func(i, j int) bool {
+		if pts[i].T != pts[j].T {
+			return pts[i].T < pts[j].T
+		}
+		return pts[i].Series < pts[j].Series
+	})
+	return pts, bounds
+}
+
+func distributionResult(pts []point, bounds []float64, tr timeRange) *Result {
+	num := func(f float64) string { return strconv.FormatFloat(f, 'g', 6, 64) }
+	label := func(i int) string {
+		b := bounds[i]
+		switch {
+		case math.IsInf(b, 1) && i > 0:
+			return "> " + num(bounds[i-1])
+		case math.IsInf(b, 1):
+			return "any"
+		case i == 0:
+			return "≤ " + num(b)
+		}
+		return num(bounds[i-1]) + "–" + num(b)
+	}
+	rows := make([][]any, 0, len(pts))
+	for _, p := range pts {
+		if int(p.T) < len(bounds) {
+			rows = append(rows, []any{label(int(p.T)), p.Series, p.Value})
+		}
+	}
+	return &Result{Columns: []string{"bucket", "series", "count"}, Rows: rows, From: tr.From.Format(time.RFC3339Nano), To: tr.To.Format(time.RFC3339Nano)}
 }
 
 func addBuckets(c *metricCell, raw string) {
@@ -419,13 +485,23 @@ func (s *Server) handleMetricSeries(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	pts, info, err := s.runMetricQuery(r.Context(), mq, tr.From, tr.To, tr.Bucket)
+	bucket := tr.Bucket
+	if mq.Agg == "dist" {
+		mq.Agg, mq.dist, bucket = "p50", true, 0
+	}
+	pts, info, err := s.runMetricQuery(r.Context(), mq, tr.From, tr.To, bucket)
 	if err != nil {
 		if missingTable(err, "metrics") {
 			writeJSON(w, http.StatusOK, pointsResult(nil, tr))
 			return
 		}
 		s.fail(w, dbErr(err))
+		return
+	}
+	if mq.dist {
+		res := distributionResult(pts, info.Bounds, tr)
+		res.SQL, res.Truncated = info.SQL, info.Truncated
+		writeJSON(w, http.StatusOK, res)
 		return
 	}
 	res := pointsResult(pts, tr)

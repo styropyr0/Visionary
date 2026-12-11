@@ -12,6 +12,10 @@ export interface Viz {
   unit?: Unit;
   /** Color bars by HTTP status class instead of a series color. */
   colorBy?: "status";
+  mark?: "line" | "area" | "step" | "bars";
+  connect?: boolean;
+  fill?: "zero";
+  orient?: "vertical";
 }
 
 export interface Result {
@@ -117,6 +121,15 @@ export const UNAUTHORIZED_EVENT = "va:unauthorized";
 
 /** Fired when the server wants two-step sign-in set up before anything else. */
 export const TWO_STEP_SETUP_EVENT = "va:two-step-setup";
+
+/** Fired after a change, so open panels read again */
+export const CHANGED_EVENT = "va:changed";
+
+export async function changed<T>(p: Promise<T>): Promise<T> {
+  const v = await p;
+  window.dispatchEvent(new Event(CHANGED_EVENT));
+  return v;
+}
 
 export async function api<T>(path: string, init: RequestInit & { json?: unknown } = {}): Promise<T> {
   const { json, headers, ...rest } = init;

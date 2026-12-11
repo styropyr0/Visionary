@@ -79,7 +79,7 @@ export default class VisionaryReporter {
 
   constructor(options: VisionaryReporterOptions = {}) {
     this.opts = options;
-    this.server = (options.server ?? process.env.VISIONARY_URL ?? "").trim().replace(/\/+$/, "");
+    this.server = trimSlashes((options.server ?? process.env.VISIONARY_URL ?? "").trim());
     this.key = (options.key ?? process.env.VISIONARY_KEY ?? "").trim();
     this.send = options.fetch ?? post;
     if (!this.server) this.disabled = "set server in the reporter options or VISIONARY_URL";
@@ -310,7 +310,7 @@ export function newTraceparent(): { header: string; traceId: string } {
 export function parseInterval(v: string | number | undefined): number | undefined {
   if (v === undefined || v === "") return undefined;
   if (typeof v === "number") return v > 0 ? Math.round(v) : undefined;
-  const m = /^\s*(\d+)\s*([smhd]?)\s*$/i.exec(v);
+  const m = /^(\d+)\s*([smhd]?)$/i.exec(v.trim());
   if (!m) return undefined;
   const mult = { "": 1, s: 1, m: 60, h: 3600, d: 86400 }[m[2].toLowerCase() as "" | "s" | "m" | "h" | "d"];
   return Number(m[1]) * mult || undefined;
@@ -360,4 +360,10 @@ function parse(text: string): unknown {
 function errorOf(text: string): string {
   const v = parse(text) as { error?: string } | undefined;
   return v?.error ?? "";
+}
+
+function trimSlashes(s: string): string {
+  let end = s.length;
+  while (end > 0 && s[end - 1] === "/") end--;
+  return s.slice(0, end);
 }

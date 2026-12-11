@@ -148,7 +148,7 @@ func (s *Server) handleAbout(w http.ResponseWriter, r *http.Request) {
 	if rows, err := s.db.Query(r.Context(), `SELECT scope, COUNT(*) FROM visionary_api_keys WHERE revoked_at IS NULL GROUP BY scope`); err == nil {
 		for _, row := range rows.Rows {
 			if len(row) == 2 {
-				dbKeys[toString(row[0])] = int(toInt(row[1]))
+				dbKeys[toString(row[0])] = toSmallInt(row[1])
 			}
 		}
 	}

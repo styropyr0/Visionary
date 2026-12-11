@@ -66,7 +66,7 @@ FROM api_logs WHERE created_at >= ? AND created_at < ? AND ip = ? ORDER BY creat
 	var requestIDs []any
 	for _, row := range reqs.Rows {
 		items = append(items, activityItem{At: toString(row[1]), Type: "request", Ref: toInt(row[0]), Method: toString(row[2]), Path: toString(row[3]),
-			Status: int(toInt(row[4])), Request: toString(row[5]), Actor: toString(row[6]), Host: toString(row[7]), IP: ip})
+			Status: toSmallInt(row[4]), Request: toString(row[5]), Actor: toString(row[6]), Host: toString(row[7]), IP: ip})
 		if id := toString(row[5]); id != "" {
 			requestIDs = append(requestIDs, id)
 		}

@@ -2,6 +2,7 @@ package uptimecore
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -419,8 +420,7 @@ func shoot(ctx context.Context, shrink float64, limit int, qualities []int64) []
 }
 
 func jsString(s string) string {
-	b, _ := json.Marshal(s)
-	return string(b)
+	return `new TextDecoder().decode(Uint8Array.from(atob("` + base64.StdEncoding.EncodeToString([]byte(s)) + `"), (c) => c.charCodeAt(0)))`
 }
 
 func waitJS[T any](ctx context.Context, st *runState, expr string, wait time.Duration, ok func(T) bool) (T, error) {

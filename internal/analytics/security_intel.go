@@ -252,6 +252,8 @@ func (s *Server) refreshBlocklists(ctx context.Context, force bool) {
 	}
 }
 
+var feedClient = &http.Client{Transport: strictTransport}
+
 func (s *Server) fetchBlocklist(ctx context.Context, raw string) blocklist {
 	l := blocklist{URL: raw, Name: blocklistName(raw)}
 	u, err := url.Parse(raw)
@@ -259,7 +261,7 @@ func (s *Server) fetchBlocklist(ctx context.Context, raw string) blocklist {
 		l.Error = "not an http(s) URL"
 		return l
 	}
-	cctx, cancel := context.WithTimeout(ctx, time.Minute)
+	cctx, cancel := context.WithTimeout(s.outboundCtx(ctx), time.Minute)
 	defer cancel()
 	req, err := http.NewRequestWithContext(cctx, http.MethodGet, raw, nil)
 	if err != nil {
@@ -267,7 +269,7 @@ func (s *Server) fetchBlocklist(ctx context.Context, raw string) blocklist {
 		return l
 	}
 	req.Header.Set("User-Agent", "Visionary blocklist fetcher")
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := feedClient.Do(req)
 	if err != nil {
 		l.Error = err.Error()
 		return l

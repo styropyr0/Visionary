@@ -135,7 +135,7 @@ WHERE check_id = ? AND created_at >= ? ORDER BY created_at DESC LIMIT 1`, c.ID, 
 	}
 	row := rows.Rows[0]
 	ms, _ := asFloat(row[3])
-	return itemOf(uptimeResult{OK: toInt(row[1]) == 1, Status: int(toInt(row[2])), DurationMs: ms, Error: toString(row[4])}, nil)
+	return itemOf(uptimeResult{OK: toInt(row[1]) == 1, Status: toSmallInt(row[2]), DurationMs: ms, Error: toString(row[4])}, nil)
 }
 
 func itemOf(res uptimeResult, detail any) runItem {

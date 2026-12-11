@@ -162,6 +162,11 @@ func TestRedactSecrets(t *testing.T) {
 	if _, kinds := redactSecrets("order 1234567890123 shipped"); len(kinds) != 0 {
 		t.Errorf("non-Luhn number flagged: %v", kinds)
 	}
+	for _, in := range []string{`{"to_longitude":76.4111111111111111}`, "took 4111111111111111.5ms"} {
+		if out, kinds := redactSecrets(in); len(kinds) != 0 {
+			t.Errorf("decimal flagged as card: %q %v", out, kinds)
+		}
+	}
 }
 
 func TestLogSettingsAPI(t *testing.T) {

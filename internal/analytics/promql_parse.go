@@ -254,7 +254,7 @@ func lexString(input string, start int) (string, int, error) {
 				if i+4 >= len(input) {
 					return "", 0, promErrorf(i, "invalid escape")
 				}
-				n, err := strconv.ParseUint(input[i+1:i+5], 16, 32)
+				n, err := strconv.ParseUint(input[i+1:i+5], 16, 16)
 				if err != nil {
 					return "", 0, promErrorf(i, "invalid escape")
 				}

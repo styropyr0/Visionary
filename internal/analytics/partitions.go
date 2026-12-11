@@ -443,7 +443,7 @@ FROM pg_class c WHERE (c.oid = to_regclass(CAST(? AS TEXT)) AND c.relkind <> 'p'
 			if err == nil && len(res.Rows) > 0 {
 				pt.Rows, pt.Bytes = toInt(res.Rows[0][1]), toInt(res.Rows[0][2])
 				if pt.Partitioned {
-					pt.Partitions = int(toInt(res.Rows[0][0]))
+					pt.Partitions = toSmallInt(res.Rows[0][0])
 				}
 			}
 		}

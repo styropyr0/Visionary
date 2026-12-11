@@ -26,7 +26,7 @@ export const KIND_COLOR: Record<string, string> = {
   db: "var(--series-1)",
   http: "var(--series-2)",
   cache: "var(--series-3)",
-  queue: "var(--series-4)",
+  queue: "var(--kind-queue)",
   custom: "var(--series-7)",
   graphql: "var(--series-5)",
   background: "var(--series-6)",

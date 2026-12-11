@@ -839,7 +839,7 @@ func (e *promEval) aggregate(a *aggExpr) (promVal, error) {
 		for _, k := range order {
 			g := groups[k]
 			for i := 0; i < e.n; i++ {
-				n := int(param[i])
+				n := int(math.Max(math.Min(param[i], math.MaxInt32), math.MinInt32))
 				var cand []*vecSeries
 				for _, s := range g.members {
 					if s.ok[i] {

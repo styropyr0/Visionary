@@ -17,7 +17,7 @@ import (
 
 const oidcCookie = "visionary_oidc"
 
-var ssoHTTP = &http.Client{Timeout: 15 * time.Second}
+var ssoHTTP = &http.Client{Timeout: 15 * time.Second, Transport: localTransport}
 
 type oidcClient struct {
 	provider *oidc.Provider

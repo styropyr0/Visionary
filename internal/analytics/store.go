@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	sdk "github.com/styropyr0/visionary/sdks/go"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -311,6 +312,17 @@ func toInt(v any) int64 {
 		return n
 	}
 	return 0
+}
+
+func toSmallInt(v any) int {
+	n := toInt(v)
+	if n > math.MaxInt32 {
+		return math.MaxInt32
+	}
+	if n < math.MinInt32 {
+		return math.MinInt32
+	}
+	return int(n)
 }
 
 // asFloat reads a numeric cell: D1 returns JSON numbers, SQL drivers int64 or

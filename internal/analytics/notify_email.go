@@ -65,6 +65,15 @@ func (s *Server) sendEmail(ctx context.Context, to []string, subject, body, html
 	if err != nil {
 		return errors.New("the from address in Settings → Server → Email is not an email address")
 	}
+	clean := make([]string, 0, len(to))
+	for _, t := range to {
+		a, err := mail.ParseAddress(t)
+		if err != nil {
+			return fmt.Errorf("%q is not an email address", clip(t, 100))
+		}
+		clean = append(clean, a.Address)
+	}
+	to = clean
 	deadline := time.Now().Add(30 * time.Second)
 	if d, ok := ctx.Deadline(); ok && d.Before(deadline) {
 		deadline = d

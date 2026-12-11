@@ -114,7 +114,7 @@ FROM alert_deliveries WHERE id IN (`+placeholders(len(args))+`)`, args...)
 		}
 		for _, row := range res.Rows {
 			d := deliveryView{ID: toInt(row[0]), ChannelID: toInt(row[1]), ChannelName: toString(row[2]), ChannelKind: toString(row[3]), Event: "incident",
-				Status: toString(row[4]), Attempts: int(toInt(row[5])), Error: toString(row[6]), CreatedAt: toString(row[7]), SentAt: toString(row[8]), NextAt: toString(row[9])}
+				Status: toString(row[4]), Attempts: toSmallInt(row[5]), Error: toString(row[6]), CreatedAt: toString(row[7]), SentAt: toString(row[8]), NextAt: toString(row[9])}
 			out[d.ID] = d
 		}
 	}

@@ -25,6 +25,7 @@ type Config struct {
 	D1AccountID  string
 	D1DatabaseID string
 	D1APIToken   string
+	D1ReadToken  string
 }
 
 // LoadConfig reads the environment. D1 variables use the same names as the
@@ -37,6 +38,7 @@ func LoadConfig() (Config, error) {
 		D1AccountID:  os.Getenv("D1_ACCOUNT_ID"),
 		D1DatabaseID: os.Getenv("D1_DATABASE_ID"),
 		D1APIToken:   os.Getenv("D1_API_TOKEN"),
+		D1ReadToken:  os.Getenv("D1_READ_TOKEN"),
 	}
 
 	var missing []string

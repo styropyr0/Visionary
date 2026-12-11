@@ -141,7 +141,7 @@ func (s *Server) enabledAdmins(ctx context.Context) (int, error) {
 	if len(res.Rows) == 0 {
 		return 0, nil
 	}
-	return int(toInt(res.Rows[0][0])), nil
+	return toSmallInt(res.Rows[0][0]), nil
 }
 
 func checkPassword(pw string) error {

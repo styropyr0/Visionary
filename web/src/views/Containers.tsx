@@ -4,7 +4,7 @@ import { fieldTerm, logsHref } from "../lib/applogs";
 import { ArrowLeft, Box, Boxes, ExternalLink, Search, Server } from "lucide-react";
 import { api, rangeQuery, type Result, type Viz } from "../lib/api";
 import { formatBytes, formatCount, titleCase, toNumber } from "../lib/format";
-import { useApp } from "../lib/state";
+import { load, save, useApp } from "../lib/state";
 import { formatDateTime, formatFull, formatLogTime, formatRelative } from "../lib/time";
 import { useQuery } from "../lib/useQuery";
 import { DataTable, type Column } from "../components/DataTable";
@@ -122,10 +122,15 @@ const eventColumns = (withContainer: boolean, sdk?: Set<string>): Column[] => [
 
 function ContainerList() {
   const list = useContainers();
-  const [host, setHost] = useState("");
+  const [saved, setHostState] = useState(() => load("va.containers.host", ""));
+  const setHost = (h: string) => {
+    save("va.containers.host", h);
+    setHostState(h);
+  };
   const [search, setSearch] = useState("");
   const all = records(list.data);
   const hosts = [...new Set(all.map((r) => String(r.host)))];
+  const host = list.data && !hosts.includes(saved) ? "" : saved;
   const rows = all.filter((r) => !host || r.host === host);
   const events = useContainerData("events", host ? { host } : {});
 

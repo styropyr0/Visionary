@@ -223,6 +223,29 @@ func TestAppLogsAPI(t *testing.T) {
 	if w.Code != 200 || total != 3 {
 		t.Fatalf("histogram %d %s", w.Code, w.Body.String())
 	}
+	w = getAs(t, s, "admin", "/api/applogs/histogram?"+rangeQS(base, "")+"&by=service&interval=3600")
+	hist = Result{}
+	_ = json.Unmarshal(w.Body.Bytes(), &hist)
+	if w.Code != 200 || hist.Bucket != 3600 || len(hist.Series) == 0 || hist.Series[0] != "api" || hist.Columns[1] != "value" {
+		t.Fatalf("breakdown %d %s", w.Code, w.Body.String())
+	}
+	if w = getAs(t, s, "admin", "/api/applogs/histogram?"+rangeQS(base, "")+"&interval=7"); w.Code != 400 {
+		t.Fatalf("odd interval accepted: %d", w.Code)
+	}
+	w = getAs(t, s, "admin", "/api/applogs/fields?"+rangeQS(base, "")+"&field=service&prefix=AP")
+	if !strings.Contains(w.Body.String(), `"value":"api"`) {
+		t.Fatalf("prefix values %s", w.Body.String())
+	}
+	w = getAs(t, s, "admin", "/api/applogs/fields?"+rangeQS(base, "")+"&field=service&prefix=zz%25")
+	if strings.Contains(w.Body.String(), `"value":"api"`) {
+		t.Fatalf("prefix not applied %s", w.Body.String())
+	}
+	w = getAs(t, s, "admin", "/api/applogs?"+rangeQS(base, "")+"&order=asc&limit=2&after="+toString(first.Rows[len(first.Rows)-1][0]))
+	page = logResult{}
+	_ = json.Unmarshal(w.Body.Bytes(), &page)
+	if w.Code != 200 || len(page.Rows) == 0 || toInt(page.Rows[0][0]) <= toInt(first.Rows[len(first.Rows)-1][0]) {
+		t.Fatalf("after page %s", w.Body.String())
+	}
 
 	w = getAs(t, s, "admin", "/api/applogs/fields?"+rangeQS(base, ""))
 	if !strings.Contains(w.Body.String(), `"name":"order_id"`) || !strings.Contains(w.Body.String(), `"name":"service"`) {

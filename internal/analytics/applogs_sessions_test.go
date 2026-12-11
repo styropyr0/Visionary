@@ -30,6 +30,17 @@ func TestClientLogEvents(t *testing.T) {
 		l.service != "web" || l.version != "2.4.1" || l.logger != "cart" || l.attrs["cart_id"] != "c9" || l.attrs["device"] != "Chrome 141" {
 		t.Fatalf("line %+v", l)
 	}
+
+	fake := `{"app":"web","events":[{"kind":"log","name":"info","message":"x","attrs":{"host":"db-1","container":"api","timestamp":"2020-01-01T00:00:00Z","service":"qshop-api"}}]}`
+	rows, err = parseClientBatch([]byte(fake), now, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, lines = clientLogLines(rows)
+	l = lines[0]
+	if l.host != "" || l.ctr != "" || l.service != "web" || l.source != "browser" || now.Sub(l.at) > time.Minute || l.attrs["client.host"] != "db-1" {
+		t.Fatalf("client posed as a server: %+v", l)
+	}
 }
 
 func TestSessionTimeline(t *testing.T) {
@@ -84,5 +95,67 @@ func TestSessionTimeline(t *testing.T) {
 	s.handleSessionList(w, r)
 	if w.Code != 200 || !strings.Contains(w.Body.String(), `"sess-9"`) {
 		t.Fatalf("list %d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestSessionSearch(t *testing.T) {
+	s := logsTestServer(t, nil)
+	ctx := context.Background()
+	t0 := time.Now().UTC().Add(-20 * time.Minute)
+	add := func(sess, user, device, kind, url string, sec int, status any) {
+		at := t0.Add(time.Duration(sec) * time.Second).Format(tsLayout)
+		if err := s.db.Exec(ctx, `INSERT INTO client_events (created_at, received_at, app, session_id, user_id, device, kind, url, status) VALUES (?, ?, 'web', ?, ?, ?, ?, ?, ?)`,
+			at, at, sess, nullIfEmpty(user), device, kind, url, status); err != nil {
+			t.Fatal(err)
+		}
+	}
+	add("s-long", "alice", "desktop", "page_load", "/checkout", 0, nil)
+	add("s-long", "alice", "desktop", "error", "/checkout", 300, nil)
+	add("s-short", "bob", "mobile", "page_load", "/home", 10, nil)
+	add("s-short", "bob", "mobile", "api", "/home", 12, 502)
+	add("s-anon", "", "mobile", "page_load", "/home", 20, nil)
+	qs := "from=" + t0.Add(-time.Hour).Format(time.RFC3339) + "&to=" + time.Now().UTC().Add(time.Minute).Format(time.RFC3339)
+	list := func(extra string) []string {
+		r := httptest.NewRequest("GET", "/api/rum/session-list?"+qs+extra, nil)
+		w := httptest.NewRecorder()
+		s.handleSessionList(w, r)
+		var res Result
+		_ = json.Unmarshal(w.Body.Bytes(), &res)
+		if w.Code != 200 {
+			t.Fatalf("%s: %d %s", extra, w.Code, w.Body.String())
+		}
+		var ids []string
+		for _, row := range res.Rows {
+			ids = append(ids, toString(row[0]))
+		}
+		return ids
+	}
+	for extra, want := range map[string]string{
+		"&q=ALI":                "s-long",
+		"&url=checkout":         "s-long",
+		"&device=mobile":        "s-anon,s-short",
+		"&errors=1":             "s-long",
+		"&failed=1":             "s-short",
+		"&min_s=60":             "s-long",
+		"&user=bob":             "s-short",
+		"&sort=longest&limit=1": "s-long",
+	} {
+		if got := strings.Join(list(extra), ","); got != want {
+			t.Errorf("%s: got %s, want %s", extra, got, want)
+		}
+	}
+	if got := list("&limit=1&offset=1"); len(got) != 1 || got[0] != "s-anon" {
+		t.Errorf("second page %v", got)
+	}
+	r := httptest.NewRequest("GET", "/api/rum/session-summary?"+qs+"&device=mobile", nil)
+	w := httptest.NewRecorder()
+	s.handleSessionSummary(w, r)
+	var sum struct {
+		Sessions, Users int64
+		Facets          map[string][]string
+	}
+	_ = json.Unmarshal(w.Body.Bytes(), &sum)
+	if w.Code != 200 || sum.Sessions != 2 || sum.Users != 1 || len(sum.Facets["device"]) != 2 {
+		t.Fatalf("summary %d %s", w.Code, w.Body.String())
 	}
 }

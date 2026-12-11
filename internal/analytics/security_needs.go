@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -63,16 +64,17 @@ func (s *Server) handleSecurityNeeds(w http.ResponseWriter, r *http.Request) {
 	key := scopeFrom(r.Context()).key()
 	c.mu.Lock()
 	e, ok := c.m[key]
+	run := key + "#" + strconv.Itoa(c.gen)
 	c.mu.Unlock()
 	age := time.Since(e.at)
 	if ok && age < needsStale {
 		if age >= needsFresh {
-			go func() { _, _, _ = c.runs.Do(key, func() (any, error) { return s.readNeeds(r.Context(), key) }) }()
+			go func() { _, _, _ = c.runs.Do(run, func() (any, error) { return s.readNeeds(r.Context(), key) }) }()
 		}
 		writeNeeds(w, e.body)
 		return
 	}
-	v, err, _ := c.runs.Do(key, func() (any, error) { return s.readNeeds(r.Context(), key) })
+	v, err, _ := c.runs.Do(run, func() (any, error) { return s.readNeeds(r.Context(), key) })
 	if err != nil {
 		s.fail(w, err)
 		return

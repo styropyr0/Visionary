@@ -38,7 +38,27 @@ import { Security } from "./views/Security";
 import { Guide } from "./views/Guide";
 import { Traces } from "./views/Traces";
 import { CI } from "./views/CI";
+import { Sessions } from "./views/Sessions";
 
+
+const lastAddress = new Map<string, string>();
+window.addEventListener("hashchange", (e) => {
+  const split = (h: string) => {
+    const [path, query = ""] = h.replace(/^#\/?/, "").split("?");
+    return { path, route: path.split("/")[0], query };
+  };
+  const old = split(new URL(e.oldURL).hash);
+  const now = split(window.location.hash);
+  if (old.path === old.route && old.route) {
+    if (old.query) lastAddress.set(old.route, `#/${old.route}?${old.query}`);
+    else lastAddress.delete(old.route);
+  }
+  const leftPage = old.route !== now.route || old.path !== old.route;
+  const remembered = lastAddress.get(now.route);
+  if (remembered && leftPage && now.path === now.route && !now.query) {
+    history.replaceState(null, "", remembered);
+  }
+});
 
 function readRoute(): Route {
   // "#/dashboards/12?from=..." is the dashboards view; the rest is the view's own.
@@ -211,6 +231,7 @@ export function App() {
             {route === "metrics" && <Metrics />}
             {route === "errors" && <Errors />}
             {route === "frontend" && <Frontend />}
+            {route === "sessions" && <Sessions />}
             {route === "uptime" && <Uptime />}
             {route === "ci" && <CI />}
             {route === "jobs" && <Jobs />}

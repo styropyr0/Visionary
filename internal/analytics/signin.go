@@ -10,6 +10,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/styropyr0/visionary/internal/authbridge"
 )
@@ -51,6 +52,10 @@ type signin struct {
 	broken error
 	// key tells setups apart, so an unchanged one keeps its HTTP client.
 	key string
+
+	pwOnce              sync.Once
+	pwSalt              []byte
+	adminKey, viewerKey []byte
 }
 
 var openConfig = authbridge.Config{Type: authbridge.TypeNone, Provider: "Visionary", Location: authbridge.LocationNone}

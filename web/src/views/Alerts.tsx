@@ -26,10 +26,16 @@ const TABS: { key: Tab; label: string }[] = [
 export function Alerts({ meta }: { meta?: Meta }) {
   void meta;
   const { tick } = useApp();
+  const linksRule = () => new URLSearchParams(window.location.hash.split("?")[1] ?? "").has("rule");
   const [tab, setTabState] = useState<Tab>(() => {
     const t = load<Tab>("va.alerts.tab", "rules");
-    return TABS.some((x) => x.key === t) ? t : "rules";
+    return !linksRule() && TABS.some((x) => x.key === t) ? t : "rules";
   });
+  useEffect(() => {
+    const on = () => linksRule() && setTabState("rules");
+    window.addEventListener("hashchange", on);
+    return () => window.removeEventListener("hashchange", on);
+  }, []);
   const setTab = (t: Tab) => {
     setTabState(t);
     save("va.alerts.tab", t);

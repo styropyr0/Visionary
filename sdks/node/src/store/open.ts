@@ -32,7 +32,7 @@ export function openStore(cfg: Config, logger: Logger): Store | undefined {
       return SqliteStore.open(sqlitePath(rest));
     case "d1": {
       // d1:// uses the D1_* variables; d1://ACCOUNT/DATABASE overrides the ids.
-      const [account, database] = rest.replace(/^\/+|\/+$/g, "").split("/");
+      const [account, database] = rest.split("/").filter(Boolean);
       const accountId = account || cfg.d1.accountId;
       const databaseId = database || cfg.d1.databaseId;
       if (!accountId || !databaseId || !cfg.d1.apiToken) {

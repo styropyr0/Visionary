@@ -11,5 +11,6 @@ export default defineConfig({
   clean: true,
   target: "node18",
   platform: "node",
+  removeNodeProtocol: false,
   define: { __REPORTER_VERSION__: JSON.stringify(pkg.version) },
 });

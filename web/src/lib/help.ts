@@ -1150,6 +1150,18 @@ export const HELP: Record<Route, PageHelp> = {
     ],
     setup: ["clientkey", "browser", "replay", "ios", "android"],
   },
+  sessions: {
+    title: "Sessions",
+    tip: "Every browser and app session, to search by user, page, device or trouble and open one to see everything it did.",
+    what: "Sessions from the browser, Android and iOS SDKs. Search by session id or user, by a page the session visited, or filter by app, device, OS, country and version, by sessions with errors, failed API calls or a replay, and by length.",
+    read: [
+      "Click a user to list all of their sessions in the range.",
+      "Open a session for its timeline: pages, API calls, errors and logs from the client, with the server's requests and logs for its API calls beside them.",
+      "Sessions with a play icon have a replay of what the user saw.",
+      "The address keeps the search, so a link to the page opens the same sessions.",
+    ],
+    setup: ["clientkey", "browser", "replay", "ios", "android"],
+  },
   uptime: {
     title: "Uptime",
     tip: "Checks that call your endpoints from outside on a schedule, with response times, incidents and an optional public status page.",

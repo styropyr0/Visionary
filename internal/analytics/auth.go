@@ -13,11 +13,13 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"net/netip"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
+	"golang.org/x/crypto/argon2"
 	"golang.org/x/sync/singleflight"
 	"golang.org/x/time/rate"
 
@@ -212,17 +214,24 @@ func (a *auth) newSession(res *authbridge.Result) *session {
 	}
 }
 
+func passwordKey(pw string, salt []byte) []byte {
+	return argon2.IDKey([]byte(pw), salt, 2, 19*1024, 1, 32)
+}
+
 // checkShared compares the team password, then the viewer password when one
 // is set, in constant time. It returns the role the password grants.
 func (a *auth) checkShared(sg *signin, pw string) role {
-	got := sha256.Sum256([]byte(pw))
-	want := sha256.Sum256([]byte(sg.cfg.SharedPassword))
-	admin := subtle.ConstantTimeCompare(want[:], got[:]) == 1
-	viewer := false
-	if sg.viewerPassword != "" {
-		want = sha256.Sum256([]byte(sg.viewerPassword))
-		viewer = subtle.ConstantTimeCompare(want[:], got[:]) == 1
-	}
+	sg.pwOnce.Do(func() {
+		sg.pwSalt = make([]byte, 16)
+		_, _ = rand.Read(sg.pwSalt)
+		sg.adminKey = passwordKey(sg.cfg.SharedPassword, sg.pwSalt)
+		if sg.viewerPassword != "" {
+			sg.viewerKey = passwordKey(sg.viewerPassword, sg.pwSalt)
+		}
+	})
+	got := passwordKey(pw, sg.pwSalt)
+	admin := subtle.ConstantTimeCompare(sg.adminKey, got) == 1
+	viewer := sg.viewerKey != nil && subtle.ConstantTimeCompare(sg.viewerKey, got) == 1
 	switch {
 	case admin:
 		return roleAdmin
@@ -377,15 +386,69 @@ func (a *auth) allowLogin(r *http.Request) bool {
 }
 
 func (a *auth) clientIP(r *http.Request) string {
-	if a.trustProxy() {
-		if fwd := r.Header.Get("X-Forwarded-For"); fwd != "" {
-			first, _, _ := strings.Cut(fwd, ",")
-			return strings.TrimSpace(first)
-		}
+	peer := peerIP(r)
+	if !a.trustProxy() {
+		return peer
 	}
+	return forwardedClient(r.Header.Values("X-Forwarded-For"), peer, a.srv.trustedProxies())
+}
+
+func peerIP(r *http.Request) string {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		return r.RemoteAddr
 	}
 	return host
 }
+
+func forwardedClient(headers []string, peer string, trusted []netip.Prefix) string {
+	var hops []string
+	for _, h := range headers {
+		for _, part := range strings.Split(h, ",") {
+			hops = append(hops, strings.TrimSpace(part))
+		}
+	}
+	if p, err := netip.ParseAddr(peer); err != nil || !proxyAddr(p.Unmap(), trusted) {
+		return peer
+	}
+	client := peer
+	for i := len(hops) - 1; i >= 0; i-- {
+		a, err := netip.ParseAddr(hops[i])
+		if err != nil {
+			break
+		}
+		a = a.Unmap()
+		client = a.String()
+		if !proxyAddr(a, trusted) {
+			break
+		}
+	}
+	return client
+}
+
+func proxyAddr(a netip.Addr, trusted []netip.Prefix) bool {
+	if a.IsLoopback() || a.IsPrivate() || cgnatRange.Contains(a) {
+		return true
+	}
+	for _, p := range trusted {
+		if p.Contains(a) {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *Server) trustedProxies() []netip.Prefix {
+	var out []netip.Prefix
+	for _, v := range strings.Split(s.conf("trusted_proxy_ranges"), ",") {
+		if strings.TrimSpace(v) == "" {
+			continue
+		}
+		if p, err := parseIPOrPrefix(v); err == nil {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+var cgnatRange = netip.MustParsePrefix("100.64.0.0/10")

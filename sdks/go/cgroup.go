@@ -188,7 +188,7 @@ func readUint(p string) (uint64, bool) {
 	if err != nil {
 		return 0, false
 	}
-	n, err := strconv.ParseUint(strings.TrimSpace(string(b)), 10, 64)
+	n, err := strconv.ParseUint(strings.TrimSpace(string(b)), 10, 63)
 	return n, err == nil
 }
 

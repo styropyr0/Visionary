@@ -240,15 +240,19 @@ const logColumns: Column[] = [
   { key: "error_key", label: "Error", render: (v) => (v ? <span className="mono">{String(v)}</span> : <span className="dim">—</span>) },
 ];
 
+const BODYLESS = new Set(["GET", "HEAD", "DELETE", "OPTIONS", "TRACE"]);
+
 export function LogDetail({ id, onClose }: { id: number; onClose: () => void }) {
   const q = useQuery(`log-${id}`, (signal) => api<Result>(`/api/logs/${id}`, { signal }));
-  const [tab, setTab] = useState<"request" | "response" | "headers">("response");
+  const [picked, setTab] = useState<"request" | "response" | "headers">("response");
   const rec = useMemo(() => {
     if (!q.data || q.data.rows.length === 0) return null;
     const o: Record<string, unknown> = {};
     q.data.columns.forEach((c, i) => (o[c] = q.data!.rows[0][i]));
     return o;
   }, [q.data]);
+  const noBody = BODYLESS.has(String(rec?.method).toUpperCase()) && !rec?.request_body;
+  const tab = noBody && picked === "request" ? "response" : picked;
 
   const body = (v: unknown) => pretty(v);
 
@@ -318,7 +322,7 @@ export function LogDetail({ id, onClose }: { id: number; onClose: () => void }) 
           </dl>
           <RequestTelemetry rec={rec} />
           <div className="tabs" role="tablist">
-            {(["response", "request", "headers"] as const).map((t) => (
+            {(noBody ? (["response", "headers"] as const) : (["response", "request", "headers"] as const)).map((t) => (
               <button type="button" key={t} role="tab" aria-selected={tab === t} className={tab === t ? "on" : ""} onClick={() => setTab(t)}>
                 {t === "response" ? "Response body" : t === "request" ? "Request body" : "Request headers"}
               </button>

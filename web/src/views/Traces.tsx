@@ -71,6 +71,11 @@ function TraceLists({ initialTab, initialFilters }: { initialTab: Tab | null; in
     save(TAB_KEY, t);
   };
   const [filters, setFilters] = useState<TraceFilters>(initialFilters);
+  useEffect(() => {
+    if (tab !== "search") return;
+    const active = Object.values(filters).some(Boolean);
+    window.history.replaceState(null, "", active ? traceSearchHref(filters) : "#/traces");
+  }, [filters, tab]);
   const openSearch = (f: Partial<TraceFilters>) => {
     window.location.hash = traceSearchHref(f);
   };
@@ -143,6 +148,7 @@ function TraceSearch({ filters, onChange }: { filters: TraceFilters; onChange: (
           value={typed.route}
           onChange={pick("route")}
           maxWidth={260}
+          searchable
           options={[{ value: "", label: "Any route" }, ...(meta?.routes ?? []).map((r) => ({ value: r, label: r }))]}
         />
         <div className="search">

@@ -115,6 +115,15 @@ module Visionary
 
     module_function
 
+    def trim_marks(f)
+      marks = "[]<>():|"
+      a = 0
+      b = f.length
+      a += 1 while a < b && marks.include?(f[a])
+      b -= 1 while b > a && marks.include?(f[b - 1])
+      f[a...b]
+    end
+
     def parse_level(s)
       LEVELS.fetch(s.to_s.strip.downcase, 0)
     end
@@ -202,7 +211,7 @@ module Visionary
       head.split.each_with_index do |f, i|
         break if i > 3
         next if TIMESTAMP.match?(f)
-        word = f.gsub(/\A[\[\]<>():|]+|[\[\]<>():|]+\z/, "")
+        word = trim_marks(f)
         n = parse_level(word)
         return 0 if n.zero?
         marked = f.start_with?("[", "<", "(") || f.end_with?(":", "]", "|")

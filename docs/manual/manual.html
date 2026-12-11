@@ -1,0 +1,889 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Visionary User Manual {{VERSION}}</title>
+<style>
+@font-face { font-family: "Inter Variable"; font-style: normal; font-weight: 100 900; src: url("fonts/inter-latin-wght-normal.woff2") format("woff2-variations"); }
+@font-face { font-family: "Inter Variable"; font-style: italic; font-weight: 100 900; src: url("fonts/inter-latin-wght-italic.woff2") format("woff2-variations"); }
+@font-face { font-family: "Inter Variable"; font-style: normal; font-weight: 100 900; src: url("fonts/inter-arrow.woff2") format("woff2-variations"); unicode-range: U+2192; }
+
+@page {
+  size: A4;
+  margin: 21mm 18mm 19mm 18mm;
+  @top-left { content: "Visionary  ·  User Manual"; font: 600 7.5pt "Inter Variable", sans-serif; letter-spacing: .06em; color: #75736d; vertical-align: bottom; padding-bottom: 3mm; }
+  @top-right { content: "{{VERSION}}"; font: 650 7.5pt "Inter Variable", sans-serif; color: #2a78d6; vertical-align: bottom; padding-bottom: 3mm; }
+  @bottom-left { content: "github.com/styropyr0/Visionary"; font: 400 7pt "Inter Variable", sans-serif; color: #75736d; vertical-align: top; padding-top: 3mm; }
+  @bottom-right { content: counter(page) " / " counter(pages); font: 600 7.5pt "Inter Variable", sans-serif; color: #52514e; vertical-align: top; padding-top: 3mm; }
+}
+@page cover { margin: 0; @top-left { content: none } @top-right { content: none } @bottom-left { content: none } @bottom-right { content: none } }
+@page toc { @top-left { content: none } @top-right { content: none } }
+
+:root {
+  --font-sans: "Inter Variable", system-ui, "Segoe UI", sans-serif;
+  --font-mono: "Cascadia Mono", "JetBrains Mono", "SF Mono", Menlo, Consolas, monospace;
+  --bg: #f3f3f1; --surface-1: #fcfcfb; --surface-2: #f3f3f0; --surface-3: #e9e8e3;
+  --border: rgba(11,11,11,.1); --border-strong: rgba(11,11,11,.18);
+  --text-1: #0b0b0b; --text-2: #52514e; --text-3: #75736d;
+  --accent: #2a78d6; --accent-strong: #1c5cab; --accent-wash: rgba(42,120,214,.08);
+  --sun: #d9770b; --sun-dark: #f5a524; --eye: #1f5fae;
+  --good: #006300; --good-wash: rgba(12,163,12,.08);
+  --warning: #8a5a00; --warning-wash: rgba(250,178,25,.13);
+  --dark-bg: #111110; --dark-1: #1a1a19; --dark-2: #222221; --dark-text: #f0efec; --dark-text-2: #c3c2b7; --dark-text-3: #898781;
+}
+* { box-sizing: border-box; }
+html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body { margin: 0; font-family: var(--font-sans); font-size: 9.6pt; line-height: 1.6; color: var(--text-1); font-feature-settings: "cv11", "ss03"; font-optical-sizing: auto; }
+
+/* Cover: the dashboard's dark theme with the logo's sun and eye glowing behind. */
+.cover { page: cover; height: 297mm; position: relative; overflow: hidden; background: var(--dark-bg); color: var(--dark-text); break-after: page; }
+.cover .band { position: absolute; inset: 0; background:
+  radial-gradient(110mm 110mm at 88% 12%, rgba(245,165,36,.30), transparent 70%),
+  radial-gradient(150mm 130mm at 4% 100%, rgba(57,135,229,.30), transparent 70%); }
+.cover .grid-lines { position: absolute; inset: 0; background-image: linear-gradient(rgba(255,255,255,.035) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.035) 1px, transparent 1px); background-size: 12mm 12mm; }
+.cover .inner { position: absolute; left: 24mm; right: 24mm; top: 46mm; }
+.cover img { width: 30mm; height: 30mm; background: var(--surface-1); border-radius: 7mm; padding: 3.5mm; }
+.cover .kicker { margin-top: 20mm; font-size: 9pt; letter-spacing: .28em; text-transform: uppercase; color: var(--sun-dark); font-weight: 650; }
+.cover h1.title { font-size: 50pt; line-height: 1; margin: 4mm 0 0; font-weight: 750; letter-spacing: -.035em; color: var(--dark-text); }
+.cover .sub { font-size: 13.5pt; color: var(--dark-text-2); margin-top: 7mm; max-width: 135mm; line-height: 1.45; font-weight: 400; }
+.cover .pills { margin-top: 12mm; display: flex; flex-wrap: wrap; gap: 2.2mm; max-width: 150mm; }
+.cover .pills span { font-size: 8pt; font-weight: 550; color: var(--dark-text-2); border: 1px solid rgba(255,255,255,.15); background: rgba(255,255,255,.04); border-radius: 10mm; padding: 1mm 3.2mm; }
+.cover .meta { position: absolute; left: 24mm; right: 24mm; bottom: 24mm; display: flex; justify-content: space-between; align-items: flex-end; border-top: 1px solid rgba(255,255,255,.12); padding-top: 6mm; font-size: 8.5pt; color: var(--dark-text-3); }
+.cover .ver { display: inline-block; background: var(--accent); color: #fff; font-weight: 700; padding: 1.3mm 3.6mm; border-radius: 1.6mm; font-size: 10pt; letter-spacing: .02em; }
+
+/* Contents */
+.toc { page: toc; break-after: page; }
+.toc h1.plain { font-size: 24pt; letter-spacing: -.025em; margin: 0 0 9mm; border: 0; padding: 0; font-weight: 750; }
+.toc a { display: flex; align-items: baseline; text-decoration: none; color: var(--text-1); }
+.toc .toc1 { font-weight: 650; font-size: 10.2pt; margin-top: 3.4mm; }
+.toc .toc2 { font-size: 9pt; color: var(--text-2); padding-left: 9mm; margin-top: .5mm; }
+.toc .tn { width: 9mm; flex: none; color: var(--accent); font-variant-numeric: tabular-nums; }
+.toc .toc2 .tn { width: 10mm; color: var(--text-3); }
+.toc .dots { flex: 1; border-bottom: 1px dotted var(--border-strong); margin: 0 2mm; transform: translateY(-1mm); }
+.toc .tp { min-width: 8mm; text-align: right; font-variant-numeric: tabular-nums; color: var(--text-2); }
+.toc .toc1 .tp { color: var(--text-1); }
+
+/* Headings */
+h1 { break-before: page; font-size: 25pt; line-height: 1.1; letter-spacing: -.028em; margin: 0 0 7mm; padding: 0 0 5mm; border-bottom: 1px solid var(--border-strong); font-weight: 750; position: relative; }
+h1:not(.title):not(.plain)::after { content: ""; position: absolute; left: 0; bottom: -1px; width: 22mm; height: 2px; background: var(--sun); }
+h1 .num { display: block; font-size: 8.5pt; letter-spacing: .24em; color: var(--accent); font-weight: 650; margin-bottom: 3mm; }
+h1 .num::before { content: "CHAPTER "; }
+h1.appendix::before { content: "APPENDIX"; display: block; font-size: 8.5pt; letter-spacing: .24em; color: var(--accent); font-weight: 650; margin-bottom: 3mm; }
+h2 { font-size: 13pt; letter-spacing: -.012em; margin: 8mm 0 2.5mm; color: var(--text-1); font-weight: 680; break-after: avoid; }
+h2 .num { color: var(--accent); font-weight: 650; margin-right: 3mm; font-variant-numeric: tabular-nums; }
+h3 { font-size: 10.5pt; margin: 5mm 0 1.5mm; font-weight: 650; break-after: avoid; }
+p { margin: 0 0 2.6mm; }
+.lead { font-size: 11.2pt; color: var(--text-2); line-height: 1.55; margin-bottom: 5mm; }
+ul, ol { margin: 0 0 3mm; padding-left: 5.5mm; }
+li { margin-bottom: 1mm; }
+li::marker { color: var(--text-3); }
+a { color: var(--accent-strong); }
+b, strong { font-weight: 650; }
+
+/* Code */
+code { font-family: var(--font-mono); font-size: .86em; background: var(--surface-2); border: 1px solid var(--border); border-radius: 1mm; padding: .1mm 1mm; color: var(--text-1); }
+pre { font-family: var(--font-mono); font-size: 7.9pt; line-height: 1.6; background: var(--dark-1); color: var(--dark-text); border: 1px solid #2b2b29; border-radius: 2mm; padding: 3.6mm 4.2mm; margin: 0 0 3.8mm; white-space: pre-wrap; break-inside: avoid; }
+pre code { background: none; border: 0; padding: 0; color: inherit; font-size: inherit; }
+pre .c { color: var(--dark-text-3); }
+.label { break-after: avoid; page-break-after: avoid; font-size: 7.3pt; font-weight: 650; letter-spacing: .16em; text-transform: uppercase; color: var(--text-3); margin: 4mm 0 1.4mm; display: flex; align-items: center; gap: 2mm; }
+.label::before { content: ""; width: 1.6mm; height: 1.6mm; border-radius: 50%; background: var(--sun); }
+
+/* Tables: the dashboard's quiet header row and hairline rows. */
+table { width: 100%; border-collapse: separate; border-spacing: 0; margin: 1mm 0 4.5mm; font-size: 8.6pt; border: 1px solid var(--border-strong); border-radius: 2mm; overflow: hidden; }
+thead { display: table-header-group; }
+tr { break-inside: avoid; }
+th { text-align: left; background: var(--surface-3); color: var(--text-2); font-size: 7.4pt; font-weight: 650; letter-spacing: .08em; text-transform: uppercase; padding: 2mm 2.6mm; border-bottom: 1px solid var(--border-strong); }
+th code { background: none; border: 0; padding: 0; text-transform: none; letter-spacing: 0; color: var(--text-2); }
+td { padding: 1.8mm 2.6mm; border-bottom: 1px solid var(--border); vertical-align: top; background: var(--surface-1); }
+tbody tr:last-child td { border-bottom: 0; }
+td:first-child { font-weight: 550; }
+td code { font-size: 7.7pt; word-break: break-word; }
+td { font-variant-numeric: tabular-nums; }
+
+/* Callouts */
+.tip, .note, .warn { border-radius: 2mm; padding: 3mm 4mm 2.2mm; margin: 0 0 4mm; break-inside: avoid; border: 1px solid; border-left-width: 3px; }
+.tip b.t, .note b.t, .warn b.t { display: block; font-size: 7.3pt; letter-spacing: .16em; text-transform: uppercase; margin-bottom: 1mm; font-weight: 700; }
+.tip { background: var(--good-wash); border-color: rgba(0,99,0,.25); border-left-color: var(--good); } .tip b.t { color: var(--good); }
+.note { background: var(--accent-wash); border-color: rgba(42,120,214,.25); border-left-color: var(--accent); } .note b.t { color: var(--accent-strong); }
+.warn { background: var(--warning-wash); border-color: rgba(217,119,11,.3); border-left-color: var(--sun); } .warn b.t { color: var(--warning); }
+
+.figure { margin: 2mm 0 5mm; break-inside: avoid; }
+.figure img { width: 100%; border: 1px solid var(--border-strong); border-radius: 2.5mm; display: block; }
+.figure .cap { font-size: 8pt; color: var(--text-3); margin-top: 2mm; }
+
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 3mm; margin: 0 0 4mm; }
+.card { border: 1px solid var(--border-strong); border-radius: 2.5mm; padding: 3.4mm 4mm; break-inside: avoid; background: var(--surface-1); position: relative; }
+.card::before { content: ""; position: absolute; left: 4mm; top: 0; width: 8mm; height: 2px; background: var(--accent); }
+.card h4 { margin: .6mm 0 1mm; font-size: 10pt; font-weight: 650; }
+.card p { margin: 0; font-size: 8.8pt; color: var(--text-2); }
+.steps { counter-reset: step; list-style: none; padding: 0; }
+.steps > li { counter-increment: step; position: relative; padding-left: 10mm; margin-bottom: 3mm; }
+.steps > li::before { content: counter(step); position: absolute; left: 0; top: .1mm; width: 6.2mm; height: 6.2mm; border-radius: 50%; background: var(--accent); color: #fff; font-weight: 700; font-size: 8.5pt; text-align: center; line-height: 6.2mm; }
+.nav { font-weight: 600; color: var(--text-1); background: var(--surface-2); border: 1px solid var(--border); border-radius: 1mm; padding: 0 1.2mm; white-space: nowrap; }
+</style>
+</head>
+<body>
+
+<section class="cover">
+  <div class="band"></div>
+  <div class="grid-lines"></div>
+  <div class="inner">
+    <img src="../../icon/visionary.svg" alt="">
+    <div class="kicker">User Manual</div>
+    <h1 class="title" style="break-before:auto;border:0;padding:0">Visionary</h1>
+    <div class="sub">Self-hosted monitoring for your APIs, servers and frontends. Installation, integrations, every feature and how to run it in production.</div>
+    <div class="pills"><span>Requests and traces</span><span>Logs</span><span>Errors</span><span>Metrics</span><span>Job runs and queues</span><span>Uptime</span><span>Alerts</span><span>Security</span><span>AI analyst</span></div>
+  </div>
+  <div class="meta">
+    <div><span class="ver">{{VERSION}}</span><div style="margin-top:3mm">Published {{DATE}}</div></div>
+    <div style="text-align:right">github.com/styropyr0/Visionary<br>Visionary Source-Available License v2.0</div>
+  </div>
+</section>
+
+<section class="toc">
+  <h1 class="plain" style="break-before:auto">Contents</h1>
+<!--TOC-->
+</section>
+
+<!--BODY-->
+
+<h1>Introduction</h1>
+<p class="lead">Visionary is self-hosted monitoring for your APIs, servers and frontends: requests, traces, logs, errors, metrics, uptime, security, alerts and an AI analyst that turns questions in plain words into analysis reports.</p>
+<p>It is one Go server with a React dashboard, reading one SQL database that you choose: PostgreSQL, MySQL 8, SQLite or Cloudflare D1. There is no separate collector, queue or time-series store to run. Everything it knows lives in tables you own.</p>
+
+<h2>How this manual is organised</h2>
+<div class="grid">
+  <div class="card"><h4>Getting started</h4><p>Chapters 2 to 4: the ideas behind Visionary, installing the server and the first sign-in.</p></div>
+  <div class="card"><h4>Integrations</h4><p>Chapters 5 and 6: every SDK, OpenTelemetry, Prometheus, log shippers, the host agent and CI, and how to record more detail.</p></div>
+  <div class="card"><h4>Features</h4><p>Chapters 7 to 11: every dashboard page, logs, uptime and browser checks, alerts and incidents, and security monitoring.</p></div>
+  <div class="card"><h4>Operations</h4><p>Chapters 12 to 15: access control, running in production, scale, the security model and troubleshooting. The appendices hold every variable.</p></div>
+</div>
+
+<h2>Architecture</h2>
+<div class="figure">
+  <img src="architecture.svg" alt="Visionary architecture">
+  <div class="cap">Figure 1. Server SDKs write straight to your database; everything else posts to the server with a key.</div>
+</div>
+<ul>
+  <li><b>Server SDKs</b> (Go, Node, Python, Ruby, Java/Spring, .NET) write straight into the database, batched in the background. They need the database URL.</li>
+  <li><b>Everything else</b> posts to the Visionary server over HTTP with a key: the browser and mobile SDKs, OpenTelemetry (OTLP over HTTP, or gRPC if you turn it on), Prometheus remote_write, log shippers (Fluent Bit, Vector, Filebeat, Logstash, Promtail and Alloy), syslog, the host agent and CI webhooks. They never need database credentials.</li>
+  <li><b>The server</b> draws the dashboard, runs alerts, uptime checks and security detectors, and keeps its settings in the same database.</li>
+</ul>
+<div class="note"><b class="t">Help inside the product</b>Every dashboard page has a <span class="nav">Help</span> button, and the sidebar ends with <span class="nav">How to use</span>. They explain what each page shows, how to read it, and the code or settings that fill it.</div>
+
+<h1>Core concepts</h1>
+<p class="lead">A handful of ideas explain almost every page. Read this chapter once and the rest of the dashboard will make sense.</p>
+
+<h2>Services</h2>
+<p>A service is one app that sends data, such as <code>shop-api</code> or a worker. It is only a name stamped on every row that app writes. There is nothing to register: a service appears as soon as data arrives with its name. Server SDKs take it from <code>VISIONARY_SERVICE</code>, OpenTelemetry from <code>OTEL_SERVICE_NAME</code>, and browser and mobile SDKs from the app name you give them. Service filters, the service map and workspaces all go by this name.</p>
+
+<h2>Instances and versions</h2>
+<p>An instance is one running copy of a service: a pod, a container or a machine. It is the hostname unless you set <code>VISIONARY_INSTANCE</code>. Three replicas are one service with three instances.</p>
+<p>The version is the release that is deployed, from <code>VISIONARY_RELEASE</code> or the platform's commit variable. Versions draw deploy markers on charts and power before and after comparisons.</p>
+
+<h2>Requests and spans</h2>
+<p>A request is one call your service answered, recorded by the SDK's middleware or by an OpenTelemetry server span. Each database query, outbound HTTP call or custom step inside it is a span. Requests, API overview, Performance, Queries and Dependencies are all built from these rows.</p>
+
+<h2>Traces</h2>
+<p>A trace is the same requests and spans, followed across services. A service passes the trace id on in the W3C <code>traceparent</code> header, and the service it calls records its work under the same id. The Traces page joins the pieces into one timeline and draws the service map. It is not a separate pipeline.</p>
+
+<h2>Logs</h2>
+<p>Logs come from the SDKs, OpenTelemetry, log shippers, syslog, the host agent or plain HTTP. SDK lines link to the request that wrote them. A log line never becomes a request or a query: an nginx access line is searchable in Logs, but does not show in Requests, Performance or Queries. Those pages need the SDK or OpenTelemetry inside the app.</p>
+
+<h2>Job runs</h2>
+<p>Background work that is its own unit, not part of a request, is a job run: a queued job, a cron task or one pass of a worker loop. Each run is one row with its name, queue, duration, outcome and the spans inside it. A run that found nothing to do can be skipped so idle polls are not stored.</p>
+
+<h2>Environments</h2>
+<p>There is no environment field. The recommended setup is one database and one Visionary server per environment, so staging can't slow production, page anyone or show production data to testers. Keep alert rules, dashboards, checks and keys in sync with <span class="nav">Settings → Configuration</span> (export and import) or the Terraform provider in <code>terraform/</code>.</p>
+<div class="tip"><b class="t">Sharing one install</b>If you'd rather share one server, put the environment in the service name (<code>shop-api-staging</code>) and never let two environments share one name.</div>
+
+<h1>Installation</h1>
+<p class="lead">Five steps, about 15 minutes. This chapter covers the first two: choosing a database and running the server.</p>
+
+<h2>Choose a database</h2>
+<table>
+<thead><tr><th style="width:17%">Database</th><th style="width:48%"><code style="background:none;border:0;color:#fff">VISIONARY_DATABASE_URL</code></th><th>Good for</th></tr></thead>
+<tbody>
+<tr><td>PostgreSQL</td><td><code>postgres://user:pass@host:5432/visionary?sslmode=require</code></td><td>Most setups; high traffic.</td></tr>
+<tr><td>MySQL 8</td><td><code>mysql://user:pass@host:3306/visionary</code></td><td>The same, if you run MySQL.</td></tr>
+<tr><td>SQLite</td><td><code>sqlite:///var/lib/visionary/analytics.db</code><br>Windows: <code>sqlite:///C:/data/analytics.db</code></td><td>One machine, where the server and your services share the file.</td></tr>
+<tr><td>Cloudflare D1</td><td>Leave it unset and set <code>D1_ACCOUNT_ID</code>, <code>D1_DATABASE_ID</code> and <code>D1_API_TOKEN</code>.</td><td>No database to run. Modest traffic; billed by rows read.</td></tr>
+</tbody>
+</table>
+<p>An empty database is fine: tables are created on first start and gain new columns on upgrade. They can also live in your application's database (see Chapter 13).</p>
+
+<h2>Run the server</h2>
+<p>The server needs one thing: the database. Set <code>VISIONARY_DATABASE_URL</code> (or the three <code>D1_*</code> variables). It listens on port <code>8090</code>.</p>
+
+<h3>Docker Compose</h3>
+<p>The quickest way: Visionary and a PostgreSQL database for it, built from the repository.</p>
+<pre><code>git clone https://github.com/styropyr0/Visionary.git &amp;&amp; cd Visionary
+POSTGRES_PASSWORD=something-long docker compose up -d --build</code></pre>
+<p>Open <code>http://localhost:8090</code>. Your services' SDKs write to the same database: <code>postgres://visionary:&lt;password&gt;@&lt;this machine&gt;:5432/visionary?sslmode=disable</code>.</p>
+<ul>
+  <li>For browser uptime checks, start it with <code>VISIONARY_TARGET=browser</code> to build the image that includes Chromium.</li>
+  <li>To watch the machine itself too, add the host agent with a server key: <code>VISIONARY_KEY=&lt;server key&gt; docker compose --profile agent up -d --build</code>.</li>
+  <li><code>deploy/replicas</code> runs two replicas behind a proxy.</li>
+</ul>
+
+<h3>Docker</h3>
+<p>Images are built for <code>linux/amd64</code> and <code>linux/arm64</code>. With a database you already have:</p>
+<pre><code>docker run -d -p 8090:8090 \
+  -e VISIONARY_DATABASE_URL="postgres://user:pass@host:5432/visionary" \
+  ghcr.io/styropyr0/visionary:latest</code></pre>
+<p>Or copy <code>.env.example</code> to <code>.env</code>, fill it in, and pass <code>--env-file .env</code>.</p>
+
+<h3>From source</h3>
+<p>Needs Go 1.26 and Node 22. The server embeds the dashboard, so build the dashboard first:</p>
+<pre><code>cd web &amp;&amp; npm ci &amp;&amp; npm run build &amp;&amp; cd ..
+go run ./cmd/visionary                  <span class="c"># reads .env from the current directory</span>
+go build -o visionary ./cmd/visionary   <span class="c"># or one binary with everything in it</span></code></pre>
+
+<h3>On a platform</h3>
+<p>On Railway, Render, Fly.io, Kubernetes or Cloud Run, deploy the image or the <code>Dockerfile</code>, set the database variable and expose port 8090. The health check is <code>GET /api/healthz</code>. The log says where the server listens and which database it opened.</p>
+
+<h1>First-time setup</h1>
+<p class="lead">Secure the server, create keys, connect a first service and confirm that data arrives.</p>
+
+<h2>Sign in and secure the server</h2>
+<p>The first time you open the dashboard, you come straight in as admin, with a banner saying sign-in is not set up. Before the URL is public:</p>
+<ol class="steps">
+  <li><b>Settings → Sign-in:</b> choose <b>Accounts</b> and add yourself with the <b>Admin</b> role. From then on everyone signs in.</li>
+  <li><b>Settings → Server → Sessions:</b> behind HTTPS on a proxy or platform, turn on <i>Behind a trusted proxy</i>.</li>
+  <li><b>Settings → API keys:</b> create a <b>server</b> key if you'll use OpenTelemetry, log shippers or the host agent, and a <b>client</b> key for browser and mobile apps. Each key is shown once.</li>
+</ol>
+<p>Settings apply within about 10 seconds without a restart. A few are marked <i>After restart</i>.</p>
+
+<h2>Connect your first service</h2>
+<p>A server SDK needs two variables in the service's environment:</p>
+<pre><code>VISIONARY_DATABASE_URL=postgres://user:pass@host:5432/visionary   <span class="c"># the same database as the server</span>
+VISIONARY_SERVICE=my-api                                          <span class="c"># any name you like</span></code></pre>
+<p>Then add the middleware. Chapter 5 has the code for every language. In Go:</p>
+<pre><code>agent, err := visionary.New(visionary.FromEnv())
+if err != nil {
+    log.Print(err) <span class="c">// collection is off; a nil agent is a no-op</span>
+}
+agent.Start(ctx)
+defer agent.Close(context.Background())
+
+http.ListenAndServe(":8080", agent.Middleware(mux))</code></pre>
+
+<h2>Check that data arrives</h2>
+<p>Restart the service and send it one request.</p>
+<ul>
+  <li>It shows on <b>API overview</b> and <b>Requests</b> within a few seconds, and the service appears in the service picker.</li>
+  <li>The service's log has no <code>visionary:</code> warning. Java and .NET print one line saying where they write.</li>
+  <li>Browser and mobile events show on <b>Frontend</b>; host agent machines show on <b>System</b> within a minute.</li>
+</ul>
+<p>Nothing there? See Chapter 15, Troubleshooting.</p>
+
+<h1>Integrations</h1>
+<p class="lead">Every way to get data into Visionary, from in-process SDKs to standard protocols you may already run.</p>
+
+<table>
+<thead><tr><th style="width:26%">Your app</th><th style="width:51%">Install</th><th>Connects with</th></tr></thead>
+<tbody>
+<tr><td>Go (<code>net/http</code>, chi, any router)</td><td><code>go get github.com/styropyr0/visionary/sdks/go</code></td><td>database URL</td></tr>
+<tr><td>Node (Express, Fastify, Koa, NestJS)</td><td><code>npm install visionary-sdk</code></td><td>database URL</td></tr>
+<tr><td>Python (Django, FastAPI, Flask)</td><td><code>pip install "visionary-sdk[postgres]"</code></td><td>database URL</td></tr>
+<tr><td>Ruby (Rails, Sinatra, any Rack app)</td><td><code>gem "visionary-sdk", require: "visionary"</code></td><td>database URL</td></tr>
+<tr><td>Java (Spring Boot 3)</td><td><code>io.github.styropyr0:visionary-spring-boot-starter</code></td><td>database URL</td></tr>
+<tr><td>.NET (ASP.NET Core)</td><td><code>dotnet add package Visionary.AspNetCore</code></td><td>database URL</td></tr>
+<tr><td>Browser</td><td><code>npm install visionary-browser</code></td><td>server URL + client key</td></tr>
+<tr><td>iOS (Swift)</td><td>Swift Package from the repository URL</td><td>server URL + client key</td></tr>
+<tr><td>Android (Kotlin)</td><td><code>com.github.styropyr0:Visionary</code> (JitPack)</td><td>server URL + client key</td></tr>
+<tr><td>Anything with OpenTelemetry</td><td>your OTLP exporter</td><td>server URL + server key</td></tr>
+<tr><td>A Linux machine and its containers</td><td>the host agent</td><td>server URL + server key</td></tr>
+</tbody>
+</table>
+
+<h2>Server SDKs</h2>
+<p>Server SDKs run inside your service. Their middleware records every request; writes are batched on a background queue and never block a request. A database that is down never breaks one: if the queue fills, rows are dropped and counted.</p>
+
+<div class="label">Go</div>
+<pre><code>import (
+    _ "github.com/jackc/pgx/v5/stdlib" <span class="c">// the driver for your URL</span>
+    visionary "github.com/styropyr0/visionary/sdks/go"
+)
+
+agent, _ := visionary.New(visionary.FromEnv())
+agent.Start(ctx)
+defer agent.Close(context.Background())
+http.ListenAndServe(":8080", agent.Middleware(mux))</code></pre>
+
+<div class="label">Node (Express)</div>
+<pre><code>import express from "express";
+import visionary from "visionary-sdk";
+
+visionary.init();
+const app = express();
+app.use(visionary.express());             <span class="c">// first, so it sees every request</span>
+app.use(express.json());
+<span class="c">// ... your routes ...</span>
+app.use(visionary.expressErrorHandler()); <span class="c">// after the routes</span></code></pre>
+
+<div class="label">Python (Django)</div>
+<pre><code><span class="c"># settings.py</span>
+MIDDLEWARE = [
+    "visionary.integrations.django.VisionaryMiddleware",  <span class="c"># first</span>
+    <span class="c"># ...</span>
+]</code></pre>
+<p>FastAPI and Flask have their own integrations in the same package; see <code>sdks/python/README.md</code>.</p>
+
+<div class="label">Ruby</div>
+<pre><code><span class="c"># Gemfile</span>
+gem "visionary-sdk", "~&gt; 0.1", require: "visionary"
+gem "pg"   <span class="c"># or "mysql2", or "sqlite3"; none for D1</span></code></pre>
+<p>Rails picks the SDK up on its own. Sinatra and other Rack apps add the Rack middleware.</p>
+
+<div class="label">Java (Spring Boot 3)</div>
+<pre><code>implementation("io.github.styropyr0:visionary-spring-boot-starter:&lt;version&gt;")
+runtimeOnly("org.postgresql:postgresql")</code></pre>
+<p>The starter configures itself from the environment. Queries and outbound calls are recorded with no extra code.</p>
+
+<div class="label">.NET (ASP.NET Core)</div>
+<pre><code>using Styropyr0.Visionary;
+
+var builder = WebApplication.CreateBuilder(args);
+builder.Services.AddVisionary();
+var app = builder.Build();
+app.UseVisionary();   <span class="c">// first, before exception handlers, auth and routing</span>
+app.Run();</code></pre>
+
+<h2>Browser and mobile SDKs</h2>
+<p>Browser and mobile apps use no environment variables. Pass the server URL and a <b>client</b> key to <code>init()</code>, and add the site's origin under <span class="nav">Settings → Server → Ingest → Allowed web origins</span>. They record page loads and Web Vitals, crashes and JS errors, sessions, network calls and, if you opt in, session replay.</p>
+
+<div class="label">Browser</div>
+<pre><code>import Visionary from "visionary-browser";
+Visionary.init({ endpoint: "https://visionary.example.com", key: "pk_...", app_version: "1.0.0" });
+Visionary.setUser("customer-42");</code></pre>
+<p>The browser SDK sends <code>traceparent</code> only to its own origin unless you list others in <code>traceOrigins</code>, so cross-origin APIs need no CORS change until you opt in.</p>
+
+<div class="label">Android (Kotlin)</div>
+<pre><code>class App : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        Visionary.init(this, VisionaryConfig(endpoint = "https://visionary.example.com", key = "pk_..."))
+    }
+}
+<span class="c">// trace OkHttp calls end to end with the backend</span>
+OkHttpClient.Builder().addInterceptor(VisionaryInterceptor()).build()</code></pre>
+
+<div class="label">iOS (SwiftUI)</div>
+<pre><code>import Visionary
+
+@main
+struct MyApp: App {
+    init() {
+        Visionary.start(config: VisionaryConfig(
+            endpoint: URL(string: "https://visionary.example.com")!,
+            key: "pk_..."))
+    }
+    var body: some Scene { WindowGroup { ContentView() } }
+}</code></pre>
+<div class="warn"><b class="t">Client keys are public</b>A client key ships inside your app, so anyone can read it. It can only post frontend data, and the allowed origins list stops other sites from using it. Never put a server key in an app.</div>
+
+<h2>OpenTelemetry</h2>
+<p>Anything that speaks OpenTelemetry needs no Visionary SDK. Use the standard variables with a <b>server</b> key:</p>
+<pre><code>OTEL_EXPORTER_OTLP_ENDPOINT=https://visionary.example.com
+OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
+OTEL_EXPORTER_OTLP_HEADERS="authorization=Bearer &lt;server key&gt;"
+OTEL_SERVICE_NAME=my-api</code></pre>
+<p>Traces become requests and spans, logs go to Logs, and metrics to Metrics. For OTLP/gRPC, turn on <i>Accept OpenTelemetry over gRPC</i> in <span class="nav">Settings → Server → Ingest</span>, restart, publish port 4317 and use <code>OTEL_EXPORTER_OTLP_PROTOCOL=grpc</code>. gRPC is plaintext, so put a proxy that speaks HTTP/2 in front for traffic that leaves your network. Full details are in <code>docs/otlp.md</code>.</p>
+
+<h2>Prometheus and Grafana</h2>
+<ul>
+  <li><b>Prometheus remote_write:</b> point remote_write at the server with a server key; series appear on Metrics and can be queried with PromQL.</li>
+  <li><b>Grafana:</b> add a Prometheus data source with the URL <code>https://visionary.example.com/api/prom</code> and an API key with the <code>read</code> scope.</li>
+  <li><b>Your own metrics:</b> every server SDK has counters, gauges and histograms. Name units once with the SDK's describe call and the dashboard labels charts correctly.</li>
+</ul>
+
+<h2>Log shippers and syslog</h2>
+<p>Send a server key in <code>Authorization</code> (Bearer, ApiKey, or Basic with the key as password), in <code>x-visionary-key</code> or as <code>?key=</code>.</p>
+<table>
+<thead><tr><th style="width:45%">Sender</th><th>Where</th></tr></thead>
+<tbody>
+<tr><td>OpenTelemetry</td><td><code>/v1/logs</code></td></tr>
+<tr><td>Fluent Bit, Vector, Filebeat, Logstash (Elasticsearch output)</td><td><code>https://visionary.example.com/api/ingest/logs</code> as the Elasticsearch URL</td></tr>
+<tr><td>Promtail, Grafana Alloy, Fluent Bit or Vector (Loki output)</td><td><code>/loki/api/v1/push</code></td></tr>
+<tr><td>curl, scripts, functions</td><td><code>POST /api/ingest/logs</code> with a JSON array, NDJSON or plain text</td></tr>
+<tr><td>Routers, firewalls, anything syslog</td><td>The syslog receiver, on the address in <span class="nav">Settings → Logs</span></td></tr>
+<tr><td>A machine's journal, files and containers</td><td>The host agent with <code>VISIONARY_AGENT_LOGS</code></td></tr>
+</tbody>
+</table>
+
+<h2>Host agent</h2>
+<p>The agent is a small helper for a whole Linux machine, with or without an app on it. It posts to the server with a server key and never needs database credentials. It installs as a systemd service running as root:</p>
+<pre><code>curl -fsSL https://raw.githubusercontent.com/styropyr0/Visionary/main/deploy/agent/install.sh \
+  | sudo VISIONARY_URL=https://visionary.example.com VISIONARY_KEY=&lt;server key&gt; sh</code></pre>
+<p>It can also run from <code>ghcr.io/styropyr0/visionary-agent</code> with <code>--pid=host --net=host -v /:/host:ro</code> and <code>HOST_ROOT=/host</code> (plus <code>--cap-add NET_ADMIN</code> to block addresses). The host install is still recommended. It reports to:</p>
+<ul>
+  <li><b>System:</b> CPU, memory, swap, disks, network and load every 15 seconds; on Linux also pressure stalls, virtual memory, kernel limits, temperatures, clock speeds and each NVIDIA or AMD GPU; machine details, mounts, top processes and failed systemd services every minute.</li>
+  <li><b>Containers:</b> every Docker or Podman container, with CPU and memory against limits, restarts, OOM kills and failing health checks.</li>
+  <li><b>Security:</b> SSH logins and sudo, open ports, pending updates, reboots, <code>authorized_keys</code> and system file changes, suspicious processes and risky containers. It also enforces the addresses you block, through nftables (or ipset and iptables), and never blocks private ranges, the Visionary server or an address with a live SSH session.</li>
+</ul>
+<p>While the server is unreachable it keeps up to an hour of reports and retries.</p>
+
+<h3>Databases</h3>
+<p>Set <code>VISIONARY_AGENT_DATABASES</code> to <code>postgres://</code> or <code>mysql://</code> URLs of a read-only monitoring user, and the agent reports sessions, locks and statement statistics.</p>
+
+<h3>Message brokers</h3>
+<p>The agent reads your brokers' own statistics for the <b>Queues</b> page: each queue's waiting, in-progress, scheduled and dead messages, consumers, rates in and out, its oldest message, and each broker's health.</p>
+<pre><code>VISIONARY_AGENT_QUEUES="rabbitmq://monitor:&lt;password&gt;@mq:15672?name=orders redis://:&lt;password&gt;@redis:6379/0?name=jobs kafka://k1:9092,k2:9092?name=events"</code></pre>
+<table>
+<thead><tr><th style="width:16%">Broker</th><th>What it reads</th></tr></thead>
+<tbody>
+<tr><td>RabbitMQ</td><td>The management API on port 15672. A user with the <code>monitoring</code> tag and no permissions is enough. Dead-letter targets and names ending in <code>.dlq</code>, <code>-dlx</code> or <code>.dead</code> count as dead letters.</td></tr>
+<tr><td>Redis</td><td>The layouts job libraries keep there: Sidekiq, BullMQ, RQ, Celery, stream consumer groups, and any list, sorted set or set named in <code>queues=</code>. It reads lengths only.</td></tr>
+<tr><td>Kafka</td><td>Each consumer group on each topic as a queue: lag behind the end of the topic, members and rates. <code>groups=</code> filters; <code>sasl=plain</code> uses the URL's credentials over TLS.</td></tr>
+</tbody>
+</table>
+<p>Every reading is also a metric (<code>queue_depth</code>, <code>queue_lag</code>, <code>queue_dead</code>, <code>broker_up</code> and others), so you can alert on it.</p>
+
+<h3>Uptime locations</h3>
+<p>Started with <code>VISIONARY_AGENT_LOCATION</code> and a location key, the agent runs uptime checks from its machine instead of reporting it, so a check can run from several places at once. A check is down when any, a majority or all of its locations fail. A location that stops reporting is marked stale and left out.</p>
+
+<h2>CI and deployments</h2>
+<ul>
+  <li><b>GitHub Actions</b> runs arrive from a signed webhook; other CI systems and JUnit results post with a <code>ci</code> key. The CI page shows durations, failing and flaky tests, and deploys.</li>
+  <li><b>Checks in CI:</b> tag uptime checks (<code>smoke</code>, <code>checkout</code>) and run a tag after a deploy with the <code>run-checks</code> action or the <code>visionary-checks</code> CLI. <code>--url-override https://pr-12.example.com</code> aims the same checks at a preview. It can write JUnit XML and fails the job when a check fails.</li>
+  <li><b>Playwright:</b> <code>visionary-playwright-reporter</code> reports each test as a check from wherever it runs. The server never runs your code.</li>
+  <li><b>Deploy markers:</b> set <code>VISIONARY_RELEASE</code>, or let the SDK read the platform's commit (Railway, Render, Vercel, Heroku, GitHub Actions and more).</li>
+</ul>
+
+<h1>Recording more detail</h1>
+<p class="lead">The middleware alone records every request. This chapter shows how to add queries, outbound calls, users, background jobs and logs, each usually with one line of code.</p>
+
+<h2>What the middleware sees</h2>
+<p>The middleware records route, status, duration, user, bodies and errors. A call made inside a request is recorded only when its client is hooked:</p>
+<table>
+<thead><tr><th style="width:30%">Inside a request</th><th>Recorded by</th></tr></thead>
+<tbody>
+<tr><td>Database queries</td><td>The SDK's hook for your driver or ORM; one line where the pool is created.</td></tr>
+<tr><td>Outbound HTTP</td><td>The SDK's HTTP hook. Node patches <code>http</code> and <code>fetch</code> itself; in Go, wrap clients with <code>visionary.Transport</code>.</td></tr>
+<tr><td>Vendor SDKs (AWS, OpenAI, Stripe)</td><td>Nothing, until you give that SDK a traced HTTP client.</td></tr>
+<tr><td>Redis, queues, gRPC</td><td>A custom span around the call.</td></tr>
+<tr><td>Your own code</td><td>A custom span, if you want it named.</td></tr>
+</tbody>
+</table>
+<p>A call joins its request only when it carries the request's context (in Go, pass <code>r.Context()</code> and use <code>http.NewRequestWithContext</code>). Time no call covers shows as <i>Untracked</i> on the request's timeline, placed where it happened, so you can see which client to hook next.</p>
+<div class="label">Go example</div>
+<pre><code>pc, _ := pgxpool.ParseConfig(url)
+pc.ConnConfig.Tracer = visionary.PgxTracer(pc.ConnConfig.Tracer)        <span class="c">// every query is a span</span>
+client := &amp;http.Client{Transport: visionary.Transport(nil)}             <span class="c">// every outbound call</span>
+end := visionary.StartSpan(ctx, visionary.KindCache, "GET user:42")     <span class="c">// a custom span</span>
+defer end(nil)</code></pre>
+
+<h2>Users and sign-ins</h2>
+<ul>
+  <li><b>Who made the request:</b> call <code>SetUser</code> with the signed-in user once authentication has run. Requests, errors and sessions then filter by user.</li>
+  <li><b>Sign-in attempts:</b> call the SDK's login helper in your login handler (<code>visionary.LoginAttempt(ctx, email)</code> in Go). Without it, the account-based security detectors can't fire.</li>
+</ul>
+
+<h2>Background jobs</h2>
+<p>Wrap each unit of background work so it is recorded as a job run, with its queries and calls as its trace:</p>
+<table>
+<thead><tr><th style="width:15%">SDK</th><th>Call</th></tr></thead>
+<tbody>
+<tr><td>Go</td><td><code>visionary.Job(ctx, name, func(ctx context.Context) error, opts...)</code></td></tr>
+<tr><td>Node</td><td><code>visionary.job(name, async () =&gt; ..., opts?)</code></td></tr>
+<tr><td>Python</td><td><code>@visionary.job(name)</code> or <code>with visionary.job_run(name):</code></td></tr>
+<tr><td>Ruby</td><td><code>Visionary.job(name, **opts) { ... }</code></td></tr>
+<tr><td>Java</td><td><code>Visionary.job(name, callable, opts)</code></td></tr>
+</tbody>
+</table>
+<p>Options name the queue, set a run id, mark a run that will be retried, record when it was enqueued, and link it to the request that queued it. Returning the SDK's "no work" error (<code>visionary.ErrNoWork</code> in Go) skips storing an idle poll. Work started from a request but finishing after the response uses the background helper (<code>visionary.Go</code> in Go) and stays linked to its request.</p>
+
+<h2>Logs from your code</h2>
+<table>
+<thead><tr><th style="width:18%">SDK</th><th>Turn it on</th></tr></thead>
+<tbody>
+<tr><td>Go</td><td><code>slog.New(visionary.LogHandler(yourHandler))</code>, or <code>agent.CaptureStdLog()</code> for <code>log</code></td></tr>
+<tr><td>Node</td><td><code>visionary.captureConsole()</code>, <code>pino({}, visionary.pinoStream())</code> or <code>visionary.winstonTransport()</code></td></tr>
+<tr><td>Python</td><td><code>visionary.capture_logging()</code> after logging is configured</td></tr>
+<tr><td>Ruby</td><td><code>Visionary.capture_rails_logger</code>, or <code>Visionary.logger(Logger.new($stdout))</code></td></tr>
+<tr><td>Java</td><td><code>VISIONARY_LOG_CAPTURE=true</code>, or <code>VisionaryLogbackAppender</code> in <code>logback-spring.xml</code></td></tr>
+<tr><td>.NET</td><td><code>builder.Logging.AddVisionary()</code></td></tr>
+<tr><td>Browser, Android, iOS</td><td><code>captureConsole: true</code> or <code>Visionary.log(...)</code>, linked to the session</td></tr>
+</tbody>
+</table>
+
+<h2>Query plans</h2>
+<p>Open a statement on Queries and ask for its plan. Visionary never connects to your database: an SDK that was given an explainer runs <code>EXPLAIN</code> (never <code>EXPLAIN ANALYZE</code>) and sends the plan back. Go and Node have explainers:</p>
+<pre><code>cfg.Explain = []*visionary.Explainer{visionary.PgxExplainer(pool)}   <span class="c">// Go</span>
+visionary.init({ explain: [visionary.explainWith(pool)] });         <span class="c">// Node, pg or mysql2</span></code></pre>
+<p>The explainer's target must match the statement's, such as <code>postgresql/shop</code>. A plan that stays pending means no running service has a matching explainer.</p>
+
+<h2>Other options</h2>
+<ul>
+  <li><b>CPU profiles:</b> no code; turn them on for chosen services in <span class="nav">Settings → Profiling</span>.</li>
+  <li><b>AI analyst:</b> add an OpenAI-compatible API key in <span class="nav">Settings → Server → AI analyst</span>.</li>
+  <li><b>Package inventory:</b> server SDKs report installed packages for <span class="nav">Security → Posture</span>, which looks them up on osv.dev.</li>
+</ul>
+
+<h1>Dashboard tour</h1>
+<p class="lead">Every page, what it shows and what fills it. Every page with nothing connected yet shows how to connect it.</p>
+
+<h2>APIs and performance</h2>
+<table>
+<thead><tr><th style="width:20%">Page</th><th>What it shows</th></tr></thead>
+<tbody>
+<tr><td>API overview</td><td>Traffic, errors and latency per route; Apdex and SLOs with error budgets.</td></tr>
+<tr><td>Performance</td><td>Where each route's time goes, slowest requests call by call, regressions, N+1 detection and deploy comparisons.</td></tr>
+<tr><td>Requests</td><td>Every request with its waterfall of queries and outbound calls, bodies (redacted) and the user.</td></tr>
+<tr><td>Traces</td><td>Trace search, the trace view across services, and the service map.</td></tr>
+<tr><td>Queries</td><td>Every SQL statement with rate, latency and the routes that run it; GraphQL operations; query plans on demand.</td></tr>
+<tr><td>Dependencies</td><td>Every third-party API you call (Stripe, S3, OpenAI and others) with rate, failures and latency.</td></tr>
+<tr><td>CPU profiles</td><td>Flame graphs from every server SDK, off until turned on in <span class="nav">Settings → Profiling</span>.</td></tr>
+</tbody>
+</table>
+
+<h2>Infrastructure</h2>
+<table>
+<thead><tr><th style="width:20%">Page</th><th>What it shows</th></tr></thead>
+<tbody>
+<tr><td>System</td><td>Host CPU, memory, disk, network, process, runtime and pool metrics; on Linux pressure stalls, page faults and swapping, kernel limits, temperature and clock; NVIDIA and AMD GPUs; container limits, throttling and OOM kills.</td></tr>
+<tr><td>Containers</td><td>Docker and Podman containers on agent machines, plus services on container platforms.</td></tr>
+<tr><td>Metrics</td><td>Your counters, gauges and histograms, OTLP metrics and Prometheus remote_write; PromQL; a Prometheus API for Grafana at <code>/api/prom</code>.</td></tr>
+</tbody>
+</table>
+
+<h2>Background</h2>
+<table>
+<thead><tr><th style="width:20%">Page</th><th>What it shows</th></tr></thead>
+<tbody>
+<tr><td>Job runs</td><td>Every job run by name and queue: rate, failures, duration, retries, time spent waiting in the queue, and each run's trace.</td></tr>
+<tr><td>Queues</td><td>Broker queues read by the host agent: depth, in progress, dead letters, consumer lag, consumers, rates and oldest message, with broker health.</td></tr>
+<tr><td>Cron monitors</td><td>Heartbeats your scheduled jobs send to <code>/api/heartbeat/&lt;token&gt;</code>, with late and missed runs.</td></tr>
+</tbody>
+</table>
+
+<h2>Errors and frontend</h2>
+<table>
+<thead><tr><th style="width:20%">Page</th><th>What it shows</th></tr></thead>
+<tbody>
+<tr><td>Errors</td><td>Exceptions and panics grouped into issues, with stacks, versions, the request and the user.</td></tr>
+<tr><td>Frontend</td><td>Web Vitals, page loads, JS and mobile crashes, sessions, and session replay (opt-in, sampled, inputs masked).</td></tr>
+</tbody>
+</table>
+
+<h2>Analysis and dashboards</h2>
+<table>
+<thead><tr><th style="width:20%">Page</th><th>What it shows</th></tr></thead>
+<tbody>
+<tr><td>Explore</td><td>Ask a question in plain words; the AI analyst answers with charts and a report. Queries it writes are read-only.</td></tr>
+<tr><td>Logs</td><td>Search with a query language, live tail, patterns and log alerts (Chapter 8).</td></tr>
+<tr><td>Dashboards</td><td>Any panel on a grid, with variables, share links and a TV mode.</td></tr>
+<tr><td>Saved panels</td><td>Reusable panels to drop into any dashboard.</td></tr>
+</tbody>
+</table>
+
+<h2>Operations pages</h2>
+<table>
+<thead><tr><th style="width:20%">Page</th><th>What it shows</th></tr></thead>
+<tbody>
+<tr><td>Uptime</td><td>HTTP, API, browser, TCP, DNS, ping and certificate checks, heartbeats, Playwright results and a public status page (Chapter 9).</td></tr>
+<tr><td>CI</td><td>Pipeline runs, durations, failing and flaky tests, deploys.</td></tr>
+<tr><td>Alerts</td><td>Rules and channels (Chapter 10).</td></tr>
+<tr><td>Incidents</td><td>Declared incidents with timeline, updates and a drafted postmortem.</td></tr>
+<tr><td>Security</td><td>Incidents, posture and blocking (Chapter 11).</td></tr>
+<tr><td>Settings</td><td>Sign-in, members, workspaces, keys, retention, configuration export and import, replicas (Chapter 12).</td></tr>
+</tbody>
+</table>
+<div class="tip"><b class="t">Workspaces</b>Workspaces group services for a team. A member who picks a workspace sees only its services across every page, which keeps large installs readable.</div>
+
+<h1>Logs</h1>
+<p class="lead">Nothing is captured until you send it. Info and above is kept; debug lines are held during a request and kept only when it fails or is slow.</p>
+
+<h2>Levels, overrides and limits</h2>
+<p><span class="nav">Settings → Logs</span> changes the level, adds temporary overrides, drop rules and a per-minute cap, and every SDK picks the change up within 30 seconds. To investigate, turn on debug logs for one service, route or user for 15 minutes from a line in Logs.</p>
+
+<h2>Parsing</h2>
+<p>JSON, logfmt and nginx or Apache access lines become fields automatically. Parse rules in <span class="nav">Settings → Logs</span> handle other text. Secrets are scrubbed before storage.</p>
+
+<h2>Search syntax</h2>
+<table>
+<thead><tr><th style="width:30%">Write</th><th>Finds</th></tr></thead>
+<tbody>
+<tr><td><code>timeout</code></td><td>Lines containing the word</td></tr>
+<tr><td><code>field:value</code></td><td>A parsed field equal to a value</td></tr>
+<tr><td><code>level:error+</code></td><td>Error and above</td></tr>
+<tr><td><code>status:5xx</code></td><td>Any 500 status</td></tr>
+<tr><td><code>-word</code></td><td>Lines without the word</td></tr>
+<tr><td><code>a OR b</code>, <code>( ... )</code></td><td>Either term; grouping</td></tr>
+<tr><td><code>/regex/</code></td><td>A regular expression</td></tr>
+</tbody>
+</table>
+
+<h2>Archive</h2>
+<p>With a bucket in <span class="nav">Settings → Server → Log archive</span> (S3, R2, MinIO or B2), each finished hour is also written there and can be loaded back after it has left retention.</p>
+
+<h1>Uptime and browser checks</h1>
+<p class="lead">Know a site is down before your users do, from one place or many, and prove a deploy works from your pipeline.</p>
+
+<h2>Check types</h2>
+<table>
+<thead><tr><th style="width:22%">Type</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td>HTTP</td><td>Timing phases (DNS, connect, TLS, first byte), status and body assertions, certificate expiry.</td></tr>
+<tr><td>API steps</td><td>Multi-step API flows with variables passed between steps and assertions on each.</td></tr>
+<tr><td>Browser</td><td>Scripted steps in headless Chromium (section 9.2).</td></tr>
+<tr><td>TCP, DNS, ping</td><td>A port answers, a record resolves to what you expect, a host replies.</td></tr>
+<tr><td>TLS certificate</td><td>Days left and chain problems.</td></tr>
+<tr><td>Heartbeat</td><td>Your cron job calls <code>/api/heartbeat/&lt;token&gt;</code>; a late or missing call is an outage.</td></tr>
+<tr><td>Playwright</td><td>Tests reported from your CI with the Playwright reporter.</td></tr>
+</tbody>
+</table>
+<p>Checks can't reach private, loopback or metadata addresses, even through DNS or redirects, unless you allow it. Turn on the public status page at <code>/status</code> in <span class="nav">Settings → Status page</span> and mark checks public.</p>
+
+<h2>Browser checks</h2>
+<p>A browser check plays scripted steps in a headless Chrome, Chromium or Edge on the server: go to a URL, click, type (values can be <code>{{secret.NAME}}</code>, masked in results), wait, check text, the URL or an element, read a value into <code>{{var.NAME}}</code>, hover, drag, upload a file, work inside an iframe, set cookies or storage and grant permissions, at desktop, laptop, tablet, phone or custom screen sizes. A recording exported from Chrome DevTools' Recorder can be imported as steps.</p>
+<p>Each run records step times, LCP, CLS, TTFB, console errors, every request (a waterfall, downloadable as HAR) and a screenshot on failure, or after every step when asked. Limits on LCP, CLS, TTFB, total time and each step fail a run or mark it degraded. Each run sends a W3C <code>traceparent</code>, so a backend with a Visionary SDK records its side and the run links to that trace.</p>
+<div class="note"><b class="t">The browser image</b>The default image has no browser, so browser checks stay paused in it. Build the variant with Chromium (about 400 MB larger) with <code>docker build --target browser -t visionary:browser .</code></div>
+
+<h2>Locations</h2>
+<p>Add locations under <span class="nav">Uptime → Locations</span> and run the host agent in location mode on each machine (see section 5.6). A check then runs from every chosen location, and the dashboard shows where it failed: down in Frankfurt but fine in Mumbai shows as such.</p>
+
+<h1>Alerts and incidents</h1>
+<p class="lead">Turn what Visionary sees into a page, a message or an incident, without alert fatigue.</p>
+
+<h2>Rules</h2>
+<p>Rules watch more than 60 metrics: error rates, latency percentiles, Apdex, job failures, queue depth, host resources, uptime, log patterns, security findings and your own metrics. Three kinds:</p>
+<ul>
+  <li><b>Thresholds:</b> above or below a value for a duration.</li>
+  <li><b>Seasonal anomalies:</b> unusual for this hour of this weekday, so a nightly batch doesn't page anyone.</li>
+  <li><b>SLO burn rates:</b> the error budget is burning faster than the SLO allows, on short and long windows.</li>
+</ul>
+
+<h2>Channels</h2>
+<p>Slack, Discord, Microsoft Teams, Google Chat, webhooks, email, PagerDuty, Opsgenie, Telegram and SMS. Email needs SMTP in <span class="nav">Settings → Server → Email</span>. Add a channel first, then point rules at it.</p>
+
+<h2>Incidents</h2>
+<p>Declare an incident from an alert or by hand. Each incident keeps a timeline of alerts, deploys and status updates, and Visionary drafts a postmortem from it when the incident is resolved.</p>
+
+<h1>Security monitoring</h1>
+<p class="lead">The Security page works from data Visionary already has: the request log, the host agent's events and its own audit log. It opens on what needs you.</p>
+
+<h2>Incidents and posture</h2>
+<ul>
+  <li><b>Incidents</b> group findings by the address, account or host behind them and say whether the attack worked (a probe answered 2xx, a sign-in after the failed ones, an SSH login after a brute force), was blocked, or only tried. Internet scanners that never got anywhere fold into one line.</li>
+  <li><b>Posture</b> lists weak spots until they're fixed: paths only scanners ask for that answered 2xx, debug routes reachable from outside, admin changes with no signed-in user, packages with known vulnerabilities, missing security headers and expiring certificates, privileged containers, new ports and pending updates.</li>
+</ul>
+
+<h2>Detectors and rules</h2>
+<p>Built-in detectors catch brute force, credential stuffing, account takeover signs (new location or device, impossible travel), enumeration, injection attempts, scanners, rate abuse, SSH brute force and changes to Visionary itself. Add your own detection rules (threshold, new value, sequence, anomaly) over requests, logs and events, tagged with MITRE ATT&amp;CK techniques. Thresholds live in <span class="nav">Settings → Server → Security detectors</span>.</p>
+
+<h2>Responding</h2>
+<ul>
+  <li><b>Block an address</b> in the host firewall through the agent, in every server SDK, or both, for a while or until you lift it.</li>
+  <li>Click any address for one timeline of what it did: requests, SSH logins, sudo by whoever logged in from it, log lines and Visionary sign-ins.</li>
+  <li><b>End sessions</b> calls your own webhook (<span class="nav">Settings → Server → Response</span>), signed with HMAC-SHA256 when a secret is set.</li>
+  <li>Location and network databases (GeoLite2 or DB-IP <code>.mmdb</code>) and blocklist feeds are optional, in <span class="nav">Settings → Server → Threat intelligence</span>.</li>
+  <li><code>GET /api/security/audit/export</code> streams a hash-chained, signed audit log.</li>
+</ul>
+
+<h1>Access control and settings</h1>
+
+<h2>Sign-in methods</h2>
+<ul>
+  <li><b>Accounts</b> kept by Visionary, each with a role.</li>
+  <li><b>A team password</b>, with an optional read-only one.</li>
+  <li><b>Your API's own login</b>, by password or one-time code, with your roles mapped to Visionary's (<code>ADMIN=admin,*=viewer</code>).</li>
+  <li><b>Single sign-on</b> with OpenID Connect or SAML, next to the above, with SCIM provisioning.</li>
+</ul>
+<p>Two-step sign-in and an IP allow list are in <span class="nav">Settings → Server → Sessions</span>.</p>
+
+<h2>Roles</h2>
+<table>
+<thead><tr><th style="width:16%">Role</th><th>Can</th></tr></thead>
+<tbody>
+<tr><td>viewer</td><td>Read everything and use Explore.</td></tr>
+<tr><td>editor</td><td>Also edit dashboards, alerts and checks.</td></tr>
+<tr><td>admin</td><td>Also sign-in, server settings, keys, data and the audit log.</td></tr>
+</tbody>
+</table>
+
+<h2>API keys</h2>
+<p>Keys are made in <span class="nav">Settings → API keys</span>, shown once and stored as a hash.</p>
+<table>
+<thead><tr><th style="width:22%">Scope</th><th>For</th></tr></thead>
+<tbody>
+<tr><td>read, editor, admin</td><td>Visionary's HTTP API and Grafana, with that role.</td></tr>
+<tr><td>server</td><td>OpenTelemetry, Prometheus remote_write, log shippers, the host agent.</td></tr>
+<tr><td>ci</td><td>CI results, check runs and the Playwright reporter.</td></tr>
+<tr><td>client</td><td>Browser and mobile apps; public, so pair it with allowed web origins.</td></tr>
+<tr><td>scim</td><td>Your identity provider.</td></tr>
+<tr><td>location</td><td>One uptime location's runner; made in <span class="nav">Uptime → Locations</span>.</td></tr>
+</tbody>
+</table>
+
+<h2>Settings tabs</h2>
+<p>Settings live in the database, so every replica shares them: Preferences, Members &amp; roles, Workspaces, Sign-in, Server, API keys, Thresholds, Data, Logs, Profiling, Pages, Status page, Configuration, Audit log and About. The Help drawer on Settings explains each.</p>
+<div class="warn"><b class="t">Locked out</b>Restart the server with <code>VISIONARY_ENABLE_AUTH=false</code>, fix <span class="nav">Settings → Sign-in</span>, then remove the variable and restart.</div>
+
+<h1>Running in production</h1>
+
+<h2>What to keep on</h2>
+<p><b>Cheap and safe to keep on:</b> requests, spans and traces, errors, metrics and info-level logs. SDK writes are batched in the background and never block a request. If the queue fills, rows are dropped and counted (<code>visionary: queue full</code> in the log) rather than slowing requests. There is no trace sampling yet: every request is kept.</p>
+<p><b>Turn on while investigating, then off:</b> debug logs for one service, route or user; CPU profiling for chosen services; session replay with a low <code>sampleRate</code>. Request and response bodies are stored by default, redacted and capped at 8 KB; set <code>VISIONARY_LOG_BODIES=false</code> on a service to stop.</p>
+
+<h2>Retention</h2>
+<p>Set per kind of data in <span class="nav">Settings → Data</span>. By default requests, spans, errors and system metrics are kept 30 days, logs 7 days (warn and above 30), uptime and CI 90 days.</p>
+
+<h2>Database and scale</h2>
+<p>Tables can share your application's database: the analyst and saved panels can only read Visionary's own tables. A dedicated database or schema is still the tidy choice. Long ranges read per-minute and per-hour rollups, so a 30-day chart reads a small fraction of the raw rows. Measure your own database with <code>cmd/visionary-bench</code>:</p>
+<pre><code>go run ./cmd/visionary-bench -db "$VISIONARY_DATABASE_URL" -rate 2000 -duration 60s</code></pre>
+<p>On one laptop (Core Ultra 5 125H, NVMe, default PostgreSQL 18.4, about 6 rows per request):</p>
+<table>
+<thead><tr><th>Backend</th><th>Requests/s offered</th><th>Rows/s written</th><th>Dropped</th></tr></thead>
+<tbody>
+<tr><td>PostgreSQL</td><td>4,000</td><td>24,000</td><td>0</td></tr>
+<tr><td>PostgreSQL</td><td>8,000</td><td>38,400</td><td>98,400</td></tr>
+<tr><td>SQLite</td><td>1,000</td><td>5,700</td><td>0</td></tr>
+<tr><td>SQLite</td><td>2,000</td><td>7,600</td><td>23,500</td></tr>
+</tbody>
+</table>
+<ul>
+  <li><b>SQLite:</b> up to about 1,000 requests a second from one host.</li>
+  <li><b>PostgreSQL:</b> about 4,000 requests a second on a machine like that, with the dashboard still fast. A dedicated server and <code>synchronous_commit = off</code> go further.</li>
+  <li><b>D1:</b> modest traffic; for hundreds of requests a second, use PostgreSQL.</li>
+  <li><b>Time partitioning (PostgreSQL 13+):</b> from a few million rows a day, turn on <span class="nav">Settings → Data → Time partitioning</span>. The busiest tables get one partition per day, so retention drops whole days.</li>
+</ul>
+
+<h2>Deploying and replicas</h2>
+<p>The image <code>ghcr.io/styropyr0/visionary</code> is built for amd64 and arm64: <code>latest</code> from the default branch, <code>sha-&lt;short&gt;</code>, and semver tags. It is distroless, runs as non-root and listens on 8090 (and 4317 if OTLP/gRPC is on). Run it behind HTTPS and turn on <i>Behind a trusted proxy</i>.</p>
+<p>Run two or more servers on one PostgreSQL, MySQL or D1 database behind a load balancer (SQLite: same machine only). Jobs that must run once (alerts, uptime probes, rollups, retention, detectors) are held by one replica through a lease in the database; another takes over within 40 seconds if it stops.</p>
+<ul>
+  <li><code>GET /api/healthz</code> is liveness; <code>GET /api/readyz</code> is readiness.</li>
+  <li>Rate limits are per replica, so the effective limit is the setting times the number of replicas.</li>
+  <li><span class="nav">Settings → Server → Replicas</span> lists replicas and the jobs each holds.</li>
+</ul>
+
+<h2>Cost on D1</h2>
+<p>D1 bills by rows read. Panels show their rows read under <span class="nav">Inspect</span>. Rollups keep long ranges cheap; a short range reads raw rows, so keep auto-refresh for short ranges.</p>
+
+<h1>Security model</h1>
+<ul>
+  <li><b>Read-only queries.</b> Anything not built in (the analyst, edited SQL, saved panels) must be a single <code>SELECT</code> or <code>WITH</code> over Visionary's own tables, and runs read-only with a 30 second timeout.</li>
+  <li><b>Sessions</b> are AES-GCM encrypted, HttpOnly, SameSite=Strict cookies. Sign-in is rate-limited, and every change is checked against the role and written to the audit log.</li>
+  <li><b>Secrets live in the database</b> (<code>visionary_settings</code>), and the dashboard never sends one back. Anyone with the database credentials can read them, so treat those credentials, which your SDKs also hold, as admin access.</li>
+  <li><b>Data is redacted</b> before storage: auth headers, cookies and password-like fields in bodies and logs; SQL values become <code>?</code>. Add your own with <code>VISIONARY_LOG_REDACT_*</code>.</li>
+  <li><b>Ingest endpoints</b> need a key, cap body sizes and rate-limit per IP and key.</li>
+  <li><b>Uptime checks</b> can't reach private, loopback or metadata addresses unless you allow it.</li>
+</ul>
+
+<h1>Troubleshooting</h1>
+<table>
+<thead><tr><th style="width:36%">Symptom</th><th>Cause and fix</th></tr></thead>
+<tbody>
+<tr><td><code>no database configured ... collection is off</code> in the service's log</td><td>The service has no <code>VISIONARY_DATABASE_URL</code> (or <code>D1_*</code>).</td></tr>
+<tr><td>A connection error</td><td>The URL is wrong or unreachable from the service. Go also needs the driver imported.</td></tr>
+<tr><td>No error and no data</td><td>The service and server use different databases. Check host, database name, schema and, for SQLite, the exact file path. Try the 15m range with all services.</td></tr>
+<tr><td>Browser or mobile events missing</td><td><code>401</code> is a wrong key, <code>429</code> the rate limit; check the site's origin is allowed.</td></tr>
+<tr><td><code>visionary: queue full</code></td><td>The database can't keep up. Use PostgreSQL or MySQL for thousands of requests a second.</td></tr>
+<tr><td>A query plan stays pending</td><td>No running service has an explainer for that database.</td></tr>
+<tr><td>Job runs missing</td><td>The work isn't wrapped in the SDK's job call, or every pass returned "no work".</td></tr>
+<tr><td>Queues page empty</td><td>The agent has no <code>VISIONARY_AGENT_QUEUES</code>, or can't reach the broker; the broker card shows a note.</td></tr>
+<tr><td>D1 free-tier row limit hit</td><td>Keep Chart summaries on, use short ranges, scan detectors and check alert rules less often, keep less data, or move to PostgreSQL or MySQL.</td></tr>
+<tr><td><code>.env</code> ignored</td><td>Comment lines must start with <code>#</code>; a line starting with <code>;</code> stops the whole file loading. It is read from the directory the server starts in.</td></tr>
+<tr><td>Load test returns 429s</td><td>You're hitting your own rate limiter; test from several addresses or raise the limit.</td></tr>
+</tbody>
+</table>
+
+<h1 class="appendix">A. Environment reference</h1>
+<p>Only the first rows of each table are usually needed. Everything else has a sensible default, and most behaviour is set in the dashboard instead.</p>
+
+<h3>Server</h3>
+<table>
+<thead><tr><th style="width:36%">Variable</th><th style="width:22%">Default</th><th>When you'd set it</th></tr></thead>
+<tbody>
+<tr><td><code>VISIONARY_DATABASE_URL</code></td><td>none</td><td>Always, unless you use D1.</td></tr>
+<tr><td><code>D1_ACCOUNT_ID</code>, <code>D1_DATABASE_ID</code>, <code>D1_API_TOKEN</code></td><td>none</td><td>For D1 instead of a URL. The token needs D1 edit access.</td></tr>
+<tr><td><code>D1_READ_TOKEN</code></td><td>none</td><td>A read-only D1 token for user-written queries.</td></tr>
+<tr><td><code>D1_API_BASE</code></td><td>Cloudflare API</td><td>A proxy in front of the D1 API.</td></tr>
+<tr><td><code>VISIONARY_ADDR</code></td><td><code>:8090</code></td><td>The platform picks the port.</td></tr>
+<tr><td><code>VISIONARY_ENABLE_AUTH</code></td><td><code>true</code></td><td><code>false</code> to get back in when sign-in is broken.</td></tr>
+<tr><td><code>VISIONARY_REPLICA_ID</code></td><td>host name and port</td><td>Two replicas could share a host name and port.</td></tr>
+<tr><td><code>VISIONARY_PARTITIONING</code></td><td>from Settings</td><td><code>daily</code> to partition on PostgreSQL from the start.</td></tr>
+<tr><td><code>VISIONARY_CHROME</code></td><td>found automatically</td><td>The browser for browser checks is somewhere unusual.</td></tr>
+</tbody>
+</table>
+
+<h3>Server SDKs</h3>
+<table>
+<thead><tr><th style="width:38%">Variable</th><th style="width:20%">Default</th><th>When you'd set it</th></tr></thead>
+<tbody>
+<tr><td><code>VISIONARY_DATABASE_URL</code></td><td>none</td><td>Always, unless your code passes its own connection or you use D1.</td></tr>
+<tr><td><code>VISIONARY_SERVICE</code></td><td>none</td><td>Always; it names the service.</td></tr>
+<tr><td><code>VISIONARY_RELEASE</code></td><td>platform commit</td><td>Your platform isn't detected, or you want a version name.</td></tr>
+<tr><td><code>VISIONARY_INSTANCE</code></td><td>hostname</td><td>Hostnames are not meaningful.</td></tr>
+<tr><td><code>VISIONARY_LOG_REQUESTS</code></td><td><code>true</code></td><td><code>false</code> to stop recording requests.</td></tr>
+<tr><td><code>VISIONARY_LOG_PATH_PREFIX</code></td><td>all paths</td><td>Record only e.g. <code>/api</code>.</td></tr>
+<tr><td><code>VISIONARY_LOG_BODIES</code></td><td><code>true</code></td><td><code>false</code> to not store bodies.</td></tr>
+<tr><td><code>VISIONARY_LOG_MAX_BODY_BYTES</code></td><td><code>8192</code></td><td>Keep more or less of each body.</td></tr>
+<tr><td><code>VISIONARY_LOG_REDACT_HEADERS</code></td><td></td><td>More headers to redact.</td></tr>
+<tr><td><code>VISIONARY_LOG_REDACT_FIELDS</code></td><td></td><td>More body keys to redact.</td></tr>
+<tr><td><code>VISIONARY_LOG_REDACT_REQUEST_FIELDS</code></td><td></td><td>Keys redacted in requests only.</td></tr>
+<tr><td><code>VISIONARY_SPANS</code></td><td><code>true</code></td><td><code>false</code> to stop recording queries and calls.</td></tr>
+<tr><td><code>VISIONARY_SPAN_THRESHOLD_MS</code></td><td><code>100</code></td><td>Calls outside any request faster than this are dropped.</td></tr>
+<tr><td><code>VISIONARY_SPAN_MAX</code></td><td><code>100</code></td><td>Calls kept per request.</td></tr>
+<tr><td><code>VISIONARY_ERRORS</code></td><td><code>true</code></td><td><code>false</code> to stop capturing exceptions.</td></tr>
+<tr><td><code>VISIONARY_LOGS</code></td><td><code>true</code></td><td><code>false</code> to ignore log capture set up in code.</td></tr>
+<tr><td><code>VISIONARY_LOG_LEVEL</code></td><td><code>info</code></td><td>Level used until Settings → Logs is read.</td></tr>
+<tr><td><code>VISIONARY_METRICS</code></td><td><code>true</code></td><td><code>false</code> to stop custom metrics.</td></tr>
+<tr><td><code>VISIONARY_METRICS_INTERVAL</code></td><td><code>15s</code></td><td>How often metrics are written.</td></tr>
+<tr><td><code>VISIONARY_METRICS_MAX_SERIES</code></td><td><code>1000</code></td><td>Label sets allowed per metric name.</td></tr>
+<tr><td><code>VISIONARY_SYSTEM_METRICS</code></td><td><code>true</code></td><td><code>false</code> to stop host metrics in this service.</td></tr>
+<tr><td><code>VISIONARY_EXPLAIN</code></td><td><code>true</code></td><td><code>false</code> to refuse query plan requests.</td></tr>
+<tr><td><code>VISIONARY_PROFILE</code></td><td>follow Settings</td><td><code>false</code> so this service never profiles.</td></tr>
+<tr><td><code>VISIONARY_PACKAGES</code></td><td><code>true</code></td><td><code>false</code> to stop reporting installed packages.</td></tr>
+</tbody>
+</table>
+
+<h3>Host agent</h3>
+<table>
+<thead><tr><th style="width:38%">Variable</th><th style="width:20%">Default</th><th>When you'd set it</th></tr></thead>
+<tbody>
+<tr><td><code>VISIONARY_URL</code>, <code>VISIONARY_KEY</code></td><td>none</td><td>Always: the server and a server key.</td></tr>
+<tr><td><code>VISIONARY_HOST</code></td><td>host name</td><td>Show the machine under another name.</td></tr>
+<tr><td><code>VISIONARY_SERVICE</code></td><td>none</td><td>Tie the machine to a service.</td></tr>
+<tr><td><code>VISIONARY_AGENT_LOGS</code></td><td>none</td><td><code>journald</code>, <code>docker</code>, file globs.</td></tr>
+<tr><td><code>VISIONARY_AGENT_INTERVAL</code>, <code>_REPORT</code></td><td><code>15s</code>, <code>1m</code></td><td>Sample and report less or more often.</td></tr>
+<tr><td><code>VISIONARY_AGENT_UNITS</code></td><td></td><td>systemd services to watch.</td></tr>
+<tr><td><code>VISIONARY_AGENT_DOCKER</code></td><td>auto</td><td>A container socket path, or <code>off</code>.</td></tr>
+<tr><td><code>VISIONARY_AGENT_FIREWALL</code></td><td><code>true</code></td><td><code>off</code> stops IP blocking.</td></tr>
+<tr><td><code>VISIONARY_AGENT_DATABASES</code></td><td>none</td><td>PostgreSQL and MySQL servers to watch.</td></tr>
+<tr><td><code>VISIONARY_AGENT_QUEUES</code></td><td>none</td><td>RabbitMQ, Redis and Kafka brokers to read.</td></tr>
+<tr><td><code>VISIONARY_AGENT_QUEUE_INTERVAL</code></td><td><code>15s</code></td><td>How often brokers are read (at least 5s).</td></tr>
+<tr><td><code>VISIONARY_AGENT_SECURITY</code></td><td><code>true</code></td><td><code>false</code> turns off all security findings.</td></tr>
+<tr><td><code>VISIONARY_AGENT_LOCATION</code></td><td>none</td><td>Run as an uptime location instead.</td></tr>
+<tr><td><code>HOST_ROOT</code>, <code>HOST_PROC</code>, <code>HOST_SYS</code>, <code>HOST_ETC</code></td><td>unset</td><td>In a container: where the host's paths are mounted.</td></tr>
+</tbody>
+</table>
+<p>Browser and mobile SDKs use no variables. OpenTelemetry uses the standard <code>OTEL_*</code> variables.</p>
+
+<h1 class="appendix">B. Ports and endpoints</h1>
+<table>
+<thead><tr><th style="width:40%">Endpoint</th><th>Purpose</th></tr></thead>
+<tbody>
+<tr><td><code>:8090</code></td><td>Dashboard, API and HTTP ingest</td></tr>
+<tr><td><code>:4317</code></td><td>OTLP/gRPC, when turned on</td></tr>
+<tr><td><code>GET /api/healthz</code>, <code>GET /api/readyz</code></td><td>Liveness and readiness</td></tr>
+<tr><td><code>/v1/traces</code>, <code>/v1/logs</code>, <code>/v1/metrics</code></td><td>OTLP over HTTP</td></tr>
+<tr><td><code>POST /api/ingest/logs</code></td><td>Logs as JSON, NDJSON or text; Elasticsearch-compatible</td></tr>
+<tr><td><code>/loki/api/v1/push</code></td><td>Loki-compatible log push</td></tr>
+<tr><td><code>/api/prom</code></td><td>Prometheus query API for Grafana</td></tr>
+<tr><td><code>/api/heartbeat/&lt;token&gt;</code></td><td>Cron heartbeats</td></tr>
+<tr><td><code>/status</code></td><td>Public status page</td></tr>
+<tr><td><code>GET /api/security/audit/export</code></td><td>Signed audit log export</td></tr>
+</tbody>
+</table>
+
+<h1 class="appendix">C. Licence</h1>
+<p>Visionary is source-available under the Visionary Source-Available License (VSAL) v2.0. You can use, run and modify it for free for any purpose, including in a company and in production, to monitor your own applications, even ones that make money, and you can ship the SDKs inside your apps.</p>
+<p>You can't sell it, charge for access to it, or offer it to others as a hosted or managed service; that needs a separate agreement with the author. The full text is in the <code>LICENSE</code> file of the repository.</p>
+<p style="margin-top:10mm;color:#59636e;font-size:9pt">This manual describes Visionary {{VERSION}}. It is generated from <code>docs/manual/</code>; run <code>python docs/manual/build.py</code> after a release to publish the matching edition.</p>
+
+<!--/BODY-->
+</body>
+</html>

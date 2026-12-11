@@ -4,7 +4,7 @@ import { Server, Sparkles } from "lucide-react";
 import { Select } from "../components/Select";
 import { api, ApiError, rangeQuery, type Result, type Viz } from "../lib/api";
 import { formatBytes, formatCount, formatMs, formatPercent, toNumber } from "../lib/format";
-import { useApp } from "../lib/state";
+import { load, save, useApp } from "../lib/state";
 import { useQuery } from "../lib/useQuery";
 import { dateFormat, formatLogTime } from "../lib/time";
 import { langOf, relabel, wordsFor, type RuntimeWords } from "../lib/runtime";
@@ -209,7 +209,16 @@ function useSystem<T = Result>(name: string, instance: string) {
 
 /** #/system?instance=web-1 opens the view on one instance (the Containers view links here). */
 function readInstance(): string {
-  return new URLSearchParams(window.location.hash.split("?")[1] ?? "").get("instance") ?? "";
+  return new URLSearchParams(window.location.hash.split("?")[1] ?? "").get("instance") ?? load("va.system.instance", "");
+}
+
+function writeInstance(instance: string) {
+  save("va.system.instance", instance);
+  const p = new URLSearchParams(window.location.hash.split("?")[1] ?? "");
+  if (instance) p.set("instance", instance);
+  else p.delete("instance");
+  const qs = p.toString();
+  window.history.replaceState(null, "", `#/system${qs ? `?${qs}` : ""}`);
 }
 
 /** Who wrote an instance's rows, as the dropdown names it. */
@@ -260,11 +269,16 @@ function systemSources(r: Result | undefined): Source[] {
 }
 
 export function System() {
-  const [picked, setInstance] = useState(readInstance);
+  const [picked, setPicked] = useState(readInstance);
+  const setInstance = (v: string) => {
+    writeInstance(v);
+    setPicked(v);
+  };
   const instances = useSystem("instances", "");
   const sources = useMemo(() => systemSources(instances.data), [instances.data]);
   // A link to one SDK instance opens its whole service
-  const instance = sources.find((x) => x.members.includes(picked))?.value ?? picked;
+  const known = sources.find((x) => x.value === picked || x.members.includes(picked));
+  const instance = known?.value ?? (instances.data && sources.length > 0 ? "" : picked);
   const stats = useSystem("stats", instance);
   const cpu = useSystem("cpu", instance);
   const memory = useSystem("process_memory", instance);

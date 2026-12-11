@@ -28,14 +28,10 @@ shows, how to read it, and the code or settings that fill it, in your language.
 
 ## How it works
 
-```
-your services (server SDK) ──────── write rows ─────────▶ ┌──────────┐
-                                                          │ database │
-browser and mobile apps ─┐                                └──────────┘
-OpenTelemetry, Prometheus├── post with a key ──▶ Visionary ◀─┘ reads and writes
-log shippers, syslog     │                       server ──▶ dashboard, Slack, email…
-host agent, CI webhooks ─┘
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/architecture-dark.svg">
+  <img src="docs/architecture-light.svg" alt="Server SDKs write rows straight into your SQL database. Browser and mobile SDKs, OpenTelemetry, Prometheus, log shippers, syslog, the host agent and CI webhooks post to the Visionary server with a key. The server reads and writes the database and serves the dashboard, alerts, uptime checks, security detectors and the AI analyst." width="100%">
+</picture>
 
 - **Server SDKs** (Go, Node, Python, Ruby, Java/Spring, .NET) write straight
   into the database, batched in the background. They need the database URL.
@@ -702,6 +698,7 @@ default, and most behaviour is set in the dashboard instead.
 |---|---|---|
 | `VISIONARY_DATABASE_URL` | — | Always, unless you use D1. |
 | `D1_ACCOUNT_ID`, `D1_DATABASE_ID`, `D1_API_TOKEN` | — | For D1 instead of a URL. The token needs D1 edit access. |
+| `D1_READ_TOKEN` | — | Optional, for D1: a token with D1 Read access only. Queries written in Explore, dashboards and by the analyst run with it, so they can't write even if one slips past the read-only check. |
 | `D1_API_BASE` | `https://api.cloudflare.com/client/v4` | A proxy in front of the D1 API. |
 | `VISIONARY_ADDR` | `:8090` | The platform picks the port. |
 | `VISIONARY_ENABLE_AUTH` | `true` | `false` to get back in when sign-in is broken. |

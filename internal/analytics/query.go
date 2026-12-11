@@ -100,7 +100,8 @@ type Result struct {
 	To         string   `json:"to"`
 	// Source says where a fixed panel was read from: "raw", "rollup_1m" or
 	// "rollup_1h" (the coarsest rollup used; ragged edges are always raw).
-	Source string `json:"source,omitempty"`
+	Source string   `json:"source,omitempty"`
+	Series []string `json:"series,omitempty"`
 }
 
 // runTemplate renders sql for r, wraps it in a row cap, and runs it. trusted

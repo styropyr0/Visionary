@@ -1,5 +1,7 @@
-import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import {
+  ArrowDown,
+  ArrowUp,
   Bell,
   Bookmark,
   ChevronDown,
@@ -15,10 +17,10 @@ import {
   Play,
   Plus,
   Radio,
-  Search,
   Sparkles,
   Trash2,
   Waypoints,
+  WrapText,
   X,
   ZoomOut,
 } from "lucide-react";
@@ -27,7 +29,7 @@ import { ConnectCard } from "../components/ConnectCard";
 import { useConnected } from "../lib/meta";
 import { api, type Result } from "../lib/api";
 import { formatBytes, formatCount } from "../lib/format";
-import { useApp } from "../lib/state";
+import { LocalRange, load, save, useApp } from "../lib/state";
 import { useQuery } from "../lib/useQuery";
 import { formatFull, formatLogTime, type TimeRange } from "../lib/time";
 import { Select } from "../components/Select";
@@ -43,13 +45,18 @@ import {
   LEVEL_LABEL,
   addTerm,
   alertFromSearch,
+  asLevel,
   fieldTerm,
+  filterTerm,
   logSettingsApi,
   logsApi,
   logsHref,
+  parseFilterTerm,
   toLines,
+  withFilters,
   type FieldCount,
   type Level,
+  type LogFilter,
   type LogLine,
   type LogResult,
   type LogView,
@@ -57,6 +64,7 @@ import {
 import { LogDetail } from "./Logs";
 import { AddToDashboard } from "../components/team/AddToDashboard";
 import { CompareTab, HiddenTab, PatternsTab, VolumeTab } from "./AppLogs.insights";
+import { FilterBar, QueryInput } from "./AppLogs.query";
 import { copyText } from "../lib/clipboard";
 import "./AppLogs.css";
 
@@ -72,17 +80,27 @@ const TABS: { key: Tab; label: string }[] = [
 
 const LIVE_MAX = 2000;
 
-/** The page's state in the address: #/applogs?q=…&tab=…&from=…&to=… */
-function readHash(): { q: string; tab: Tab; from?: string; to?: string } {
+function readHash(): { q: string; tab: Tab; from?: string; to?: string; filters: LogFilter[] } {
   const p = new URLSearchParams(window.location.hash.split("?")[1] ?? "");
   const tab = (TABS.find((t) => t.key === p.get("tab"))?.key ?? "search") as Tab;
-  return { q: p.get("q") ?? "", tab, from: p.get("from") ?? undefined, to: p.get("to") ?? undefined };
+  const filters: LogFilter[] = [];
+  for (const raw of p.getAll("f")) {
+    const off = raw.startsWith("~");
+    const f = parseFilterTerm(off ? raw.slice(1) : raw);
+    if (f) filters.push({ ...f, disabled: off, pinned: false });
+  }
+  return { q: p.get("q") ?? "", tab, from: p.get("from") ?? undefined, to: p.get("to") ?? undefined, filters };
 }
 
-function writeHash(q: string, tab: Tab) {
+function writeHash(q: string, tab: Tab, filters: LogFilter[], range: TimeRange) {
   const p = new URLSearchParams();
   if (q) p.set("q", q);
   if (tab !== "search") p.set("tab", tab);
+  for (const f of filters) if (!f.pinned) p.append("f", `${f.disabled ? "~" : ""}${filterTerm(f)}`);
+  if (range.kind === "absolute") {
+    p.set("from", range.from);
+    p.set("to", range.to);
+  }
   const qs = p.toString();
   window.history.replaceState(null, "", `#/applogs${qs ? `?${qs}` : ""}`);
 }
@@ -97,51 +115,62 @@ function loadColumns(): string[] {
 }
 
 function saveColumns(cols: string[]) {
-  try {
-    localStorage.setItem("va.logs.columns", JSON.stringify(cols));
-  } catch {
-    // localStorage may be unavailable.
-  }
+  save("va.logs.columns", cols);
+}
+
+const sameFilter = (a: Pick<LogFilter, "field" | "value">, b: Pick<LogFilter, "field" | "value">) => a.field === b.field && a.value === b.value;
+
+function startFilters(linked: LogFilter[]): LogFilter[] {
+  const pinned = load<LogFilter[]>("va.logs.pinned", []).filter((f) => f && typeof f.field === "string" && typeof f.value === "string");
+  return [...pinned.map((f) => ({ ...f, pinned: true })), ...linked.filter((f) => !pinned.some((x) => sameFilter(x, f)))];
 }
 
 export function AppLogs() {
-  const connected = useConnected("logs");
-  const { setRange } = useApp();
   const initial = useMemo(readHash, []);
-  const [tab, setTabState] = useState<Tab>(initial.tab);
-  const [q, setQ] = useState(initial.q);
+  return (
+    <LocalRange initial={initial.from && initial.to ? { kind: "absolute", from: initial.from, to: initial.to } : undefined}>
+      <LogsPage initial={initial} />
+    </LocalRange>
+  );
+}
 
-  // A linked range (from an error, a deploy, a chart) pins it.
-  useEffect(() => {
-    if (initial.from && initial.to) setRange({ kind: "absolute", from: initial.from, to: initial.to });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+function LogsPage({ initial }: { initial: ReturnType<typeof readHash> }) {
+  const connected = useConnected("logs");
+  const { range, setRange } = useApp();
+  const [tab, setTab] = useState<Tab>(initial.tab);
+  const [q, setQ] = useState(initial.q);
+  const [filters, setFiltersState] = useState<LogFilter[]>(() => startFilters(initial.filters));
+
+  const setFilters = (next: LogFilter[]) => {
+    setFiltersState(next);
+    save("va.logs.pinned", next.filter((f) => f.pinned));
+  };
+  const addFilter = (field: string, value: unknown, negate = false) => {
+    const v = typeof value === "object" && value !== null ? JSON.stringify(value) : String(value ?? "");
+    const at = filters.findIndex((f) => sameFilter(f, { field, value: v }));
+    setFilters(at >= 0 ? filters.map((f, i) => (i === at ? { ...f, negate, disabled: false } : f)) : [...filters, { field, value: v, negate, disabled: false, pinned: false }]);
+  };
+
+  useEffect(() => writeHash(q, tab, filters, range), [q, tab, filters, range]);
 
   // Links inside the app change the hash while the page is open.
   useEffect(() => {
     const on = () => {
       const h = readHash();
       setQ(h.q);
-      setTabState(h.tab);
+      setTab(h.tab);
+      setFiltersState((cur) => [...cur.filter((f) => f.pinned), ...h.filters.filter((f) => !cur.some((x) => x.pinned && sameFilter(x, f)))]);
       if (h.from && h.to) setRange({ kind: "absolute", from: h.from, to: h.to });
     };
     window.addEventListener("hashchange", on);
     return () => window.removeEventListener("hashchange", on);
   }, [setRange]);
 
-  const setTab = (t: Tab) => {
-    setTabState(t);
-    writeHash(q, t);
-  };
-  const search = (next: string) => {
-    setQ(next);
-    writeHash(next, tab);
-  };
   const openSearch = (next: string) => {
     setQ(next);
-    setTabState("search");
-    writeHash(next, "search");
+    setTab("search");
   };
+  const full = withFilters(q, filters);
 
   return (
     <>
@@ -165,10 +194,11 @@ export function AppLogs() {
                 </button>
               ))}
             </div>
-            {tab === "search" && <SearchTab q={q} onSearch={search} />}
-            {tab === "patterns" && <PatternsTab q={q} onSearch={openSearch} />}
-            {tab === "volume" && <VolumeTab q={q} onSearch={openSearch} />}
-            {tab === "hidden" && <HiddenTab q={q} onSearch={openSearch} />}
+            {tab === "search" && <SearchTab q={q} onSearch={setQ} filters={filters} setFilters={setFilters} onFilter={addFilter} />}
+            {tab !== "search" && tab !== "releases" && <FilterBar filters={filters} onChange={setFilters} onEdit={(term) => setQ(addTerm(q, term))} />}
+            {tab === "patterns" && <PatternsTab q={full} onSearch={openSearch} />}
+            {tab === "volume" && <VolumeTab q={full} onSearch={openSearch} />}
+            {tab === "hidden" && <HiddenTab q={full} onSearch={openSearch} />}
             {tab === "releases" && <CompareTab onSearch={openSearch} />}
           </>
         ) : (
@@ -182,7 +212,21 @@ export function AppLogs() {
   );
 }
 
-function SearchTab({ q, onSearch }: { q: string; onSearch: (q: string) => void }) {
+type Density = "compact" | "normal";
+
+function SearchTab({
+  q,
+  onSearch,
+  filters,
+  setFilters,
+  onFilter,
+}: {
+  q: string;
+  onSearch: (q: string) => void;
+  filters: LogFilter[];
+  setFilters: (f: LogFilter[]) => void;
+  onFilter: (field: string, value: unknown, exclude?: boolean) => void;
+}) {
   const { range, resolved, tick, setRange } = useApp();
   const meta = useMeta();
   const toast = useToast();
@@ -194,10 +238,16 @@ function SearchTab({ q, onSearch }: { q: string; onSearch: (q: string) => void }
   const [pages, setPages] = useState<LogResult[]>([]);
   const [loadingMore, setLoadingMore] = useState(false);
   // #/applogs?line=123 opens that line.
-  const [selected, setSelected] = useState<LogLine | null>(() => {
+  const [selected, setSelected] = useState<number | null>(() => {
     const id = Number(new URLSearchParams(window.location.hash.split("?")[1] ?? "").get("line"));
-    return id > 0 ? ({ id } as LogLine) : null;
+    return id > 0 ? id : null;
   });
+  const [expanded, setExpanded] = useState<number[]>([]);
+  const [oldestFirst, setOldestFirst] = useState(false);
+  const [wrap, setWrap] = useState(() => load("va.logs.wrap", false));
+  const [density, setDensity] = useState<Density>(() => load<Density>("va.logs.density", "normal"));
+  const [by, setBy] = useState(() => load("va.logs.by", "level"));
+  const [interval, setIntervalChoice] = useState("auto");
   const [live, setLive] = useState(false);
   const [paused, setPaused] = useState(false);
   const [liveLines, setLiveLines] = useState<LogLine[]>([]);
@@ -211,16 +261,21 @@ function SearchTab({ q, onSearch }: { q: string; onSearch: (q: string) => void }
   useEffect(() => {
     const on = () => {
       const id = Number(new URLSearchParams(window.location.hash.split("?")[1] ?? "").get("line"));
-      if (id > 0) setSelected({ id } as LogLine);
+      if (id > 0) setSelected(id);
     };
     window.addEventListener("hashchange", on);
     return () => window.removeEventListener("hashchange", on);
   }, []);
 
-  const full = useMemo(() => [q, level, service ? fieldTerm("service", service) : ""].filter(Boolean).join(" "), [q, level, service]);
+  const span = resolved.to.getTime() - resolved.from.getTime();
+  const intervals = useMemo(() => INTERVALS.filter((i) => span / 1000 / i.s <= 400 && span / 1000 / i.s >= 2), [span]);
+  const step = intervals.some((i) => String(i.s) === interval) ? interval : "auto";
+
+  const full = useMemo(() => [withFilters(q, filters), level, service ? fieldTerm("service", service) : ""].filter(Boolean).join(" "), [q, filters, level, service]);
   const key = `${resolved.from.getTime()}-${resolved.to.getTime()}-${tick}-${full}`;
-  const first = useQuery(live ? null : `applogs:${key}`, (signal) => logsApi.list(resolved.from, resolved.to, full, {}, signal));
-  const hist = useQuery(`applogs-hist:${key}`, (signal) => logsApi.histogram(resolved.from, resolved.to, full, signal));
+  const order: Record<string, string> = oldestFirst ? { order: "asc" } : {};
+  const first = useQuery(live ? null : `applogs:${key}:${oldestFirst}`, (signal) => logsApi.list(resolved.from, resolved.to, full, order, signal));
+  const hist = useQuery(`applogs-hist:${key}:${by}:${step}`, (signal) => logsApi.histogram(resolved.from, resolved.to, full, { by, interval: step }, signal));
   const fields = useQuery(`applogs-fields:${key}`, (signal) => logsApi.fields(resolved.from, resolved.to, full, signal));
   const services = useQuery(`applogs-services:${resolved.from.getTime()}-${tick}`, () => logsApi.values(resolved.from, resolved.to, "", "service"));
 
@@ -235,7 +290,7 @@ function SearchTab({ q, onSearch }: { q: string; onSearch: (q: string) => void }
     if (!last || loadingMore) return;
     setLoadingMore(true);
     try {
-      const next = await logsApi.list(resolved.from, resolved.to, full, { before: String(last.id) });
+      const next = await logsApi.list(resolved.from, resolved.to, full, oldestFirst ? { order: "asc", after: String(last.id) } : { before: String(last.id) });
       setPages((p) => [...p, next]);
     } catch (e) {
       toast("err", e instanceof Error ? e.message : String(e));
@@ -271,8 +326,9 @@ function SearchTab({ q, onSearch }: { q: string; onSearch: (q: string) => void }
     setColumns(next);
     saveColumns(next);
   };
+  const toggleExpanded = (id: number) => setExpanded((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
 
-  const apply = () => onSearch(draft.trim());
+  const apply = (text = draft) => onSearch(text.trim());
   const ask = async () => {
     if (!draft.trim()) return;
     setAsking(true);
@@ -297,7 +353,6 @@ function SearchTab({ q, onSearch }: { q: string; onSearch: (q: string) => void }
     }
   };
 
-  const filterBy = (field: string, value: unknown, exclude = false) => onSearch(addTerm(q, fieldTerm(field, value, exclude)));
   // Zoom out steps back through earlier zooms, then doubles the span.
   const zooms = useRef<{ from: TimeRange; to: TimeRange }[]>([]);
   const zoom = (from: Date, to: Date) => {
@@ -312,35 +367,21 @@ function SearchTab({ q, onSearch }: { q: string; onSearch: (q: string) => void }
       return;
     }
     zooms.current = [];
-    const span = resolved.to.getTime() - resolved.from.getTime();
     const end = Math.min(Date.now(), resolved.to.getTime() + span / 2);
     setRange({ kind: "absolute", from: new Date(end - 2 * span).toISOString(), to: new Date(end).toISOString() });
   };
   const total = useMemo(() => (hist.data?.rows ?? []).reduce((a, r) => a + Number(r[2] ?? 0), 0), [hist.data]);
+  const byOptions = useMemo(() => {
+    const own = (fields.data?.fields ?? []).filter((f) => !f.column).slice(0, 15).map((f) => ({ value: f.name, label: f.name }));
+    const opts = [...BY_COLUMNS.map((c) => ({ value: c, label: c === "level" ? "Level" : c })), ...own];
+    return opts.some((o) => o.value === by) ? opts : [...opts, { value: by, label: by }];
+  }, [fields.data, by]);
 
   return (
     <div className="lg-search">
       <div className="lg-querybar" role="search">
-        <div className="search lg-q">
-          <Search size={14} />
-          <input
-            className="input mono"
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") apply();
-            }}
-            placeholder={`timeout level:error+ service:api -healthz order_id:42`}
-            aria-label="Search logs"
-            spellCheck={false}
-          />
-          {draft && (
-            <button type="button" className="icon-btn" aria-label="Clear the search" onClick={() => onSearch("")}>
-              <X size={14} />
-            </button>
-          )}
-        </div>
-        <button type="button" className="btn primary" onClick={apply}>
+        <QueryInput value={draft} onChange={setDraft} onSubmit={(v) => apply(v)} from={resolved.from} to={resolved.to} fields={fields.data?.fields} />
+        <button type="button" className="btn primary" onClick={() => apply()}>
           Search
         </button>
         {meta?.ask_enabled && (
@@ -353,6 +394,8 @@ function SearchTab({ q, onSearch }: { q: string; onSearch: (q: string) => void }
           <HelpCircle size={15} />
         </button>
       </div>
+
+      <FilterBar filters={filters} onChange={setFilters} onEdit={(term) => onSearch(addTerm(q, term))} />
 
       <div className="filter-row lg-filters">
         <Select
@@ -417,7 +460,7 @@ function SearchTab({ q, onSearch }: { q: string; onSearch: (q: string) => void }
           </div>
           {explain.loading && <div className="dim">Reading the lines…</div>}
           {explain.error && <div className="panel-state error">{explain.error}</div>}
-          {explain.text && <ExplainText text={explain.text} onOpen={(id) => setSelected({ id } as LogLine)} />}
+          {explain.text && <ExplainText text={explain.text} onOpen={setSelected} />}
         </div>
       )}
 
@@ -433,8 +476,18 @@ function SearchTab({ q, onSearch }: { q: string; onSearch: (q: string) => void }
             )}
           </span>
           <span className="lg-hist-actions">
-            <span className="dim lg-hist-hint">Drag across the chart to zoom in</span>
-            <button type="button" className="btn sm" onClick={zoomOut}>
+            <Select
+              label="Stack by"
+              value={by}
+              maxWidth={200}
+              onChange={(v) => {
+                setBy(v);
+                save("va.logs.by", v);
+              }}
+              options={byOptions}
+            />
+            <Select label="Interval" value={step} onChange={setIntervalChoice} options={[{ value: "auto", label: "Auto interval" }, ...intervals.map((i) => ({ value: String(i.s), label: `Every ${i.label}` }))]} />
+            <button type="button" className="btn sm" onClick={zoomOut} title="Drag across the chart to zoom in">
               <ZoomOut size={14} /> Zoom out
             </button>
             {can("edit") && (
@@ -444,7 +497,11 @@ function SearchTab({ q, onSearch }: { q: string; onSearch: (q: string) => void }
             )}
           </span>
         </div>
-        {hist.error ? <div className="panel-state error">{linkify(hist.error.message)}</div> : <Histogram result={hist.data} from={resolved.from} to={resolved.to} onZoom={zoom} />}
+        {hist.error ? (
+          <div className="panel-state error">{linkify(hist.error.message)}</div>
+        ) : (
+          <Histogram result={hist.data} by={by} from={resolved.from} to={resolved.to} onZoom={zoom} onPick={by === "level" ? undefined : (v) => onFilter(by, v)} />
+        )}
       </section>
 
       <div className="lg-body">
@@ -456,29 +513,89 @@ function SearchTab({ q, onSearch }: { q: string; onSearch: (q: string) => void }
           q={full}
           columns={columns}
           onToggleColumn={toggleColumn}
-          onFilter={filterBy}
+          onFilter={onFilter}
         />
         <section className="panel lg-table-panel" aria-busy={first.loading || undefined}>
+          <div className="lg-table-bar">
+            <span className="dim">
+              {live ? "Newest first" : `${formatCount(lines.length)} shown${truncated ? ", more below" : ""}`}
+            </span>
+            <span className="lg-table-tools">
+              <button type="button" className={`btn sm ${wrap ? "on" : ""}`} aria-pressed={wrap} onClick={() => {
+                setWrap(!wrap);
+                save("va.logs.wrap", !wrap);
+              }}>
+                <WrapText size={14} />
+                Wrap lines
+              </button>
+              <Select
+                label="Density"
+                value={density}
+                onChange={(v) => {
+                  setDensity(v as Density);
+                  save("va.logs.density", v);
+                }}
+                options={[
+                  { value: "compact", label: "Compact rows" },
+                  { value: "normal", label: "Normal rows" },
+                ]}
+              />
+              {expanded.length > 0 && (
+                <button type="button" className="btn sm" onClick={() => setExpanded([])}>
+                  Collapse all
+                </button>
+              )}
+            </span>
+          </div>
           {first.loading && !live && <div className="progress" aria-hidden />}
           {first.error && !live ? (
             <div className="panel-state error">{linkify(first.error.message)}</div>
           ) : (
-            <LogTable lines={lines} terms={terms} columns={columns} selected={selected?.id} onOpen={setSelected} empty={live ? "Waiting for new lines…" : first.loading ? "" : "No lines match in this range."} />
+            <LogTable
+              lines={lines}
+              terms={terms}
+              columns={columns}
+              wrap={wrap}
+              dense={density === "compact"}
+              sort={live ? undefined : oldestFirst ? "asc" : "desc"}
+              onSort={live ? undefined : () => setOldestFirst(!oldestFirst)}
+              expanded={expanded}
+              onOpen={(l) => toggleExpanded(l.id)}
+              renderExpanded={(l) => (
+                <LogLineDetail
+                  id={l.id}
+                  canEdit={can("edit")}
+                  onSearch={onSearch}
+                  onFilter={onFilter}
+                  columns={columns}
+                  onToggleColumn={toggleColumn}
+                />
+              )}
+              empty={live ? "Waiting for new lines…" : first.loading ? "" : "No lines match in this range."}
+            />
           )}
           {truncated && (
             <div className="load-more">
               <button type="button" className="btn" onClick={loadMore} disabled={loadingMore}>
-                {loadingMore ? "Loading…" : "Load older lines"}
+                {loadingMore ? "Loading…" : oldestFirst ? "Load newer lines" : "Load older lines"}
               </button>
             </div>
           )}
         </section>
       </div>
 
-      {selected && <LogLineDrawer id={selected.id} canEdit={can("edit")} onClose={() => setSelected(null)} onSearch={(next) => {
-        setSelected(null);
-        onSearch(next);
-      }} onFilter={filterBy} />}
+      {selected !== null && (
+        <LogLineDrawer
+          id={selected}
+          canEdit={can("edit")}
+          onClose={() => setSelected(null)}
+          onSearch={(next) => {
+            setSelected(null);
+            onSearch(next);
+          }}
+          onFilter={onFilter}
+        />
+      )}
       {showHelp && <SyntaxHelp onClose={() => setShowHelp(false)} />}
       {adding && (
         <AddToDashboard
@@ -496,6 +613,25 @@ function SearchTab({ q, onSearch }: { q: string; onSearch: (q: string) => void }
     </div>
   );
 }
+
+const INTERVALS: { s: number; label: string }[] = [
+  { s: 1, label: "second" },
+  { s: 5, label: "5 seconds" },
+  { s: 10, label: "10 seconds" },
+  { s: 30, label: "30 seconds" },
+  { s: 60, label: "minute" },
+  { s: 300, label: "5 minutes" },
+  { s: 600, label: "10 minutes" },
+  { s: 1800, label: "30 minutes" },
+  { s: 3600, label: "hour" },
+  { s: 10800, label: "3 hours" },
+  { s: 21600, label: "6 hours" },
+  { s: 43200, label: "12 hours" },
+  { s: 86400, label: "day" },
+  { s: 604800, label: "week" },
+];
+
+const BY_COLUMNS = ["level", "service", "host", "source", "logger", "container", "version"];
 
 function ExplainText({ text, onOpen }: { text: string; onOpen: (id: number) => void }) {
   return (
@@ -621,20 +757,43 @@ function SavedSearches({ q, columns, onPick }: { q: string; columns: string[]; o
   );
 }
 
-/** Drag across it to zoom the range. */
-function Histogram({ result, from, to, onZoom }: { result?: Result; from: Date; to: Date; onZoom: (from: Date, to: Date) => void }) {
+const OTHER = "(other)";
+
+function seriesColor(key: string, series: string[]): string {
+  if (key === OTHER || key === "(none)") return "var(--text-3)";
+  const i = series.filter((k) => k !== OTHER && k !== "(none)").indexOf(key);
+  return i >= 0 && i < 8 ? `var(--series-${i + 1})` : "var(--text-3)";
+}
+
+function Histogram({
+  result,
+  by,
+  from,
+  to,
+  onZoom,
+  onPick,
+}: {
+  result?: Result & { series?: string[] };
+  by: string;
+  from: Date;
+  to: Date;
+  onZoom: (from: Date, to: Date) => void;
+  onPick?: (value: string) => void;
+}) {
   const bucket = result?.bucket ?? 60;
+  const byLevel = by === "level" || !result?.series;
+  const series = useMemo(() => (byLevel ? [...LEVELS].reverse() : (result?.series ?? [])) as string[], [byLevel, result]);
   const buckets = useMemo(() => {
     const start = Math.floor(from.getTime() / 1000 / bucket) * bucket;
     const n = Math.max(1, Math.ceil((to.getTime() / 1000 - start) / bucket));
-    const out = Array.from({ length: Math.min(n, 400) }, (_, i) => ({ t: start + i * bucket, by: {} as Partial<Record<Level, number>>, total: 0 }));
+    const out = Array.from({ length: Math.min(n, 400) }, (_, i) => ({ t: start + i * bucket, by: {} as Record<string, number>, total: 0 }));
     for (const row of result?.rows ?? []) {
       const i = Math.floor((Number(row[0]) - start) / bucket);
       const b = out[i];
       if (!b) continue;
-      const lv = String(row[1]) as Level;
+      const k = String(row[1]);
       const n2 = Number(row[2] ?? 0);
-      b.by[lv] = (b.by[lv] ?? 0) + n2;
+      b.by[k] = (b.by[k] ?? 0) + n2;
       b.total += n2;
     }
     return out;
@@ -653,49 +812,70 @@ function Histogram({ result, from, to, onZoom }: { result?: Result; from: Date; 
     setDrag(null);
   };
   const h = hover !== null ? buckets[hover] : null;
+  const swatch = (k: string, base: string, extra?: CSSProperties) =>
+    byLevel ? { className: `${base} lv-bg-${k}`, style: extra } : { className: base, style: { ...extra, background: seriesColor(k, series) } };
+  const name = (k: string) => (byLevel ? LEVEL_LABEL[k as Level] ?? k : k);
+  const shown = (b: { by: Record<string, number> }) => series.filter((k) => b.by[k]);
   return (
-    <div className="lg-hist" onMouseLeave={() => {
-      setHover(null);
-      setDrag(null);
-    }} onMouseUp={done} role="img" aria-label="Log lines over time by level">
-      {buckets.map((b, i) => {
-        const inDrag = drag && i >= Math.min(drag.a, drag.b) && i <= Math.max(drag.a, drag.b);
-        return (
-          <div
-            key={b.t}
-            className={`lg-hist-col ${inDrag ? "sel" : ""}`}
-            onMouseDown={(e) => {
-              e.preventDefault();
-              setDrag({ a: i, b: i });
-            }}
-            onMouseEnter={() => {
-              setHover(i);
-              if (drag) setDrag({ ...drag, b: i });
-            }}
-          >
-            <div className="lg-hist-stack" style={{ height: `${(100 * b.total) / max}%` }}>
-              {[...LEVELS].reverse().map((l) =>
-                b.by[l] ? <span key={l} className={`lv-bg-${l}`} style={{ flexGrow: b.by[l] }} /> : null,
-              )}
+    <>
+      <div className="lg-hist" onMouseLeave={() => {
+        setHover(null);
+        setDrag(null);
+      }} onMouseUp={done} role="img" aria-label={`Log lines over time by ${byLevel ? "level" : by}`}>
+        {buckets.map((b, i) => {
+          const inDrag = drag && i >= Math.min(drag.a, drag.b) && i <= Math.max(drag.a, drag.b);
+          return (
+            <div
+              key={b.t}
+              className={`lg-hist-col ${inDrag ? "sel" : ""}`}
+              onMouseDown={(e) => {
+                e.preventDefault();
+                setDrag({ a: i, b: i });
+              }}
+              onMouseEnter={() => {
+                setHover(i);
+                if (drag) setDrag({ ...drag, b: i });
+              }}
+            >
+              <div className="lg-hist-stack" style={{ height: `${(100 * b.total) / max}%` }}>
+                {(byLevel ? series : [...series].reverse()).map((k) => (b.by[k] ? <span key={k} {...swatch(k, "", { flexGrow: b.by[k] })} /> : null))}
+              </div>
             </div>
-          </div>
-        );
-      })}
-      {h && (
-        <div className="lg-hist-tip">
-          <div className="dim">{formatFull(new Date(h.t * 1000))}</div>
-          <div>
-            <strong>{formatCount(h.total)}</strong> {h.total === 1 ? "line" : "lines"}
-          </div>
-          {LEVELS.filter((l) => h.by[l]).map((l) => (
-            <div key={l} className="lg-hist-tip-row">
-              <span className={`lg-dot lv-bg-${l}`} />
-              {LEVEL_LABEL[l]} {formatCount(h.by[l] ?? 0)}
+          );
+        })}
+        {h && (
+          <div className="lg-hist-tip">
+            <div className="dim">{formatFull(new Date(h.t * 1000))}</div>
+            <div>
+              <strong>{formatCount(h.total)}</strong> {h.total === 1 ? "line" : "lines"}
             </div>
-          ))}
+            {(byLevel ? [...shown(h)].reverse() : shown(h)).map((k) => (
+              <div key={k} className="lg-hist-tip-row">
+                <span {...swatch(k, "lg-dot")} />
+                <span className="lg-hist-tip-name">{name(k)}</span> {formatCount(h.by[k] ?? 0)}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+      {!byLevel && series.length > 0 && (
+        <div className="lg-legend" aria-label={`Values of ${by}`}>
+          {series.map((k) =>
+            onPick && k !== OTHER && k !== "(none)" ? (
+              <button type="button" key={k} className="lg-legend-item" onClick={() => onPick(k)} title={`Only lines with ${by} ${k}`}>
+                <span className="lg-dot" style={{ background: seriesColor(k, series) }} />
+                <span className="mono">{k}</span>
+              </button>
+            ) : (
+              <span key={k} className="lg-legend-item">
+                <span className="lg-dot" style={{ background: seriesColor(k, series) }} />
+                <span className="mono">{k === OTHER ? "other values" : k}</span>
+              </span>
+            ),
+          )}
         </div>
       )}
-    </div>
+    </>
   );
 }
 
@@ -816,6 +996,12 @@ export function LogTable({
   empty,
   compact,
   focus,
+  wrap,
+  dense,
+  sort,
+  onSort,
+  expanded,
+  renderExpanded,
 }: {
   lines: LogLine[];
   terms?: string[];
@@ -825,12 +1011,27 @@ export function LogTable({
   empty?: string;
   compact?: boolean;
   focus?: number;
+  wrap?: boolean;
+  dense?: boolean;
+  sort?: "asc" | "desc";
+  onSort?: () => void;
+  expanded?: number[];
+  renderExpanded?: (l: LogLine) => ReactNode;
 }) {
   if (lines.length === 0) return <div className="panel-state lg-empty">{empty}</div>;
   return (
-    <div className={`lg-table ${compact ? "compact" : ""}`} role="table" aria-label="Log lines">
+    <div className={`lg-table ${compact ? "compact" : ""} ${dense ? "dense" : ""} ${wrap ? "wrap" : wrap === false ? "nowrap" : ""} ${renderExpanded ? "expandable" : ""}`} role="table" aria-label="Log lines">
       <div className="lg-row lg-head" role="row">
-        <span role="columnheader">Time</span>
+        <span role="columnheader" aria-sort={sort ? (sort === "asc" ? "ascending" : "descending") : undefined}>
+          {onSort ? (
+            <button type="button" className="lg-sort" onClick={onSort} title={sort === "asc" ? "Oldest first: show newest first" : "Newest first: show oldest first"}>
+              Time
+              {sort === "asc" ? <ArrowUp size={12} aria-hidden /> : <ArrowDown size={12} aria-hidden />}
+            </button>
+          ) : (
+            "Time"
+          )}
+        </span>
         <span role="columnheader">Level</span>
         {!compact && (
           <span role="columnheader" className="lg-svc">
@@ -849,39 +1050,55 @@ export function LogTable({
       {lines.map((l) => {
         const first = l.message.split("\n")[0];
         const more = l.message.length > first.length;
+        const open = expanded?.includes(l.id) ?? false;
         return (
-          <div
-            key={l.id}
-            role="row"
-            tabIndex={onOpen ? 0 : undefined}
-            className={`lg-row ${selected === l.id ? "selected" : ""} ${focus === l.id ? "focus" : ""} lv-row-${l.level}`}
-            onClick={() => onOpen?.(l)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") onOpen?.(l);
-            }}
-          >
-            <span role="cell" className="mono dim lg-time">
-              {formatLogTime(l.created_at)}
-            </span>
-            <span role="cell">
-              <LevelBadge level={l.level} />
-            </span>
-            {!compact && (
-              <span role="cell" className="lg-svc" title={l.service ?? ""}>
-                {l.service ?? <span className="dim">—</span>}
+          <Fragment key={l.id}>
+            <div
+              role="row"
+              tabIndex={onOpen ? 0 : undefined}
+              aria-expanded={renderExpanded ? open : undefined}
+              className={`lg-row ${selected === l.id || open ? "selected" : ""} ${focus === l.id ? "focus" : ""} lv-row-${l.level}`}
+              onClick={(e) => {
+                if (window.getSelection()?.toString()) return;
+                if ((e.target as HTMLElement).closest("a, button")) return;
+                onOpen?.(l);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || (renderExpanded && e.key === " ")) {
+                  e.preventDefault();
+                  onOpen?.(l);
+                }
+              }}
+            >
+              <span role="cell" className="mono dim lg-time">
+                {renderExpanded && (open ? <ChevronDown size={12} aria-hidden /> : <ChevronRight size={12} aria-hidden />)}
+                {formatLogTime(l.created_at)}
               </span>
+              <span role="cell">
+                <LevelBadge level={l.level} />
+              </span>
+              {!compact && (
+                <span role="cell" className="lg-svc" title={l.service ?? ""}>
+                  {l.service ?? <span className="dim">—</span>}
+                </span>
+              )}
+              {columns.map((c) => (
+                <span role="cell" key={c} className="mono lg-col" title={cellValue(l, c)}>
+                  {cellValue(l, c) || <span className="dim">—</span>}
+                </span>
+              ))}
+              <span role="cell" className="mono lg-msg" data-line={l.id}>
+                <Highlight text={wrap ? l.message : first} terms={terms} />
+                {more && !wrap && <span className="dim lg-more"> …</span>}
+                {l.request_id && <span className="lg-tag">request</span>}
+              </span>
+            </div>
+            {open && renderExpanded && (
+              <div className="lg-expand" role="row">
+                <div role="cell">{renderExpanded(l)}</div>
+              </div>
             )}
-            {columns.map((c) => (
-              <span role="cell" key={c} className="mono lg-col" title={cellValue(l, c)}>
-                {cellValue(l, c) || <span className="dim">—</span>}
-              </span>
-            ))}
-            <span role="cell" className="mono lg-msg" data-line={l.id}>
-              <Highlight text={first} terms={terms} />
-              {more && <span className="dim lg-more"> …</span>}
-              {l.request_id && <span className="lg-tag">request</span>}
-            </span>
-          </div>
+          </Fragment>
         );
       })}
     </div>
@@ -906,10 +1123,50 @@ export function LogLineDrawer({
   onSearch?: (q: string) => void;
   onFilter?: (field: string, value: unknown, exclude?: boolean) => void;
 }) {
+  const q = useQuery(`applog-${id}`, (signal) => logsApi.line(id, signal));
+  const line = q.data?.line;
+  const level = asLevel(line?.level);
+  return (
+    <Drawer
+      onClose={onClose}
+      title={
+        line ? (
+          <span className="lg-drawer-title">
+            <LevelBadge level={level} />
+            <span className="mono">{formatFull(new Date(String(line.created_at)))}</span>
+          </span>
+        ) : (
+          "Log line"
+        )
+      }
+    >
+      <LogLineDetail id={id} canEdit={canEdit} onSearch={onSearch} onFilter={onFilter} showMessage />
+    </Drawer>
+  );
+}
+
+function LogLineDetail({
+  id,
+  canEdit,
+  onSearch,
+  onFilter,
+  columns,
+  onToggleColumn,
+  showMessage,
+}: {
+  id: number;
+  canEdit: boolean;
+  onSearch?: (q: string) => void;
+  onFilter?: (field: string, value: unknown, exclude?: boolean) => void;
+  columns?: string[];
+  onToggleColumn?: (c: string) => void;
+  showMessage?: boolean;
+}) {
   const toast = useToast();
   const q = useQuery(`applog-${id}`, (signal) => logsApi.line(id, signal));
   const [context, setContext] = useState(false);
   const [request, setRequest] = useState<number | null>(null);
+  const [view, setView] = useState<"table" | "json">("table");
   const line = q.data?.line;
   const attrs = useMemo<Record<string, unknown>>(() => {
     if (typeof line?.attrs !== "string" || !line.attrs) return {};
@@ -919,8 +1176,9 @@ export function LogLineDrawer({
       return {};
     }
   }, [line]);
-  const level = (String(line?.level ?? "info") as Level) || "info";
+  const json = useMemo(() => (line ? JSON.stringify({ ...line, attrs }, null, 2) : ""), [line, attrs]);
   const search = (s: string) => (onSearch ? onSearch(s) : (window.location.hash = logsHref(s)));
+  const multiline = String(line?.message ?? "").includes("\n");
 
   const openRequest = async () => {
     try {
@@ -954,106 +1212,140 @@ export function LogLineDrawer({
     }
   };
 
-  if (request !== null) return <LogDetail id={request} onClose={() => setRequest(null)} />;
-
+  if (q.error) return <ErrorNotice title="Could not load the line" error={q.error} />;
+  if (!line) return <div className="panel-state">Loading…</div>;
   return (
-    <Drawer
-      onClose={onClose}
-      title={
-        line ? (
-          <span className="lg-drawer-title">
-            <LevelBadge level={level} />
-            <span className="mono">{formatFull(new Date(String(line.created_at)))}</span>
-          </span>
-        ) : (
-          "Log line"
-        )
-      }
-    >
-      {q.error && <ErrorNotice title="Could not load the line" error={q.error} />}
-      {!line && !q.error && <div className="panel-state">Loading…</div>}
-      {line && (
-        <div className="lg-detail">
-          <div className="lg-detail-msg">
-            <div className="lg-detail-msg-head">
-              <span className="dim">Message</span>
-              <CopyButton text={String(line.message)} />
-            </div>
-            <pre className="code mono">{String(line.message)}</pre>
+    <div className={`lg-detail ${showMessage ? "" : "inline"}`}>
+      {request !== null && <LogDetail id={request} onClose={() => setRequest(null)} />}
+      {(showMessage || multiline) && (
+        <div className="lg-detail-msg">
+          <div className="lg-detail-msg-head">
+            <span className="dim">Message</span>
+            <CopyButton text={String(line.message)} />
           </div>
-
-          <div className="lg-actions">
-            <DeclareLink kind="log" target={String(line.id)} />
-            <button type="button" className="btn" onClick={() => setContext(!context)}>
-              {context ? "Hide the lines around it" : "Lines around it"}
-            </button>
-            {line.request_id ? (
-              <button type="button" className="btn" onClick={openRequest}>
-                <ExternalLink size={14} />
-                Open its request
-              </button>
-            ) : null}
-            {line.trace_id ? (
-              <a className="btn" href={traceHref(String(line.trace_id))}>
-                <Waypoints size={14} />
-                Open its trace
-              </a>
-            ) : null}
-            {line.pattern ? (
-              <button type="button" className="btn" onClick={() => search(`pattern:${line.pattern}`)}>
-                Lines like this
-              </button>
-            ) : null}
-            {canEdit && (
-              <button type="button" className="btn" onClick={alertAgain}>
-                <Bell size={14} />
-                Alert when it happens again
-              </button>
-            )}
-            {canEdit && line.service ? (
-              <button type="button" className="btn" onClick={() => moreDetail({ service: String(line.service) })} title="Keep this service's debug lines for 15 minutes">
-                Debug {String(line.service)} for 15 min
-              </button>
-            ) : null}
-            {canEdit && line.user_id ? (
-              <button type="button" className="btn" onClick={() => moreDetail({ user: String(line.user_id) })} title="Keep this user's debug lines for 15 minutes">
-                Debug this user for 15 min
-              </button>
-            ) : null}
-          </div>
-
-          {context && <ContextLines id={id} />}
-
-          {q.data?.pattern && (
-            <div className="lg-pattern-box">
-              <div className="dim">Pattern</div>
-              <div className="mono">{q.data.pattern.template}</div>
-              <div className="dim lg-pattern-meta">
-                {formatCount(q.data.pattern.lines)} lines since {formatFull(new Date(q.data.pattern.first_seen))}
-                {q.data.pattern.first_version ? ` · first in ${q.data.pattern.first_version}` : ""}
-              </div>
-            </div>
-          )}
-
-          <table className="lg-kv">
-            <tbody>
-              {COLUMN_FIELDS.filter((c) => line[c] !== null && line[c] !== undefined && line[c] !== "").map((c) => (
-                <FieldRow key={c} name={c} value={line[c]} filterField={FILTER_FIELD[c] ?? c} onFilter={onFilter} />
-              ))}
-              {Object.keys(attrs)
-                .sort()
-                .map((k) => (
-                  <FieldRow key={`a:${k}`} name={k} value={attrs[k]} filterField={k} onFilter={onFilter} attr />
-                ))}
-            </tbody>
-          </table>
+          <pre className="code mono">{String(line.message)}</pre>
         </div>
       )}
-    </Drawer>
+
+      <div className="lg-actions">
+        <DeclareLink kind="log" target={String(line.id)} />
+        <button type="button" className="btn sm" onClick={() => setContext(!context)}>
+          {context ? "Hide the lines around it" : "Lines around it"}
+        </button>
+        {line.request_id ? (
+          <button type="button" className="btn sm" onClick={openRequest}>
+            <ExternalLink size={14} />
+            Open its request
+          </button>
+        ) : null}
+        {line.trace_id ? (
+          <a className="btn sm" href={traceHref(String(line.trace_id))}>
+            <Waypoints size={14} />
+            Open its trace
+          </a>
+        ) : null}
+        {line.pattern ? (
+          <button type="button" className="btn sm" onClick={() => search(`pattern:${line.pattern}`)}>
+            Lines like this
+          </button>
+        ) : null}
+        {canEdit && (
+          <button type="button" className="btn sm" onClick={alertAgain}>
+            <Bell size={14} />
+            Alert when it happens again
+          </button>
+        )}
+        {canEdit && line.service ? (
+          <button type="button" className="btn sm" onClick={() => moreDetail({ service: String(line.service) })} title="Keep this service's debug lines for 15 minutes">
+            Debug {String(line.service)} for 15 min
+          </button>
+        ) : null}
+        {canEdit && line.user_id ? (
+          <button type="button" className="btn sm" onClick={() => moreDetail({ user: String(line.user_id) })} title="Keep this user's debug lines for 15 minutes">
+            Debug this user for 15 min
+          </button>
+        ) : null}
+        {!showMessage && (
+          <a className="btn sm" href={`#/applogs?line=${line.id}`} title="A link to this line">
+            Link
+          </a>
+        )}
+      </div>
+
+      {context && <ContextLines id={id} />}
+
+      {q.data?.pattern && (
+        <div className="lg-pattern-box">
+          <div className="dim">Pattern</div>
+          <div className="mono">{q.data.pattern.template}</div>
+          <div className="dim lg-pattern-meta">
+            {formatCount(q.data.pattern.lines)} lines since {formatFull(new Date(q.data.pattern.first_seen))}
+            {q.data.pattern.first_version ? ` · first in ${q.data.pattern.first_version}` : ""}
+          </div>
+        </div>
+      )}
+
+      <div className="tabs lg-detail-tabs" role="tablist">
+        <button type="button" role="tab" aria-selected={view === "table"} className={view === "table" ? "on" : ""} onClick={() => setView("table")}>
+          Fields
+        </button>
+        <button type="button" role="tab" aria-selected={view === "json"} className={view === "json" ? "on" : ""} onClick={() => setView("json")}>
+          JSON
+        </button>
+      </div>
+      {view === "json" ? (
+        <div className="lg-detail-json">
+          <CopyButton text={json} />
+          <pre className="code mono">{json}</pre>
+        </div>
+      ) : (
+        <table className="lg-kv">
+          <tbody>
+            {COLUMN_FIELDS.filter((c) => line[c] !== null && line[c] !== undefined && line[c] !== "").map((c) => (
+              <FieldRow
+                key={c}
+                name={c}
+                value={line[c]}
+                filterField={FILTER_FIELD[c] ?? c}
+                onFilter={onFilter}
+                column={onToggleColumn && c !== "service" ? { on: columns?.includes(c) ?? false, toggle: () => onToggleColumn(c) } : undefined}
+              />
+            ))}
+            {Object.keys(attrs)
+              .sort()
+              .map((k) => (
+                <FieldRow
+                  key={`a:${k}`}
+                  name={k}
+                  value={attrs[k]}
+                  filterField={k}
+                  onFilter={onFilter}
+                  attr
+                  column={onToggleColumn ? { on: columns?.includes(k) ?? false, toggle: () => onToggleColumn(k) } : undefined}
+                />
+              ))}
+          </tbody>
+        </table>
+      )}
+    </div>
   );
 }
 
-function FieldRow({ name, value, filterField, onFilter, attr }: { name: string; value: unknown; filterField: string; onFilter?: (field: string, value: unknown, exclude?: boolean) => void; attr?: boolean }) {
+function FieldRow({
+  name,
+  value,
+  filterField,
+  onFilter,
+  attr,
+  column,
+}: {
+  name: string;
+  value: unknown;
+  filterField: string;
+  onFilter?: (field: string, value: unknown, exclude?: boolean) => void;
+  attr?: boolean;
+  column?: { on: boolean; toggle: () => void };
+}) {
   const text = typeof value === "object" && value !== null ? JSON.stringify(value) : String(value);
   return (
     <tr>
@@ -1062,21 +1354,27 @@ function FieldRow({ name, value, filterField, onFilter, attr }: { name: string; 
       <td className="lg-kv-actions">
         {onFilter && (
           <>
-            <button type="button" className="icon-btn" aria-label={`Only ${name} ${text}`} title="Only this" onClick={() => onFilter(filterField, value)}>
+            <button type="button" className="icon-btn" aria-label={`Only ${name} ${text}`} title="Filter for this value" onClick={() => onFilter(filterField, value)}>
               <Plus size={12} />
             </button>
-            <button type="button" className="icon-btn" aria-label={`Leave out ${name} ${text}`} title="Leave out" onClick={() => onFilter(filterField, value, true)}>
+            <button type="button" className="icon-btn" aria-label={`Leave out ${name} ${text}`} title="Filter out this value" onClick={() => onFilter(filterField, value, true)}>
               <Minus size={12} />
             </button>
           </>
         )}
-        <button
-          type="button"
-          className="icon-btn"
-          aria-label={`Copy ${name}`}
-          title="Copy"
-          onClick={() => void copyText(text)}
-        >
+        {column && (
+          <button
+            type="button"
+            className={`icon-btn ${column.on ? "on" : ""}`}
+            aria-label={column.on ? `Hide the ${name} column` : `Show ${name} as a column`}
+            aria-pressed={column.on}
+            title={column.on ? "Hide column" : "Show as a column"}
+            onClick={column.toggle}
+          >
+            <Columns3 size={12} />
+          </button>
+        )}
+        <button type="button" className="icon-btn" aria-label={`Copy ${name}`} title="Copy" onClick={() => void copyText(text)}>
           <Copy size={12} />
         </button>
       </td>
