@@ -38,6 +38,7 @@
     <!-- Only the managed nettrace reader is used. Its build assets copy about 10 MB of
          Windows-only native DLLs (ETW and DIA) into every app's output; leave them out. -->
     <PackageReference Include="Microsoft.Diagnostics.Tracing.TraceEvent" Version="4.0.0" ExcludeAssets="build;buildTransitive" />
+    <PackageReference Include="System.Text.Json" Version="10.0.16" />
   </ItemGroup>
 
   <ItemGroup>
