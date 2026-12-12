@@ -1397,6 +1397,7 @@ pre,
   display: inline-flex;
   align-items: center;
   gap: 3px;
+  max-width: 100%;
   font-size: 12px;
   font-weight: 500;
   color: var(--text-3);
@@ -1406,7 +1407,11 @@ pre,
 .stat-delta.bad { color: var(--critical-text); }
 
 .stat-delta .vs {
+  min-width: 0;
   margin-left: 3px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--text-3);
   font-weight: 400;
 }
@@ -2996,4 +3001,13 @@ pre.code {
 .menu-empty {
   padding: 8px 10px;
   font-size: 12.5px;
+}
+
+/* A multi-line field keeps its rows and gets room above and below the text. */
+textarea.input {
+  height: auto;
+  min-height: calc(var(--control-h) * 2);
+  padding: 8px 10px;
+  line-height: 1.5;
+  resize: vertical;
 }

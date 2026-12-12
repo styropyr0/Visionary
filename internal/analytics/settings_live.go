@@ -81,7 +81,7 @@ var retentionKinds = []retentionKind{
 	{Key: "metrics", Label: "Custom metrics", Description: "Counters, gauges and histograms your services define, from the SDKs, OpenTelemetry and Prometheus.", DefaultDays: 30, tables: []string{"metrics"}},
 	{Key: "containers", Label: "Container metrics", Description: "Per-container samples, restarts, kills and health changes.", DefaultDays: 30, tables: []string{"container_metrics", "container_events"}},
 	{Key: "hosts", Label: "Host snapshots", Description: "Processes, mounts, services, containers, GPU processes, sensors and storage scans the agent lists.", DefaultDays: 14, tables: []string{"host_processes", "host_mounts", "host_units", "host_containers", "host_gpu_processes", "host_sensors", "host_storage"}},
-	{Key: "databases", Label: "Database activity", Description: "Connections, lock waits and statement stats the agent reads from your databases.", DefaultDays: 30, tables: []string{"db_stats", "db_statements"}},
+	{Key: "databases", Label: "Database activity", Description: "Connections, lock waits and statement stats the agent reads from your databases.", DefaultDays: 30, tables: []string{"db_stats", "db_statements", "db_errors"}},
 	{Key: "db_sessions", Label: "Database sessions", Description: "The sessions and statements the agent saw running in your databases.", DefaultDays: 7, tables: []string{"db_sessions"}},
 	{Key: "jobs", Label: "Job runs", Description: "Every background job run with its outcome, duration and error.", DefaultDays: 30, tables: []string{"job_runs"}},
 	{Key: "queues", Label: "Queue samples", Description: "Queue depth, consumers and rates the agent reads from your brokers.", DefaultDays: 30, tables: []string{"queue_stats", "broker_stats"}},

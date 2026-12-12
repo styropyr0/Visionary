@@ -45,7 +45,15 @@ type dbTarget struct {
 	driver string // the database/sql driver
 	dsn    string
 	secret string // the password, scrubbed from errors
+	// errorLog is the server's error log on this machine; empty finds it where
+	// the server says (MySQL) or leaves the log unread.
+	errorLog string
+	// managed marks a database added in Visionary's Databases page.
+	managed bool
 }
+
+// sig changes when the connection does, so a monitor restarts only then.
+func (t dbTarget) sig() string { return t.engine + "\x00" + t.dsn + "\x00" + t.errorLog }
 
 var dbNameChars = regexp.MustCompile(`[^A-Za-z0-9._:/@-]+`)
 
@@ -108,8 +116,10 @@ func parseDBURL(raw string) (dbTarget, error) {
 	q := u.Query()
 	name := q.Get("name")
 	q.Del("name")
+	errorLog := q.Get("errorlog")
+	q.Del("errorlog")
 	pw, _ := u.User.Password()
-	t := dbTarget{secret: pw}
+	t := dbTarget{secret: pw, errorLog: errorLog}
 	dbName := strings.TrimPrefix(u.Path, "/")
 	switch u.Scheme {
 	case "postgres", "postgresql":
@@ -235,36 +245,95 @@ func (n *noteSet) list() []string {
 	return out
 }
 
-// dbCollector runs one monitor per server.
+// dbCollector runs one monitor per server: the ones named in
+// VISIONARY_AGENT_DATABASES for as long as the agent runs, and the ones added
+// in Visionary's Databases page, which come and go as that list changes
+// (see sync).
 type dbCollector struct {
+	a         *agent
 	every     time.Duration
 	stmtEvery time.Duration
-	mons      []*dbMonitor
+	env       []dbTarget
+
+	mu   sync.Mutex
+	ctx  context.Context
+	mons map[string]*dbRunning
+}
+
+type dbRunning struct {
+	mon    *dbMonitor
+	cancel context.CancelFunc
+	sig    string
 }
 
 func newDBCollector(a *agent, targets []dbTarget) *dbCollector {
-	c := &dbCollector{every: a.cfg.dbInterval, stmtEvery: max(a.cfg.report, 30*time.Second)}
-	for _, t := range targets {
-		m := &dbMonitor{a: a, t: t, notes: &noteSet{}, sessions: map[string]*agentapi.DBSession{}, stmts: newStmtTracker()}
-		if t.engine == "postgres" {
-			m.eng = &pgEngine{notes: m.notes}
-		} else {
-			m.eng = &mysqlEngine{notes: m.notes}
-		}
-		c.mons = append(c.mons, m)
+	return &dbCollector{a: a, every: a.cfg.dbInterval, stmtEvery: max(a.cfg.report, 30*time.Second), env: targets, mons: map[string]*dbRunning{}}
+}
+
+func newDBMonitor(a *agent, t dbTarget) *dbMonitor {
+	m := &dbMonitor{a: a, t: t, notes: &noteSet{}, sessions: map[string]*agentapi.DBSession{}, stmts: newStmtTracker()}
+	if t.engine == "postgres" {
+		m.eng = &pgEngine{notes: m.notes}
+	} else {
+		m.eng = &mysqlEngine{notes: m.notes}
 	}
-	return c
+	return m
 }
 
 func (c *dbCollector) run(ctx context.Context) {
-	for _, m := range c.mons {
-		go m.run(ctx, c.every, c.stmtEvery)
+	c.mu.Lock()
+	c.ctx = ctx
+	c.mu.Unlock()
+	c.sync(nil)
+}
+
+// sync makes the running monitors the environment's targets plus managed,
+// starting new or changed ones and stopping those no longer listed. A name
+// from the environment wins over a managed one.
+func (c *dbCollector) sync(managed []dbTarget) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.ctx == nil {
+		return
+	}
+	want := map[string]dbTarget{}
+	for _, t := range managed {
+		want[t.name] = t
+	}
+	for _, t := range c.env {
+		want[t.name] = t
+	}
+	for name, r := range c.mons {
+		if t, ok := want[name]; !ok || t.sig() != r.sig {
+			r.cancel()
+			delete(c.mons, name)
+		}
+	}
+	for name, t := range want {
+		if _, ok := c.mons[name]; ok {
+			continue
+		}
+		mctx, cancel := context.WithCancel(c.ctx)
+		m := newDBMonitor(c.a, t)
+		c.mons[name] = &dbRunning{mon: m, cancel: cancel, sig: t.sig()}
+		go m.run(mctx, c.every, c.stmtEvery)
 	}
 }
 
 func (c *dbCollector) take() []agentapi.Database {
+	c.mu.Lock()
+	names := make([]string, 0, len(c.mons))
+	for n := range c.mons {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	mons := make([]*dbMonitor, 0, len(names))
+	for _, n := range names {
+		mons = append(mons, c.mons[n].mon)
+	}
+	c.mu.Unlock()
 	var out []agentapi.Database
-	for _, m := range c.mons {
+	for _, m := range mons {
 		out = append(out, m.take())
 	}
 	return out
@@ -282,6 +351,8 @@ type dbMonitor struct {
 
 	prevCounters map[string]float64
 	lastStmt     time.Time
+	elog         *errLogTail
+	elogTried    bool
 
 	mu         sync.Mutex
 	version    string
@@ -289,6 +360,7 @@ type dbMonitor struct {
 	sessions   map[string]*agentapi.DBSession
 	latest     string // the newest sample's time
 	statements []agentapi.DBStatement
+	errors     []agentapi.DBError
 }
 
 func (m *dbMonitor) run(ctx context.Context, every, stmtEvery time.Duration) {
@@ -365,8 +437,14 @@ func (m *dbMonitor) poll(ctx context.Context, stmtEvery time.Duration) {
 		stmts = m.readStatements(ctx, now)
 	}
 
+	errs := m.readErrorLog(ctx, now)
+
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	m.errors = append(m.errors, errs...)
+	if len(m.errors) > 2*agentapi.MaxDatabaseErrors {
+		m.errors = m.errors[len(m.errors)-2*agentapi.MaxDatabaseErrors:]
+	}
 	m.samples = append(m.samples, agentapi.DBSample{At: at, Values: values})
 	if len(m.samples) > dbMaxPending {
 		m.samples = m.samples[len(m.samples)-dbMaxPending:]
@@ -437,7 +515,11 @@ func (m *dbMonitor) take() agentapi.Database {
 	defer m.mu.Unlock()
 	d := agentapi.Database{Server: m.t.name, Engine: m.t.engine, Version: m.version, Notes: m.notes.list(),
 		Samples: m.samples, Statements: m.statements, Sessions: reportSessions(m.sessions, m.latest, dbReportSession)}
-	m.samples, m.statements = nil, nil
+	d.Errors = m.errors
+	if len(d.Errors) > agentapi.MaxDatabaseErrors {
+		d.Errors = d.Errors[len(d.Errors)-agentapi.MaxDatabaseErrors:]
+	}
+	m.samples, m.statements, m.errors = nil, nil, nil
 	m.sessions = map[string]*agentapi.DBSession{}
 	return d
 }

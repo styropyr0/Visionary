@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { AlertTriangle, ExternalLink, Eye, EyeOff, KeyRound, PlugZap, Plus, RefreshCw, RotateCcw, RotateCw, ShieldOff, Trash2 } from "lucide-react";
+import { AlertTriangle, ExternalLink, Eye, EyeOff, KeyRound, Map as MapIcon, PlugZap, Plus, RefreshCw, RotateCcw, RotateCw, ShieldOff, Trash2 } from "lucide-react";
 import { api } from "../lib/api";
 import { formatRelative } from "../lib/time";
 import { useQuery } from "../lib/useQuery";
 import { Combobox } from "../components/Combobox";
 import { ErrorNotice } from "../components/ErrorNotice";
 import { Modal } from "../components/Modal";
+import { RegionMapDialog, regionsSummary } from "../components/RegionMap";
 import { Select } from "../components/Select";
 import { DurationSelect, spanSeconds } from "../components/DurationSelect";
 import { useToast } from "../components/Toast";
@@ -15,7 +16,7 @@ import { useConfirm } from "../components/Confirm";
 
 // ---------- Server ----------
 
-type Kind = "text" | "long" | "secret" | "int" | "float" | "bool" | "duration" | "choice";
+type Kind = "text" | "long" | "secret" | "int" | "float" | "bool" | "duration" | "choice" | "regions";
 
 interface ConfSetting {
   key: string;
@@ -498,6 +499,7 @@ function ConfRow({
 }) {
   const value = draft === undefined ? s.value : draft === null ? (s.kind === "secret" ? "" : s.default) : draft;
   const set = (v: string) => onChange(v === s.value && s.kind !== "secret" ? undefined : v);
+  const [map, setMap] = useState(false);
   const canReset = s.stored && draft !== null && (s.kind === "secret" ? s.set : s.value !== s.default);
   const toast = useToast();
   // A secret is shown only after an eye click: revealed holds what the server sent.
@@ -547,6 +549,27 @@ function ConfRow({
           onChange={(v) => onChange(spanSeconds(v) === spanSeconds(s.value) ? undefined : v)}
           maxWidth={200}
         />
+      );
+      break;
+    case "regions":
+      control = (
+        <>
+          <span className={value ? "" : "dim"}>{regionsSummary(value)}</span>
+          <button type="button" className="btn" onClick={() => setMap(true)}>
+            <MapIcon size={14} />
+            Edit on map…
+          </button>
+          {map && (
+            <RegionMapDialog
+              value={value}
+              onClose={() => setMap(false)}
+              onSave={(v) => {
+                set(v);
+                setMap(false);
+              }}
+            />
+          )}
+        </>
       );
       break;
     case "long":

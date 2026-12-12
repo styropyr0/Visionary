@@ -43,7 +43,7 @@ import (
 // portalOpenPaths are never behind the allow list.
 func portalOpen(path string) bool {
 	switch {
-	case path == agentapi.Path, path == agentapi.LocationPollPath, path == agentapi.BlocksPath, path == agentapi.LocationResultsPath, path == "/api/healthz", strings.HasPrefix(path, "/v1/"), strings.HasPrefix(path, "/api/ingest/"), strings.HasPrefix(path, "/api/heartbeat/"), path == "/loki/api/v1/push", path == "/api/v1/write",
+	case path == agentapi.Path, path == agentapi.LocationPollPath, path == agentapi.BlocksPath, path == agentapi.DatabasesPath, path == agentapi.LocationResultsPath, path == "/api/healthz", strings.HasPrefix(path, "/v1/"), strings.HasPrefix(path, "/api/ingest/"), strings.HasPrefix(path, "/api/heartbeat/"), path == "/loki/api/v1/push", path == "/api/v1/write",
 		path == "/status", path == "/status.json", path == "/status.js", strings.HasPrefix(path, "/scim/v2/"):
 		return true
 	}
@@ -87,7 +87,8 @@ func (s *Server) allowList() []netip.Prefix {
 func (s *Server) portalGuard(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		allow := s.allowList()
-		if len(allow) == 0 || portalOpen(r.URL.Path) {
+		regions := s.regionShapes()
+		if (len(allow) == 0 && len(regions) == 0) || portalOpen(r.URL.Path) {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -97,12 +98,24 @@ func (s *Server) portalGuard(next http.Handler) http.Handler {
 			return
 		}
 		a, err := netip.ParseAddr(ip)
+		why := ""
 		if err == nil {
 			a = a.Unmap()
 			for _, p := range allow {
 				if p.Contains(a) {
 					next.ServeHTTP(w, r)
 					return
+				}
+			}
+			if len(regions) > 0 {
+				ok, v := s.regionsAdmit(a)
+				if ok {
+					next.ServeHTTP(w, r)
+					return
+				}
+				why = v.Reason
+				if v.Place != "" {
+					why += " (" + v.Place + ")"
 				}
 			}
 		}
@@ -117,7 +130,7 @@ func (s *Server) portalGuard(next http.Handler) http.Handler {
 		}
 		p.mu.Unlock()
 		if audit {
-			s.auditAs(r, nil, "auth.ip_blocked", ip, map[string]any{"path": clip(r.URL.Path, 200)})
+			s.auditAs(r, nil, "auth.ip_blocked", ip, map[string]any{"path": clip(r.URL.Path, 200), "why": why})
 		}
 		if strings.HasPrefix(r.URL.Path, "/api/") {
 			writeError(w, http.StatusForbidden, "Visionary doesn't accept requests from this address.")

@@ -34,6 +34,7 @@ type geoInfo struct {
 	Lat         float64 `json:"lat,omitempty"`
 	Lon         float64 `json:"lon,omitempty"`
 	HasLoc      bool    `json:"-"`
+	Accuracy    uint    `json:"-"` // km the place may be off by; 0 when unknown
 	ASN         uint    `json:"asn,omitempty"`
 	Org         string  `json:"org,omitempty"`
 }
@@ -90,6 +91,9 @@ type intelState struct {
 	mu        sync.Mutex
 	city, asn mmdb
 	checked   time.Time // when the database paths were last compared
+	dl        map[string]*geoDL
+	dlMu      sync.Mutex // one download pass at a time
+	dir       string     // overrides the download folder; tests only
 
 	lists     []blocklist
 	listsConf string
@@ -108,7 +112,7 @@ type blocklist struct {
 var intelStates sync.Map // *Server -> *intelState
 
 func (s *Server) intel() *intelState {
-	v, _ := intelStates.LoadOrStore(s, &intelState{})
+	v, _ := intelStates.LoadOrStore(s, &intelState{dl: map[string]*geoDL{}})
 	return v.(*intelState)
 }
 
@@ -123,8 +127,8 @@ func (s *Server) lookupIP(ip string) geoInfo {
 	in.mu.Lock()
 	defer in.mu.Unlock()
 	if time.Since(in.checked) > 30*time.Second {
-		in.city.open(s.conf("geoip_city_db"))
-		in.asn.open(s.conf("geoip_asn_db"))
+		in.city.open(in.geoPath("city", s.conf("geoip_city_db")))
+		in.asn.open(in.geoPath("asn", s.conf("geoip_asn_db")))
 		in.checked = time.Now()
 	}
 	var g geoInfo
@@ -141,12 +145,13 @@ func (s *Server) lookupIP(ip string) geoInfo {
 			Location struct {
 				Lat *float64 `maxminddb:"latitude"`
 				Lon *float64 `maxminddb:"longitude"`
+				Acc uint     `maxminddb:"accuracy_radius"`
 			} `maxminddb:"location"`
 		}
 		if in.city.r.Lookup(addr, &rec) == nil {
 			g.Country, g.CountryName, g.City = rec.Country.ISO, rec.Country.Names["en"], rec.City.Names["en"]
 			if rec.Location.Lat != nil && rec.Location.Lon != nil {
-				g.Lat, g.Lon, g.HasLoc = *rec.Location.Lat, *rec.Location.Lon, true
+				g.Lat, g.Lon, g.HasLoc, g.Accuracy = *rec.Location.Lat, *rec.Location.Lon, true, rec.Location.Acc
 			}
 		}
 	}
@@ -212,6 +217,7 @@ func (s *Server) intelLoop(ctx context.Context) {
 	defer tick.Stop()
 	for {
 		s.refreshBlocklists(ctx, false)
+		s.syncGeoDBs(ctx, false)
 		select {
 		case <-ctx.Done():
 			return
@@ -454,14 +460,25 @@ FROM audit_log WHERE created_at >= ? AND ip = ?`, week, ip)
 func (s *Server) handleIntelStatus(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Query().Get("refresh") == "1" && s.can(r, "admin") {
 		s.refreshBlocklists(r.Context(), true)
+		go s.syncGeoDBs(context.WithoutCancel(r.Context()), true)
 	}
 	s.lookupIP("8.8.8.8")
 	in := s.intel()
 	in.mu.Lock()
-	db := func(m mmdb) map[string]any {
-		return map[string]any{"path": m.path, "open": m.r != nil, "error": m.err}
+	db := func(name, key string, m mmdb) map[string]any {
+		out := map[string]any{"path": m.path, "open": m.r != nil, "error": m.err}
+		if setting := strings.TrimSpace(s.conf(key)); isGeoURL(setting) {
+			out["path"], out["source"] = geoDisplayURL(setting), "url"
+			if d := in.dl[name]; d != nil && d.url == setting {
+				out["downloading"], out["fetch_error"] = d.busy, d.err
+				if !d.fetched.IsZero() {
+					out["updated"] = d.fetched.UTC().Format(tsLayout)
+				}
+			}
+		}
+		return out
 	}
-	out := map[string]any{"city": db(in.city), "asn": db(in.asn), "blocklists": append([]blocklist(nil), in.lists...)}
+	out := map[string]any{"city": db("city", "geoip_city_db", in.city), "asn": db("asn", "geoip_asn_db", in.asn), "blocklists": append([]blocklist(nil), in.lists...)}
 	if !in.fetchedAt.IsZero() {
 		out["fetched"] = in.fetchedAt.UTC().Format(tsLayout)
 	}

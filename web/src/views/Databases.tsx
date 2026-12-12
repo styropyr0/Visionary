@@ -8,6 +8,7 @@ import { formatLogTime, formatRelative } from "../lib/time";
 import { useQuery } from "../lib/useQuery";
 import { DataTable, type Column } from "../components/DataTable";
 import { ErrorNotice } from "../components/ErrorNotice";
+import { CopyButton, Drawer } from "../components/Modal";
 import { InfoTip } from "../components/InfoTip";
 import { dim, Meter } from "../components/Machine";
 import { Panel } from "../components/Panel";
@@ -23,6 +24,8 @@ import { KIND_COLOR } from "../components/telemetry/Waterfall";
 import "../components/telemetry/telemetry.css";
 import "../components/telemetry/perf.css";
 import "./Containers.css";
+import { DatabaseErrors } from "./Databases.errors";
+import { AddDatabaseButton, ConnectionsSection } from "./Databases.connections";
 import "./Databases.css";
 
 /** The server the page shows lives in the hash: #/databases?host=db-box&server=main. */
@@ -99,6 +102,61 @@ function DBStatus({ status }: { status: unknown }) {
   );
 }
 
+/** One session in full: the whole statement and everything known about who ran it and what it waits on. */
+function sessionKey(res: Result, row: unknown[]): string {
+  return ["host", "server", "pid", "query_start", "state"].map((c) => String(row[res.columns.indexOf(c)] ?? "")).join("/");
+}
+
+function SessionDrawer({ res, row, live, onClose }: { res: Result; row: unknown[]; live: boolean; onClose: () => void }) {
+  const pid = row[res.columns.indexOf("pid")];
+  return (
+    <Drawer title={`Session ${String(pid)}`} onClose={onClose}>
+      <SessionDetail res={res} row={row} live={live} />
+    </Drawer>
+  );
+}
+
+function SessionDetail({ res, row, live }: { res: Result; row: unknown[]; live: boolean }) {
+  const get = (n: string) => row[res.columns.indexOf(n)];
+  const facts: [string, ReactNode][] = [];
+  const add = (label: string, v: unknown, mono = false) => {
+    if (v == null || v === "") return;
+    facts.push([label, mono ? <span className="mono">{String(v)}</span> : String(v)]);
+  };
+  add("Database", get("server"), true);
+  add("State", get("state"));
+  add("Waits on", get("wait_event"), true);
+  add("Blocked by", get("blocked_by") ? `PID ${String(get("blocked_by")).split(",").join(", ")}` : "");
+  add("User", get("username"));
+  add("Schema / database", get("db_name"), true);
+  add("Client", get("client") || "local", true);
+  add("Application", get("app"));
+  add(live ? "Running for" : "Ran for at least", get("elapsed_s") == null ? "" : formatSecs(get("elapsed_s")));
+  add("Transaction open for", get("tx_age_s") == null ? "" : formatSecs(get("tx_age_s")));
+  add("Started", get("query_start") ? formatLogTime(String(get("query_start"))) : "");
+  add("Last seen", get("seen_at") ? formatLogTime(String(get("seen_at"))) : "");
+  const text = String(get("query") ?? "");
+  return (
+    <div className="db-detail">
+      <div className="db-detail-sql">
+        <div className="db-detail-head">
+          <span className="dim">Statement{get("name") ? ` · ${String(get("name"))}` : ""}</span>
+          {text && <CopyButton text={text} />}
+        </div>
+        <pre className="mono">{text || "No statement text. The session is idle or the server did not share it."}</pre>
+      </div>
+      <dl className="kv db-detail-facts">
+        {facts.map(([k, v]) => (
+          <div key={k} className="db-detail-fact">
+            <dt>{k}</dt>
+            <dd>{v}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
+}
+
 function SQLText({ text, name }: { text: unknown; name?: unknown }) {
   if (!text) return dim;
   return (
@@ -156,6 +214,7 @@ export function Databases() {
                 maxWidth={240}
               />
             )}
+            <AddDatabaseButton />
             <TimeRangePicker />
             <RefreshControl busy={list.loading} />
           </>
@@ -164,6 +223,11 @@ export function Databases() {
       <div className="content">
         {list.error && !list.data && <ErrorNotice title="Could not load databases" error={list.error} />}
         {list.data && servers.length === 0 && <DatabasesSetup />}
+        {list.data && (
+          <div className="grid db-conns-grid">
+            <ConnectionsSection />
+          </div>
+        )}
         {servers.length > 0 && (
           <div className="grid">
             {withNotes.map((r) => (
@@ -184,6 +248,7 @@ export function Databases() {
             <LiveSessions params={params} many={!selected && servers.length > 1} />
             <Statements params={params} many={!selected && servers.length > 1} />
             <RecentSessions params={params} many={!selected && servers.length > 1} />
+            <DatabaseErrors host={params.host ?? ""} server={params.server ?? ""} />
             <Charts params={params} one={!!selected} />
           </div>
         )}
@@ -203,7 +268,8 @@ function DatabasesSetup() {
       <SetupOption title="1. Install the host agent" text="On any machine that reaches the database, such as the database host or a bastion.">
         <AgentSteps />
       </SetupOption>
-      <SetupOption title="2. Give it the databases" text="Create a monitoring user with the grants in Help, then set VISIONARY_AGENT_DATABASES to its postgres:// or mysql:// URL and restart the agent.">
+      <SetupOption title="2. Add the databases" text="Create a monitoring user with the grants in Help, then add its postgres:// or mysql:// URL below. The agent connects from its own machine, so the database only has to be reachable from the machine you pick, not from Visionary or the internet.">
+        <AddDatabaseButton />
         <SetupHelpButton topic="dbactivity">Grants and settings</SetupHelpButton>
       </SetupOption>
     </SetupCard>
@@ -362,8 +428,10 @@ function LiveSessions({ params, many }: { params: Record<string, string>; many: 
   const live = useLiveTick();
   const q = useDBData("sessions?live=1", params, `#${live}`);
   const rows = records(q.data);
+  const [open, setOpen] = useState<unknown[] | null>(null);
   return (
     <>
+      {open && q.data && <SessionDrawer res={q.data} row={open} live onClose={() => setOpen(null)} />}
       <Section title="Running now" text="The sessions running a statement, sitting idle inside a transaction, or holding a lock another waits for, at the agent's latest sample. It refreshes every 15 seconds. Values in statements are replaced with ?." />
       <BlockingTree rows={rows} many={many} />
       <Panel
@@ -377,7 +445,7 @@ function LiveSessions({ params, many }: { params: Record<string, string>; many: 
           (rows.length === 0 ? (
             <div className="panel-state">Nothing running at the latest sample.</div>
           ) : (
-            <DataTable result={q.data} columns={sessionColumns(q.data, many, true)} maxHeight={520} rowKey={(r) => `${r[0]}/${r[1]}/${r[2]}`} />
+            <DataTable result={q.data} columns={sessionColumns(q.data, many, true)} maxHeight={520} rowKey={(r) => sessionKey(q.data!, r)} selectedKey={open ? sessionKey(q.data!, open) : undefined} onRowClick={setOpen} />
           ))
         }
       />
@@ -455,8 +523,10 @@ function BlockingTree({ rows, many }: { rows: Row[]; many: boolean }) {
 
 function RecentSessions({ params, many }: { params: Record<string, string>; many: boolean }) {
   const q = useDBData("sessions", params);
+  const [open, setOpen] = useState<unknown[] | null>(null);
   return (
     <>
+      {open && q.data && <SessionDrawer res={q.data} row={open} live={false} onClose={() => setOpen(null)} />}
       <Section title="Long-running in this range" text="Statements and transactions that ran across at least one sample, longest first, one row per execution. Shorter statements count only in the statement stats above." />
       <Panel
         className="span-12"
@@ -469,7 +539,7 @@ function RecentSessions({ params, many }: { params: Record<string, string>; many
           (q.data.rows.length === 0 ? (
             <div className="panel-state">No statement ran across a sample in this range.</div>
           ) : (
-            <DataTable result={q.data} columns={sessionColumns(q.data, many, false)} maxHeight={480} />
+            <DataTable result={q.data} columns={sessionColumns(q.data, many, false)} maxHeight={480} rowKey={(r) => sessionKey(q.data!, r)} selectedKey={open ? sessionKey(q.data!, open) : undefined} onRowClick={setOpen} />
           ))
         }
       />

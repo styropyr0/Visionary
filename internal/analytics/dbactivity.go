@@ -34,6 +34,7 @@ var (
 	dbStatTable    = &otlpTable{"db_stats", append([]string{"created_at", "host", "server", "engine"}, agentapi.DBColumns...)}
 	dbSessionTable = &otlpTable{"db_sessions", []string{"created_at", "host", "server", "pid", "username", "db_name", "client", "app", "state",
 		"query", "query_start", "elapsed_s", "tx_age_s", "wait_event", "blocked_by", "lock_type", "lock_mode", "lock_object", "seen_at"}}
+	dbErrorTable = &otlpTable{"db_errors", []string{"created_at", "host", "server", "engine", "level", "code", "db_name", "username", "message", "statement"}}
 	dbStatementTable = &otlpTable{"db_statements", []string{"created_at", "host", "server", "engine", "query_id", "db_name", "username", "name",
 		"query", "calls", "total_ms", "max_ms", "row_count", "rows_examined", "errors", "interval_s"}}
 )
@@ -42,7 +43,7 @@ var (
 var dbRealCols = map[string]bool{"longest_query_s": true, "longest_tx_s": true, "longest_idle_tx_s": true}
 
 func init() {
-	for _, t := range []string{"DB_SERVERS", "DB_STATS", "DB_SESSIONS", "DB_STATEMENTS"} {
+	for _, t := range []string{"DB_SERVERS", "DB_STATS", "DB_SESSIONS", "DB_STATEMENTS", "DB_ERRORS"} {
 		allowedTables[t] = true
 	}
 }
@@ -134,7 +135,23 @@ CREATE TABLE IF NOT EXISTS db_statements (
 ){tail};
 {index} idx_db_statements_created ON db_statements (created_at);
 {index} idx_db_statements_server_created ON db_statements (server, created_at);
-{index} idx_db_statements_host_created ON db_statements (host, created_at)`
+{index} idx_db_statements_host_created ON db_statements (host, created_at);
+CREATE TABLE IF NOT EXISTS db_errors (
+    id         {id},
+    created_at {ts} NOT NULL,
+    host       {key} NOT NULL,
+    server     {key} NOT NULL,
+    engine     {key} NOT NULL,
+    level      TEXT,
+    code       TEXT,
+    db_name    TEXT,
+    username   TEXT,
+    message    TEXT,
+    statement  TEXT
+){tail};
+{index} idx_db_errors_created ON db_errors (created_at);
+{index} idx_db_errors_server_created ON db_errors (server, created_at);
+` + ";\n" + dbConnTableSQL
 	return strings.NewReplacer("{id}", id, "{key}", key, "{ts}", ts, "{real}", real, "{big}", big, "{tail}", tail, "{index}", index).Replace(ddl)
 }
 
@@ -202,6 +219,22 @@ func dbRows(rep *agentapi.Report, at string, rows *otlpRows, n map[string]int) {
 				nonNegPtr(st.RowsExamined), nonNegPtr(st.Errors), positive(st.IntervalS, 1)})
 			n["db_statements"]++
 		}
+		dbErrorRows(d, host, rows, n, now)
+	}
+}
+
+// dbErrorRows adds what a server wrote to its own error log. Messages and
+// statements are clipped, and statements redacted again.
+func dbErrorRows(d agentapi.Database, host string, rows *otlpRows, n map[string]int, now time.Time) {
+	for _, e := range capped(d.Errors, agentapi.MaxDatabaseErrors) {
+		ts, ok := reportTime(e.At, now)
+		msg := strings.TrimSpace(dbErrScrub(clip(e.Message, 2000)))
+		if !ok || msg == "" {
+			continue
+		}
+		rows.add(dbErrorTable, []any{ts, host, d.Server, d.Engine, otlpNullStr(clip(strings.ToUpper(e.Level), 16)), otlpNullStr(clip(e.Code, 32)),
+			otlpNullStr(clip(e.Database, 128)), otlpNullStr(clip(e.User, 128)), msg, otlpNullStr(clip(sqlredact.Redact(d.Engine, e.Statement), 4000))})
+		n["db_errors"]++
 	}
 }
 
@@ -264,4 +297,5 @@ const dbActivityPrompt = `Database activity: PostgreSQL and MySQL servers the ho
 - db_servers: one row per host and server: engine ('postgres' or 'mysql'), version, notes (what the agent could not read, newline-separated), first_seen, last_seen.
 - db_stats: one row per server per sample (15 s): created_at, host, server, engine, connections, max_connections, active (running a statement), idle_in_tx (idle inside an open transaction), waiting (waiting on a lock), longest_query_s, longest_tx_s (oldest open transaction), longest_idle_tx_s, commits, rollbacks, deadlocks (counts since the previous sample).
 - db_sessions: sessions seen running, one row per statement execution per report (about a minute): created_at (the report), host, server, pid, username, db_name, client, app, state ('active', 'idle in transaction', or MySQL's command), query (literals replaced with ?), query_start, elapsed_s (how long it had run when last seen; for idle in transaction how long idle), tx_age_s, wait_event, blocked_by (comma-separated pids holding the lock it waits for), lock_type, lock_mode, lock_object, seen_at (the last sample that saw it). Running now = the rows of a server's latest created_at whose seen_at is that report's latest seen_at. One execution seen in several reports has a row in each: group by server, pid, query_start for distinct executions.
+- db_errors: errors the database server wrote to its own error log (the agent reads it): created_at, host, server, engine, level ('ERROR', 'FATAL', 'PANIC'), code, db_name, username, message (values left out), statement (literals replaced with ?). Errors applications hit running queries are in spans (kind = 'db', status = 'error', error) and in app_logs.
 - db_statements: what each normalized statement did between two reads of pg_stat_statements or performance_schema digests (about a minute): created_at, host, server, engine, query_id, db_name, username, name (e.g. 'SELECT users'), query (literals replaced with ?), calls, total_ms, max_ms (slowest call since the server's stats were reset, not per interval), row_count, rows_examined and errors (MySQL), interval_s. Values are deltas: SUM them over a range; mean time = SUM(total_ms) / SUM(calls).`

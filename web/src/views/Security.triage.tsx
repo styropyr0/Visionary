@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
-import { Ban, Download, EyeOff, LogOut, RefreshCw, ShieldCheck, Trash2, UserRound } from "lucide-react";
+import { Ban, Bell, Download, EyeOff, LogOut, RefreshCw, ShieldCheck, Trash2, UserRound } from "lucide-react";
 import type { Result } from "../lib/api";
 import { formatCount } from "../lib/format";
 import { useApp } from "../lib/state";
 import { useQuery } from "../lib/useQuery";
 import { useSession } from "../lib/team";
 import { formatFull, formatLogTime } from "../lib/time";
-import { KINDS, STATUS_LABELS, findingLabel, kindLabel, securityApi, type Finding, type FindingStatus, type Suppression } from "../lib/security";
+import { KINDS, STATUS_LABELS, alertOnFindingHref, findingLabel, kindLabel, securityApi, type Finding, type IntelDb, type FindingStatus, type Suppression } from "../lib/security";
 import { DataTable, type Column } from "../components/DataTable";
 import { Drawer } from "../components/Modal";
 import { Panel } from "../components/Panel";
@@ -142,6 +142,12 @@ export function FindingActions({ finding, onTimeline, onBlock }: { finding: Find
             <ShieldCheck size={14} />
             Ignore this IP
           </button>
+        )}
+        {can("edit") && (
+          <a className="btn" href={alertOnFindingHref(finding)} title="Opens a new alert rule for findings like this one, to send to your channels">
+            <Bell size={14} />
+            Alert on this
+          </a>
         )}
         {can("edit") && (finding.ip || finding.actor) && (
           <button type="button" className="btn" onClick={() => setSuppressing(!suppressing)} aria-expanded={suppressing}>
@@ -445,12 +451,26 @@ export function IntelPanel() {
   const [refresh, setRefresh] = useState(0);
   const q = useQuery(`sec-intel-${refresh}`, (signal) => securityApi.intel(refresh > 0, signal));
   const d = q.data;
-  const db = (label: string, v: { path: string; open: boolean; error: string } | undefined) => (
+  const db = (label: string, v: IntelDb | undefined) => (
     <>
       <dt>{label}</dt>
       <dd>
-        {!v?.path ? <span className="dim">Not set</span> : v.open ? "In use" : <span className="flag bad">{v.error || "Couldn't open"}</span>}
+        {!v?.path ? (
+          <span className="dim">Not set</span>
+        ) : v.open ? (
+          "In use"
+        ) : v.downloading ? (
+          "Downloading…"
+        ) : v.error || v.fetch_error ? (
+          <span className="flag bad">{v.error || v.fetch_error}</span>
+        ) : v.source === "url" ? (
+          <span className="dim">Waiting to download</span>
+        ) : (
+          <span className="flag bad">Couldn't open</span>
+        )}
         {v?.path && <div className="dim mono">{v.path}</div>}
+        {v?.open && v.fetch_error && <div className="dim">Last refresh failed: {v.fetch_error}</div>}
+        {v?.updated && <div className="dim">Downloaded {formatLogTime(v.updated)}</div>}
       </dd>
     </>
   );
@@ -467,7 +487,7 @@ export function IntelPanel() {
         can("admin") ? (
           <button type="button" className="btn ghost sm" onClick={() => setRefresh((n) => n + 1)}>
             <RefreshCw size={14} />
-            Fetch blocklists now
+            Fetch now
           </button>
         ) : undefined
       }

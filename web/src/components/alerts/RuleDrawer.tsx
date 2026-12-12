@@ -53,7 +53,7 @@ function blank(meta: AlertsMeta): RuleInput {
   };
 }
 
-/** A new rule from a link such as #/alerts?metric=edge_error_rate&service=shop&callee=stock. */
+/** A new rule from a link such as #/alerts?metric=edge_error_rate&service=shop&callee=stock; name and severity are optional. */
 export function ruleFromLink(meta: AlertsMeta, p: URLSearchParams): RuleInput | null {
   const m = meta.metrics.find((x) => x.id === p.get("metric"));
   if (!m) return null;
@@ -64,7 +64,12 @@ export function ruleFromLink(meta: AlertsMeta, p: URLSearchParams): RuleInput | 
   }
   const b = blank(meta);
   const where = scope.service !== undefined && scope.callee !== undefined ? `${scope.service || "unnamed service"} → ${scope.callee}` : "";
-  return { ...b, name: where ? `${m.label}: ${where}` : m.label, spec: { ...b.spec, metric: m.id, op: m.op, threshold: m.threshold, scope } };
+  const name = (p.get("name") ?? "").trim().slice(0, 120);
+  const sev = p.get("severity");
+  const severity: Severity = sev === "info" || sev === "warning" || sev === "critical" ? sev : b.severity;
+  // Findings arrive in bursts, so look back a little further than the default.
+  const window = m.group === "security" ? "15m" : b.spec.window;
+  return { ...b, severity, name: name || (where ? `${m.label}: ${where}` : m.label), spec: { ...b.spec, metric: m.id, op: m.op, threshold: m.threshold, scope, window } };
 }
 
 export function ruleInputOf(r: RuleView): RuleInput {
@@ -108,6 +113,7 @@ export function RuleDrawer({ meta, channels, rules, rule, initial, onClose, onSa
   const [labelsText, setLabelsText] = useState(() => labelPairs(form.spec.labels).join(", "));
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState("");
+  const [preset, setPreset] = useState("");
   const [preview, setPreview] = useState<PreviewResponse | null>(null);
   const [previewErr, setPreviewErr] = useState("");
   const [previewing, setPreviewing] = useState(false);
@@ -212,6 +218,7 @@ export function RuleDrawer({ meta, channels, rules, rule, initial, onClose, onSa
 
   const applyPreset = (id: string) => {
     const p = RULE_PRESETS.find((x) => x.id === id);
+    setPreset(id);
     if (!p) return;
     setForm((f) => ({ ...f, kind: p.kind ?? "threshold", name: f.name || p.name, severity: p.severity, runbook: f.runbook || p.runbook || "", spec: { ...p.spec, scope: { ...p.spec.scope } } }));
   };
@@ -260,7 +267,7 @@ export function RuleDrawer({ meta, channels, rules, rule, initial, onClose, onSa
         {!rule && (
           <div className="field">
             <span>Start from a preset</span>
-            <Select label="Preset" value="" options={[{ value: "", label: "Blank rule" }, ...presetOptions]} onChange={applyPreset} align="left" />
+            <Select label="Preset" value={preset} options={[{ value: "", label: "Blank rule" }, ...presetOptions]} onChange={applyPreset} align="left" />
             <p className="al-hint">{presetOptions.length} presets for requests, errors, hosts, uptime, browsers, dependencies, security and containers. Each fills the form; change anything before saving.</p>
           </div>
         )}

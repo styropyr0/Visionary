@@ -160,6 +160,7 @@ func (s *Server) securityTriageRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/security/accounts/{account}", s.authed(s.handleAccountTimeline))
 	mux.Handle("GET /api/security/ip/{ip}", s.authed(s.handleIPInfo))
 	mux.Handle("GET /api/security/intel", s.authed(s.handleIntelStatus))
+	mux.Handle("POST /api/security/regions/check", s.authed(s.handleRegionCheck))
 	mux.Handle("GET /api/security/audit/export", s.authed(s.handleAuditExport))
 	mux.Handle("POST /api/security/audit/verify", s.authed(s.handleAuditVerify))
 }

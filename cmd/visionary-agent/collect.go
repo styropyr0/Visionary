@@ -66,9 +66,7 @@ func newAgent(cfg config, logger *slog.Logger) *agent {
 	if cfg.storageEvery > 0 {
 		a.storage = &storageScanner{a: a, every: cfg.storageEvery}
 	}
-	if len(cfg.databases) > 0 {
-		a.dbs = newDBCollector(a, cfg.databases)
-	}
+	a.dbs = newDBCollector(a, cfg.databases)
 	if len(cfg.queues) > 0 {
 		a.queues = newQueueCollector(a, cfg.queues)
 	}

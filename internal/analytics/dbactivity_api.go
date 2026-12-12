@@ -16,6 +16,8 @@ import (
 
 func (s *Server) dbActivityRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/databases", s.authed(s.handleDatabases))
+	s.dbConnRoutes(mux)
+	mux.Handle("GET /api/databases/errors", s.authed(s.handleDBErrors))
 	mux.Handle("GET /api/databases/sessions", s.authed(s.handleDBSessions))
 	mux.Handle("GET /api/databases/statements", s.authed(s.handleDBStatements))
 	mux.Handle("GET /api/databases/panels/{panel}", s.authed(s.handleDBPanel))

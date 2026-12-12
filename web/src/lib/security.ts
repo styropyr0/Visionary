@@ -95,9 +95,20 @@ export interface AccountTimeline {
   known: { kind: string; value: string; first_seen: string; last_seen: string; hits: number }[] | null;
 }
 
+export interface IntelDb {
+  path: string;
+  open: boolean;
+  error: string;
+  /** "url" when the server downloads it. */
+  source?: string;
+  downloading?: boolean;
+  fetch_error?: string;
+  updated?: string;
+}
+
 export interface IntelStatus {
-  city: { path: string; open: boolean; error: string };
-  asn: { path: string; open: boolean; error: string };
+  city: IntelDb;
+  asn: IntelDb;
   blocklists: { url: string; name: string; entries: number; error?: string; fetched?: string }[] | null;
   fetched?: string;
 }
@@ -444,6 +455,14 @@ export function useSecurityPanel(name: string, from?: Date, to?: Date) {
   const f = from ?? resolved.from;
   const t = to ?? resolved.to;
   return useQuery<Result>(`sec-${name}?${f.toISOString()}-${t.toISOString()}#${tick}`, (signal) => securityApi.panel(name, f, t, signal));
+}
+
+/** A link that opens a new alert rule for findings like this one: its kind, at least its severity, and its host. */
+export function alertOnFindingHref(f: Pick<Finding, "source" | "kind" | "severity" | "host" | "detail">): string {
+  const p = new URLSearchParams({ metric: "security_events", event_kind: f.kind, event_severity: f.severity, name: `Security: ${findingLabel(f)}`, severity: f.severity });
+  if (f.host) p.set("host", f.host);
+  if (f.source === "api" || f.source === "host" || f.source === "rule") p.set("source", f.source);
+  return `#/alerts?${p}`;
 }
 
 export function findingLabel(f: Pick<Finding, "source" | "kind" | "detail">): string {

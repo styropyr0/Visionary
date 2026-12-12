@@ -19,6 +19,7 @@ interface ModalProps {
   children: ReactNode;
   footer?: ReactNode;
   narrow?: boolean;
+  wide?: boolean;
 }
 
 // A modal can open over a drawer: Escape closes only the modal
@@ -34,12 +35,12 @@ function useModalEscape(onClose: () => void) {
   }, [onClose]);
 }
 
-export function Modal({ title, onClose, children, footer, narrow }: ModalProps) {
+export function Modal({ title, onClose, children, footer, narrow, wide }: ModalProps) {
   useModalEscape(onClose);
   return createPortal(
     <>
       <div className="scrim" onClick={onClose} />
-      <div className={`modal ${narrow ? "narrow" : ""}`} role="dialog" aria-modal="true" aria-label={title}>
+      <div className={`modal ${narrow ? "narrow" : ""} ${wide ? "wide" : ""}`} role="dialog" aria-modal="true" aria-label={title}>
         <div className="modal-head">
           <h2>{title}</h2>
           <button type="button" className="icon-btn" style={{ marginLeft: "auto" }} onClick={onClose} aria-label="Close">

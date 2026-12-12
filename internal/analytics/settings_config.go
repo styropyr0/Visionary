@@ -29,6 +29,7 @@ const (
 	confBool     confKind = "bool"
 	confDuration confKind = "duration"
 	confChoice   confKind = "choice"
+	confRegions  confKind = "regions" // areas drawn on a map, stored as JSON
 )
 
 // confDef is one setting, named by its key.
@@ -99,6 +100,7 @@ var confDefs = []confDef{
 	{Key: "trusted_proxy_ranges", Group: "sessions", Label: "Public proxy ranges", Help: "Comma-separated addresses or CIDR ranges of proxies in front of Visionary that have public addresses, such as Cloudflare's. Private addresses are always taken as proxies. Without this, a CDN in front of another proxy is seen as the client.", Kind: confText},
 	{Key: "secure_cookie", Group: "sessions", Label: "Secure cookie", Help: "auto sets it on HTTPS requests.", Kind: confChoice, Choices: []string{"auto", "true", "false"}, Default: "auto"},
 	{Key: "portal_allow_ips", Group: "sessions", Label: "Allow Visionary only from", Help: "Comma-separated addresses or CIDR ranges. Empty allows every address; the server's own machine is always allowed, so you can't lock yourself out.", Kind: confText},
+	{Key: "portal_regions", Group: "sessions", Label: "Allow Visionary only in these regions", Help: "Areas drawn on a map. An address is placed by the location database on the server, so only a VPN or proxy can pass for another place. Needs a location database under Threat intelligence. Addresses allowed above, the server itself and private addresses always get in. Empty allows every place.", Kind: confRegions},
 	{Key: "portal_require_2fa", Group: "sessions", Label: "Require two-step sign-in", Help: "Accounts mode: everyone must set up an authenticator app before using Visionary.", Kind: confBool, Default: "false"},
 
 	{Key: "smtp_host", Group: "email", Label: "SMTP host", Kind: confText},
@@ -161,8 +163,8 @@ var confDefs = []confDef{
 	{Key: "security_otp_routes", Group: "security_abuse", Label: "Code-sending routes", Help: "Comma-separated words or routes; empty matches otp, send-code, verify, magic-link, resend and sms.", Kind: confText, Restart: true},
 	{Key: "security_otp_max", Group: "security_abuse", Label: "Codes sent from one IP", Kind: confInt, Default: "10", Min: 1, Restart: true},
 
-	{Key: "geoip_city_db", Group: "security_intel", Label: "Location database", Help: "Path on the server to a GeoLite2-City or DB-IP City Lite .mmdb file. Adds places to findings and turns on the new-location and impossible-travel checks.", Kind: confText},
-	{Key: "geoip_asn_db", Group: "security_intel", Label: "Network database", Help: "Path to a GeoLite2-ASN or DB-IP ASN Lite .mmdb file. Names who runs each address.", Kind: confText},
+	{Key: "geoip_city_db", Group: "security_intel", Label: "Location database", Help: "A GeoLite2-City or DB-IP City Lite .mmdb file: a path on the server, or an http(s) URL to download it from (.mmdb, .gz or MaxMind's .tar.gz). A URL is kept in a private folder on the server, checked, refreshed daily, and deleted when you change or clear it. Adds places to findings and turns on the new-location and impossible-travel checks.", Kind: confText},
+	{Key: "geoip_asn_db", Group: "security_intel", Label: "Network database", Help: "A GeoLite2-ASN or DB-IP ASN Lite .mmdb file: a path on the server, or an http(s) URL to download it from, handled the same way as the location database. Names who runs each address.", Kind: confText},
 	{Key: "security_blocklists", Group: "security_intel", Label: "Blocklist feeds", Help: "One URL per line, each a list of IP addresses or CIDR ranges, such as https://check.torproject.org/torbulkexitlist. Fetched every 6 hours; findings from listed addresses are raised one level.", Kind: confLong},
 
 	{Key: "security_osv", Group: "security_intel", Label: "Look up vulnerable packages", Help: "Sends the package names and versions your services report to osv.dev every 6 hours to find known vulnerabilities for Security → Posture. Nothing else is sent.", Kind: confBool, Default: "true"},
@@ -289,8 +291,15 @@ func (d *confDef) normalize(v string) (string, error) {
 		}
 		return "", fmt.Errorf("%s must be one of %s", d.Label, strings.Join(d.Choices, ", "))
 	}
-	if len(v) > 20000 {
+	if len(v) > 100000 {
 		return "", fmt.Errorf("%s is too long", d.Label)
+	}
+	if d.Kind == confRegions {
+		shapes, err := parseRegions(v)
+		if err != nil {
+			return "", fmt.Errorf("%s: %w", d.Label, err)
+		}
+		return canonicalRegions(shapes), nil
 	}
 	if d.Key == "security_ignore_ips" {
 		for _, p := range strings.Split(v, ",") {
@@ -404,6 +413,17 @@ func (s *Server) handlePutConfig(w http.ResponseWriter, r *http.Request) {
 		}
 		set[settingConfig+k] = val
 		changed = append(changed, k)
+	}
+	if v, ok := set[settingConfig+"portal_regions"]; ok {
+		shapes, _ := parseRegions(v)
+		allow := s.conf("portal_allow_ips")
+		if a, ok := set[settingConfig+"portal_allow_ips"]; ok {
+			allow = a
+		}
+		if err := s.checkRegionLockout(r, shapes, allow); err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
 	}
 	if err := s.writeSettings(r.Context(), set); err != nil {
 		s.fail(w, err)

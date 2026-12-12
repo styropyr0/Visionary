@@ -234,6 +234,7 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 	}
 	if a.dbs != nil {
 		a.dbs.run(ctx)
+		go a.dbs.pollConfig(ctx)
 	}
 	if a.queues != nil {
 		a.queues.run(ctx)

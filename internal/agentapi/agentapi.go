@@ -128,6 +128,8 @@ type Database struct {
 	Samples    []DBSample    `json:"samples,omitempty"`
 	Sessions   []DBSession   `json:"sessions,omitempty"`
 	Statements []DBStatement `json:"statements,omitempty"`
+	// Errors are what the server wrote to its error log since the previous report.
+	Errors []DBError `json:"errors,omitempty"`
 }
 
 // DBColumns are the values a DBSample may carry, the db_stats columns after

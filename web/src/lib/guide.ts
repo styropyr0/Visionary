@@ -414,12 +414,16 @@ export const GUIDE: GuideSection[] = [
     intro: "What runs inside your PostgreSQL and MySQL servers right now, who blocks whom, and which statements take the time.",
     steps: [
       {
-        title: "Connect a database",
-        text: "Create a monitoring user (`GRANT pg_monitor` on PostgreSQL; `PROCESS` and `SELECT ON performance_schema.*` on MySQL), then give the host agent its URL in `VISIONARY_AGENT_DATABASES`, for example `postgres://visionary:…@db1:5432/app?name=main`. **Help** has the full grants. The agent only reads statistics views, and replaces values in statements with `?` before sending.",
+        title: "Connect databases",
+        text: "Create a monitoring user (`GRANT pg_monitor` on PostgreSQL; `PROCESS` and `SELECT ON performance_schema.*` on MySQL), then choose **Add database**, pick the agent host and paste its URL, for example `postgres://visionary:…@localhost:5432/app`. Add as many as you like. The **agent** connects, from the machine it runs on, so the database needs no public address, but the URL must work from that machine: `localhost` or a unix socket (`?socket=…`) when the agent is on the database server, a private address from another machine, or a service name when the agent shares its Docker network. Inside a container `localhost` is the container itself. Passwords are stored encrypted and never shown again. You can also set `VISIONARY_AGENT_DATABASES` on the agent. **Help** has the full grants. Values in statements are replaced with `?` before they leave the agent.",
+      },
+      {
+        title: "Find and fix errors",
+        text: "**Errors** gathers failed queries from your apps, database errors in your app logs and the database server's own error log, and groups repeats into one row. Filter by kind (migration, missing table or column, type, constraint, syntax, permission, lock, timeout, connection) or source, and open a row for what usually fixes it, the failing statement and the latest occurrences. To include the server's own log, set its path under **Add database**; MySQL is found automatically.",
       },
       {
         title: "Find what is stuck",
-        text: "**Running now** lists every session running a statement or idle in a transaction, longest first. When sessions wait on a lock, **Blocking** shows the chain: the session with the lock icon holds what the ones under it wait for. Alerts has presets for a query running over 5 minutes, sessions blocked on locks, idle transactions and connections near the limit.",
+        text: "**Running now** lists every session running a statement or idle in a transaction, longest first. Click a row to open the full statement, who ran it, what it waits on and how long it has run. When sessions wait on a lock, **Blocking** shows the chain: the session with the lock icon holds what the ones under it wait for. Alerts has presets for a query running over 5 minutes, sessions blocked on locks, idle transactions and connections near the limit.",
       },
       {
         title: "Find the expensive statements",
@@ -789,7 +793,7 @@ export const GUIDE: GuideSection[] = [
       },
       {
         title: "Stop a false alarm",
-        text: "**Don't flag this again** stops that kind of finding for the IP or the account, forever or for a while, and marks the finding a false positive. **Not flagged** lists these rules; add one there by hand or remove one to start flagging again.",
+        text: "**Alert on this** opens a new alert rule for findings like it (same kind, at least its severity, its host), ready to point at your channels, so you hear about the next one without watching the page. **Don't flag this again** stops that kind of finding for the IP or the account, forever or for a while, and marks the finding a false positive. **Not flagged** lists these rules; add one there by hand or remove one to start flagging again.",
       },
       {
         title: "Turn on detection rules",
@@ -825,11 +829,11 @@ export const GUIDE: GuideSection[] = [
       },
       {
         title: "Add places and blocklists",
-        text: "In **Settings → Server → Threat intelligence**, point **Location database** at a GeoLite2-City or DB-IP City Lite `.mmdb` file on the server to get places on findings and the new-location and impossible-travel checks, and **Network database** at an ASN file to name who runs each address. **Blocklist feeds** takes URLs of IP lists, such as `https://check.torproject.org/torbulkexitlist`; findings from listed addresses go up one level. **Threat intelligence** on the Security page shows whether they loaded.",
+        text: "In **Settings → Server → Threat intelligence**, point **Location database** at a GeoLite2-City or DB-IP City Lite `.mmdb` file to get places on findings and the new-location and impossible-travel checks, and **Network database** at an ASN file to name who runs each address. Each takes a path on the server or a URL: a URL is downloaded into a private folder on the server (`VISIONARY_DATA_DIR/geoip`, else the user cache folder), checked before it is used, refreshed daily, and deleted when you change or clear it; a wrong or damaged download never replaces a working file. **Blocklist feeds** takes URLs of IP lists, such as `https://check.torproject.org/torbulkexitlist`; findings from listed addresses go up one level. **Threat intelligence** on the Security page shows whether they loaded.",
       },
       {
         title: "Protect Visionary itself",
-        text: "**Settings → Server → Sessions**: **Allow Visionary only from** limits the dashboard to your addresses (SDKs, OpenTelemetry, the host agent and the status page keep working), and **Require two-step sign-in** makes everyone with a Visionary account use an authenticator app. Each person sets theirs up under **Settings → Members & roles → Two-step sign-in**. Failed sign-ins to Visionary, secrets shown and role changes appear as findings, so alerts can tell you.",
+        text: "**Settings → Server → Sessions**: **Allow Visionary only from** limits the dashboard to your addresses (SDKs, OpenTelemetry, the host agent and the status page keep working). **Allow Visionary only in these regions** opens a world map where you draw areas and circles; an address counts as inside when the location database on the server (set under Threat intelligence) places it there, never by anything the browser says, so only a VPN or proxy that exits in a region gets past. The server itself, private addresses and anything under Allow Visionary only from always get in, and saving is refused if it would lock you out. **Try another address** in the map shows where an address lands. An address the database can't place, or places only roughly, counts as outside. **Require two-step sign-in** makes everyone with a Visionary account use an authenticator app. Each person sets theirs up under **Settings → Members & roles → Two-step sign-in**. Failed sign-ins to Visionary, secrets shown and role changes appear as findings, so alerts can tell you.",
       },
       {
         title: "Export the audit log",

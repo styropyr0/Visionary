@@ -42,7 +42,7 @@ export function StatTile({ label, value, description, delta, deltaLabel, upIs, s
         </div>
         <div className={`stat-delta ${tone}`}>
           {footer && delta === null ? (
-            <span className="vs" style={{ marginLeft: 0 }}>
+            <span className="vs" style={{ marginLeft: 0 }} title={footer}>
               {footer}
             </span>
           ) : delta === null ? (

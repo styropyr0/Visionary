@@ -425,7 +425,9 @@ OTEL_SERVICE_NAME=my-api</code></pre>
 <p>While the server is unreachable it keeps up to an hour of reports and retries.</p>
 
 <h3>Databases</h3>
-<p>Set <code>VISIONARY_AGENT_DATABASES</code> to <code>postgres://</code> or <code>mysql://</code> URLs of a read-only monitoring user, and the agent reports sessions, locks and statement statistics.</p>
+<p>The agent reports sessions, locks and statement statistics for PostgreSQL and MySQL, using a read-only monitoring user. Add databases in <span class="nav">System → Databases → Add database</span>, or set <code>VISIONARY_AGENT_DATABASES</code> to their <code>postgres://</code> or <code>mysql://</code> URLs.</p>
+<p>The agent opens the connection, not the server, so the address must work from the host you pick: <code>localhost</code> there, a private IP, a Docker service name on the agent's network, or a unix socket (<code>?socket=</code>). Passwords are stored encrypted and never shown again.</p>
+<p>The <b>Errors</b> section on the Databases page gathers failed queries from your apps, database errors in your app logs and the server's own error log, and groups repeats by what went wrong (migration, missing table or column, type, constraint, syntax, access, lock, connection). Open a group in the side panel for what usually fixes it, the failing statement and the latest occurrences. Set the error log path when adding a database; MySQL's is found automatically. Click any session in <b>Running now</b> or <b>Long-running</b> to see its full statement, waits and blockers.</p>
 
 <h3>Message brokers</h3>
 <p>The agent reads your brokers' own statistics for the <b>Queues</b> page: each queue's waiting, in-progress, scheduled and dead messages, consumers, rates in and out, its oldest message, and each broker's health.</p>
@@ -678,7 +680,8 @@ visionary.init({ explain: [visionary.explainWith(pool)] });         <span class=
   <li><b>Block an address</b> in the host firewall through the agent, in every server SDK, or both, for a while or until you lift it.</li>
   <li>Click any address for one timeline of what it did: requests, SSH logins, sudo by whoever logged in from it, log lines and Visionary sign-ins.</li>
   <li><b>End sessions</b> calls your own webhook (<span class="nav">Settings → Server → Response</span>), signed with HMAC-SHA256 when a secret is set.</li>
-  <li>Location and network databases (GeoLite2 or DB-IP <code>.mmdb</code>) and blocklist feeds are optional, in <span class="nav">Settings → Server → Threat intelligence</span>.</li>
+  <li>Location and network databases (GeoLite2 or DB-IP <code>.mmdb</code>) and blocklist feeds are optional, in <span class="nav">Settings → Server → Threat intelligence</span>. Each takes a file path or a download URL; a URL is fetched, kept in the server's data folder, refreshed daily and the old file deleted when the URL changes.</li>
+  <li><b>Alert on this</b>, on a finding, opens a new alert rule for that kind of finding.</li>
   <li><code>GET /api/security/audit/export</code> streams a hash-chained, signed audit log.</li>
 </ul>
 
@@ -691,7 +694,7 @@ visionary.init({ explain: [visionary.explainWith(pool)] });         <span class=
   <li><b>Your API's own login</b>, by password or one-time code, with your roles mapped to Visionary's (<code>ADMIN=admin,*=viewer</code>).</li>
   <li><b>Single sign-on</b> with OpenID Connect or SAML, next to the above, with SCIM provisioning.</li>
 </ul>
-<p>Two-step sign-in and an IP allow list are in <span class="nav">Settings → Server → Sessions</span>.</p>
+<p>Two-step sign-in, an IP allow list and <b>allowed regions</b> are in <span class="nav">Settings → Server → Sessions</span>. Allowed regions are circles and areas drawn on a map; an address outside them is refused. The server's own address and private networks always get in, and a region check needs a location database.</p>
 
 <h2>Roles</h2>
 <table>

@@ -1,0 +1,191 @@
+.modal.wide {
+  width: min(1100px, calc(100vw - 32px));
+}
+
+.region {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.region-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.region-tools .segmented button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.region-zoom {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.region-map {
+  position: relative;
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
+.region-svg {
+  display: block;
+  width: 100%;
+  aspect-ratio: 2 / 1;
+  max-height: 46vh;
+  touch-action: none;
+  user-select: none;
+}
+
+.region-svg.tool-area,
+.region-svg.tool-circle {
+  cursor: crosshair;
+}
+
+.region-svg.tool-move {
+  cursor: grab;
+}
+
+.region-sea {
+  fill: var(--surface-2);
+}
+
+.region-grid {
+  stroke: var(--grid);
+  stroke-width: 1;
+}
+
+.region-land {
+  fill: var(--surface-3);
+  stroke: var(--axis);
+  stroke-width: 1;
+}
+
+.region-area {
+  fill: var(--accent-wash);
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+
+.region-area.draft {
+  stroke-dasharray: 5 4;
+}
+
+.region-draft {
+  fill: none;
+  stroke: var(--accent-strong);
+  stroke-width: 2;
+  stroke-dasharray: 5 4;
+}
+
+.region-dot {
+  fill: var(--surface-1);
+  stroke: var(--accent-strong);
+}
+
+.region-dot.first {
+  fill: var(--accent-strong);
+}
+
+.region-me circle:first-child {
+  fill: var(--good);
+}
+
+.region-me.out circle:first-child {
+  fill: var(--critical);
+}
+
+.region-me .ring {
+  fill: none;
+  stroke: var(--good);
+  stroke-width: 1.5;
+  opacity: 0.6;
+}
+
+.region-me.out .ring {
+  stroke: var(--critical);
+}
+
+.region-hint,
+.region-coords {
+  position: absolute;
+  bottom: 8px;
+  padding: 3px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-1);
+  font-size: 12px;
+  pointer-events: none;
+}
+
+.region-hint {
+  left: 8px;
+}
+
+.region-coords {
+  right: 8px;
+}
+
+.region-verdict {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+
+.region-verdict.ok strong {
+  color: var(--good-text);
+}
+
+.region-verdict.out strong {
+  color: var(--critical-text);
+}
+
+.region-test {
+  display: flex;
+  gap: 6px;
+}
+
+.region-test .input {
+  width: 260px;
+}
+
+.region-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.region-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.region-list .input {
+  flex: 1;
+  max-width: 320px;
+}
+
+.region-note {
+  margin: 0;
+  font-size: 12px;
+}
+
+.region-foot {
+  margin-right: auto;
+}
