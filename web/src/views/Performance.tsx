@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { ConnectCard } from "../components/ConnectCard";
 import { useConnected } from "../lib/meta";
 import { api, rangeQuery, type Meta, type Result, type StatsResponse, type Viz } from "../lib/api";
-import { formatBytes, formatCount, formatMs, formatPercent, toNumber } from "../lib/format";
+import { formatBytes, formatCount, formatMs, formatBudgetUsed, formatGoodShare, formatPercent, toNumber } from "../lib/format";
 import { useApp } from "../lib/state";
 import { useQuery } from "../lib/useQuery";
 import { previousLabel } from "../lib/time";
@@ -82,7 +82,8 @@ export function Performance({ meta }: { meta?: Meta }) {
   // Error budget: the share of requests allowed to miss the target.
   const allowed = 100 - target;
   const missed = cur && cur.requests > 0 ? 100 - (cur.good_percent ?? 100) : null;
-  const budgetLeft = missed === null ? null : Math.max(0, 100 - (100 * missed) / allowed);
+  const budgetUsed = missed === null ? null : (100 * missed) / allowed;
+  const allowedText = `${Number(allowed.toFixed(3))}%`;
 
   const sparks = useMemo(
     () => ({
@@ -138,7 +139,7 @@ export function Performance({ meta }: { meta?: Meta }) {
           <StatTile
             label={`Within ${formatMs(apdexMs)}`}
             description={`Share of requests that succeeded within ${formatMs(apdexMs)}. The SLO target is ${target}% (Settings → Thresholds).`}
-            value={cur?.good_percent != null ? formatPercent(cur.good_percent) : "—"}
+            value={cur?.good_percent != null ? formatGoodShare(cur.good_percent) : "—"}
             delta={delta("good_percent")}
             deltaLabel={prevLbl}
             upIs="good"
@@ -146,14 +147,14 @@ export function Performance({ meta }: { meta?: Meta }) {
             loading={summary.loading}
           />
           <StatTile
-            label="Error budget left"
-            description={`With a ${target}% target, ${allowed.toFixed(allowed < 1 ? 1 : 0)}% of requests may be slow or fail. This is how much of that allowance is unused in the range.`}
-            value={budgetLeft === null ? "—" : formatPercent(budgetLeft)}
+            label="Error budget used"
+            description={`With a ${target}% target, ${allowedText} of requests may be slow or fail. This is how much of that allowance the selected range used; over 100% misses the target. SLOs in Alerts measure the last 30 days instead.`}
+            value={budgetUsed === null ? "—" : formatBudgetUsed(budgetUsed)}
             delta={null}
             deltaLabel=""
-            upIs="good"
+            upIs="bad"
             loading={summary.loading}
-            footer={missed === null ? undefined : `${formatPercent(missed)} missed · target ${target}%`}
+            footer={missed === null ? undefined : `${formatPercent(missed)} of ${allowedText} allowed`}
           />
           <StatTile
             label="p95 latency"

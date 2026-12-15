@@ -242,6 +242,8 @@ export interface SLOStatus {
   value: number;
   threshold: number;
   budget_at: string;
+  /** First request counted, when there is less than 30 days of data. */
+  since?: string;
 }
 
 export interface SLOItem {
@@ -509,7 +511,7 @@ export function describeCondition(rule: AlertRule, metrics: MetricDef[]): string
     .filter(Boolean)
     .join(", ");
   const scoped = where ? ` · ${where}` : "";
-  if (rule.kind === "slo") return `${rule.spec.target}% within the Apdex threshold over 30 days${scoped}`;
+  if (rule.kind === "slo") return `Target: ${rule.spec.target}% of requests good over 30 days${scoped}`;
   if (rule.kind === "anomaly") return `${m?.label ?? rule.spec.metric} unusual for this time of week, ${rule.spec.sensitivity ?? "medium"} sensitivity, ${rule.spec.window} window${scoped}`;
   const label = rule.spec.metric === "custom" ? "Custom SQL" : (m?.label ?? rule.spec.metric);
   const unit = ruleUnit(rule, metrics);

@@ -39,6 +39,19 @@ export function formatPercent(n: number): string {
   return `${n.toFixed(Math.abs(n) >= 10 ? 1 : 2)}%`;
 }
 
+/** A share of good requests, cut rather than rounded so 99.96% never reads as 100%. */
+export function formatGoodShare(n: number, decimals = 2): string {
+  const f = 10 ** decimals;
+  return `${(Math.floor(n * f + 1e-6) / f).toFixed(decimals)}%`;
+}
+
+/** Error budget used, in percent. Never rounds onto or across 100%. */
+export function formatBudgetUsed(n: number): string {
+  if (n > 0 && n < 0.1) return "<0.1%";
+  const v = n < 100 ? Math.floor(n * 10 + 1e-6) / 10 : Math.ceil(n * 10 - 1e-6) / 10;
+  return `${v.toLocaleString("en-US", { maximumFractionDigits: v >= 1000 ? 0 : 1 })}%`;
+}
+
 export function formatBytes(n: number): string {
   const units = ["B", "KB", "MB", "GB"];
   let i = 0;

@@ -639,6 +639,10 @@ export const GUIDE: GuideSection[] = [
         text: "Under **When data stops, flapping and resolving**, decide what missing data means and whether to say when it resolves. **Escalation** adds channels after a delay, **Message** sets the title and mentions, and **Depends on** holds it back while another rule fires.",
       },
       {
+        title: "Read an SLO",
+        text: "**SLOs** shows, for each burn rate rule, the share of good requests over 30 days against its target and how much of the error budget is used; over 100% means the target is missed. The burn rate alert is separate: it fires when the budget is being used too fast right now, so it can be OK while the target is already missed.",
+      },
+      {
         title: "Acknowledge what you are handling",
         text: "When a rule fires, click its double check mark and **Acknowledge**, with an optional note. Reminders and escalation stop, and the channels that were told hear who took it.",
         shot: "alerts-ack",

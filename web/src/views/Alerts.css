@@ -501,6 +501,9 @@ table.al-rules td.al-rule-cell {
 }
 
 .al-budget-tone {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   margin-left: auto;
   font-size: 12px;
   font-weight: 500;
@@ -509,7 +512,24 @@ table.al-rules td.al-rule-cell {
 .al-budget-tone.good { color: var(--good-text); }
 .al-budget-tone.warning { color: var(--warning-text); }
 .al-budget-tone.critical { color: var(--critical-text); }
-.al-budget-tone.idle { color: var(--text-3); }
+
+.al-budget-used {
+  margin: 0;
+  color: var(--text-1);
+}
+
+.al-burn-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.al-burn-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-weight: 500;
+}
 
 .al-budget-track {
   height: 8px;

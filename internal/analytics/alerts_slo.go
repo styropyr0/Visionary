@@ -39,6 +39,7 @@ type sloStatus struct {
 	Value           float64            `json:"value"`
 	Threshold       float64            `json:"threshold"`
 	BudgetAt        string             `json:"budget_at"`
+	Since           string             `json:"since,omitempty"` // first request counted, when the data is younger than 30 days
 }
 
 func sloTarget(sp ruleSpec, def float64) float64 {
@@ -100,29 +101,35 @@ func (s *Server) sloStatus(ctx context.Context, r alertRule, now time.Time) (*sl
 		st.Threshold = slow.Rate
 	}
 
-	total, nbad, at, err := s.alertEngine().sloBudget(ctx, r, now, scope, sargs)
+	b, err := s.alertEngine().sloBudget(ctx, r, now, scope, sargs)
 	if err != nil {
 		return nil, err
 	}
-	st.Total30d, st.Bad30d, st.BudgetAt = total, nbad, at
-	if total > 0 && budget > 0 {
-		st.BudgetRemaining = ptr(1 - float64(nbad)/(float64(total)*budget))
+	st.Total30d, st.Bad30d, st.BudgetAt, st.Since = b.total, b.bad, b.at.Format(tsLayout), b.since
+	if b.total > 0 && budget > 0 {
+		st.BudgetRemaining = ptr(1 - float64(b.bad)/(float64(b.total)*budget))
 	}
 	return st, nil
 }
 
 // sloBudgetQuery counts the 30-day period. It is the expensive part, so the
 // engine caches it for a few minutes.
-func (s *Server) sloBudgetQuery(ctx context.Context, now time.Time, scope string, sargs []any) (int64, int64, error) {
+func (s *Server) sloBudgetQuery(ctx context.Context, now time.Time, scope string, sargs []any) (cachedBudget, error) {
+	b := cachedBudget{at: now}
 	args := append([]any{now.Add(-sloPeriod).UTC().Format(tsLayout), now.UTC().Format(tsLayout)}, sargs...)
-	res, err := s.db.Query(ctx, `SELECT COUNT(*), `+countIf(s.sloBad())+` FROM api_logs WHERE created_at >= ? AND created_at < ?`+scope, args...)
+	res, err := s.db.Query(ctx, `SELECT COUNT(*), `+countIf(s.sloBad())+`, MIN(created_at) FROM api_logs WHERE created_at >= ? AND created_at < ?`+scope, args...)
 	if err != nil {
-		return 0, 0, err
+		return b, err
 	}
-	if len(res.Rows) != 1 || len(res.Rows[0]) != 2 {
-		return 0, 0, nil
+	if len(res.Rows) != 1 || len(res.Rows[0]) != 3 {
+		return b, nil
 	}
-	return toInt(res.Rows[0][0]), toInt(res.Rows[0][1]), nil
+	row := res.Rows[0]
+	b.total, b.bad = toInt(row[0]), toInt(row[1])
+	if first := toString(row[2]); b.total > 0 && first > now.Add(24*time.Hour-sloPeriod).UTC().Format(tsLayout) {
+		b.since = first
+	}
+	return b, nil
 }
 
 func (s *Server) observeSLO(ctx context.Context, r alertRule, now time.Time) ([]observation, error) {
@@ -135,6 +142,9 @@ func (s *Server) observeSLO(ctx context.Context, r alertRule, now time.Time) ([]
 	left := "no traffic in 30 days"
 	if st.BudgetRemaining != nil {
 		left = fmt.Sprintf("%.1f%% of the 30-day error budget left", 100**st.BudgetRemaining)
+		if *st.BudgetRemaining <= 0 {
+			left = fmt.Sprintf("the 30-day error budget is used up (%.0f%% used)", 100*(1-*st.BudgetRemaining))
+		}
 	}
 	if st.Breach {
 		days := ""

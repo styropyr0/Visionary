@@ -50,6 +50,7 @@ type alertEngine struct {
 
 type cachedBudget struct {
 	total, bad int64
+	since      string
 	at         time.Time
 }
 
@@ -621,24 +622,24 @@ func (e *alertEngine) knownInstances(ctx context.Context, now time.Time) ([]inst
 }
 
 // sloBudget returns the 30-day totals for an SLO scope, cached five minutes.
-func (e *alertEngine) sloBudget(ctx context.Context, r alertRule, now time.Time, scope string, sargs []any) (int64, int64, string, error) {
-	key := fmt.Sprint(r.Spec.Scope, r.Spec.Target, scopeFrom(ctx).key())
+func (e *alertEngine) sloBudget(ctx context.Context, r alertRule, now time.Time, scope string, sargs []any) (cachedBudget, error) {
+	key := fmt.Sprint(r.Spec.Scope, e.s.sloBad(), scopeFrom(ctx).key())
 	e.mu.Lock()
 	c, ok := e.budgets[key]
 	e.mu.Unlock()
 	if ok && now.Sub(c.at) < 5*time.Minute {
-		return c.total, c.bad, c.at.Format(tsLayout), nil
+		return c, nil
 	}
-	total, bad, err := e.s.sloBudgetQuery(ctx, now, scope, sargs)
+	b, err := e.s.sloBudgetQuery(ctx, now, scope, sargs)
 	if err != nil {
-		return 0, 0, "", err
+		return b, err
 	}
-	if total > 0 {
+	if b.total > 0 {
 		e.mu.Lock()
-		e.budgets[key] = cachedBudget{total: total, bad: bad, at: now}
+		e.budgets[key] = b
 		e.mu.Unlock()
 	}
-	return total, bad, now.Format(tsLayout), nil
+	return b, nil
 }
 
 // digestTZ is where weekly digests are scheduled: the zone in Settings →
