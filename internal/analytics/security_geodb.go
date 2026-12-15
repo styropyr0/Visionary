@@ -212,6 +212,7 @@ func (s *Server) syncGeoDB(ctx context.Context, in *intelState, k geoKind, force
 		d.err, d.checked = "", time.Now()
 	default:
 		d.file, d.err, d.fetched, d.checked = path, "", time.Now(), time.Now()
+		in.checked = time.Time{} // lookups open the new file at once
 	}
 	in.mu.Unlock()
 

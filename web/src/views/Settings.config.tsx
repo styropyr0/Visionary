@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { AlertTriangle, ExternalLink, Eye, EyeOff, KeyRound, Map as MapIcon, PlugZap, Plus, RefreshCw, RotateCcw, RotateCw, ShieldOff, Trash2 } from "lucide-react";
 import { api } from "../lib/api";
+import { securityApi } from "../lib/security";
 import { formatRelative } from "../lib/time";
 import { useQuery } from "../lib/useQuery";
 import { Combobox } from "../components/Combobox";
@@ -625,8 +626,29 @@ function ConfRow({
         )}
         {control}
       </div>
+      {(s.key === "geoip_city_db" || s.key === "geoip_asn_db") && /^https?:\/\//i.test(s.value) && <GeoDownloadStatus which={s.key === "geoip_city_db" ? "city" : "asn"} />}
     </div>
   );
+}
+
+/** What became of a database the server downloads, under its setting; checks every 2 s until it settles. */
+function GeoDownloadStatus({ which }: { which: "city" | "asn" }) {
+  const [n, setN] = useState(0);
+  const q = useQuery(`conf-intel-${which}-${n}`, (signal) => securityApi.intel(false, signal));
+  const v = q.data?.[which];
+  const settled = !!v && !v.downloading && (v.open || !!v.error || !!v.fetch_error);
+  useEffect(() => {
+    if (settled) return;
+    const id = window.setTimeout(() => setN((x) => x + 1), 2000);
+    return () => window.clearTimeout(id);
+  }, [settled, n]);
+  if (!v) return null;
+  let text: ReactNode;
+  if (v.downloading) text = "Downloading…";
+  else if (v.error || v.fetch_error) text = <span className="flag bad">{v.error || v.fetch_error}</span>;
+  else if (v.open) text = <span>Downloaded{v.updated ? ` ${formatRelative(v.updated)}` : ""} and in use</span>;
+  else text = "Waiting to download…";
+  return <div className="dim conf-geo-status">{text}</div>;
 }
 
 // ---------- Sign-in ----------

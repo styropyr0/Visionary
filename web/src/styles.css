@@ -3011,3 +3011,9 @@ textarea.input {
   line-height: 1.5;
   resize: vertical;
 }
+
+.conf-geo-status {
+  grid-column: 1 / -1;
+  padding-top: 6px;
+  font-size: 12px;
+}

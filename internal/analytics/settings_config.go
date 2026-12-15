@@ -440,6 +440,17 @@ func (s *Server) handlePutConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.applyConfig()
+	for _, k := range changed {
+		if k == "geoip_city_db" || k == "geoip_asn_db" {
+			// Start the fetch now instead of at the loop's next tick.
+			in := s.intel()
+			in.mu.Lock()
+			in.checked = time.Time{}
+			in.mu.Unlock()
+			go s.syncGeoDBs(context.WithoutCancel(r.Context()), false)
+			break
+		}
+	}
 	s.handleConfigSettings(w, r)
 }
 
