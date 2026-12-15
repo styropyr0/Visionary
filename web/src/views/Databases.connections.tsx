@@ -49,7 +49,7 @@ export function Frame({ title, note, loading, error, actions, children }: { titl
       <header className="panel-head">
         <h3 className="panel-title">{title}</h3>
         {note && <InfoTip text={note} />}
-        <div className="panel-actions">{actions}</div>
+        {actions && <div className="panel-actions pinned">{actions}</div>}
       </header>
       <div className="panel-body">{error ? <ErrorNotice title="Could not load" error={error} /> : children}</div>
     </section>

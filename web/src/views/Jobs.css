@@ -34,9 +34,33 @@
   color: var(--warning-text);
 }
 
-.job-last-ok {
-  margin-top: 2px;
-  font-size: 12px;
+.job-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: inherit;
+}
+
+.job-tiles > .panel {
+  grid-column: auto;
+}
+
+.job-last {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.job-failed {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.job-failed b {
+  color: var(--critical-text);
+  font-weight: 600;
 }
 
 .queue-brokers {

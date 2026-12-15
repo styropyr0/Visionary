@@ -999,13 +999,6 @@ button.lg-legend-item:hover {
   gap: 4px;
   white-space: nowrap;
 }
-.lg-table.expandable .lg-row > :nth-child(1) {
-  width: 172px;
-}
-.lg-time > svg {
-  flex: none;
-  color: var(--text-3);
-}
 .lg-table.dense .lg-row {
   padding-top: 2px;
   padding-bottom: 2px;
@@ -1018,15 +1011,6 @@ button.lg-legend-item:hover {
 }
 .lg-table.wrap .lg-msg {
   white-space: pre-wrap;
-}
-.lg-expand {
-  padding: 12px 14px 14px 34px;
-  border-bottom: 1px solid var(--border);
-  background: var(--surface-2);
-  cursor: default;
-}
-.lg-detail.inline {
-  gap: 10px;
 }
 .lg-detail-tabs {
   margin-bottom: -4px;

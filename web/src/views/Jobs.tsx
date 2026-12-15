@@ -22,6 +22,11 @@ export function JobStatus({ status }: { status: string }) {
   return <span className={`job-status ${status}`}>{STATUS_LABEL[status] ?? status}</span>;
 }
 
+/** A share of runs that never rounds a real failure down to 0%. */
+function formatShare(pct: number): string {
+  return pct > 0 && pct < 0.01 ? "<0.01%" : formatPercent(pct);
+}
+
 export function Jobs() {
   const { resolved, tick } = useApp();
   const [service, setService] = useState("");
@@ -35,8 +40,8 @@ export function Jobs() {
   const result = useMemo(
     () =>
       localResult(
-        ["job", "runs", "failure_rate", "p50_ms", "p95_ms", "wait_p95_ms", "last"],
-        jobs.map((j) => [j, j.runs, j.failure_rate, j.p50_ms, j.p95_ms, j.wait_p95_ms, j]),
+        ["job", "runs", "failure_rate", "p50_ms", "p95_ms", "wait_p95_ms", "last", "last_ok"],
+        jobs.map((j) => [j, j.runs, j.failure_rate, j.p50_ms, j.p95_ms, j.wait_p95_ms, j, j]),
       ),
     [jobs],
   );
@@ -68,8 +73,9 @@ export function Jobs() {
         const j = row[0] as JobRow;
         if (!j.failed) return <span className="dim">0</span>;
         return (
-          <span className="flag bad" title={`${j.retrying} retried, ${j.dead} gave up`}>
-            {formatCount(j.failed, false)} · {formatPercent(Number(v))}
+          <span className="job-failed" title={`${j.retrying} retried, ${j.dead} gave up`}>
+            <span className="dim">{formatShare(Number(v))}</span>
+            <b>{formatCount(j.failed, false)}</b>
           </span>
         );
       },
@@ -80,17 +86,24 @@ export function Jobs() {
     {
       key: "last",
       label: "Last run",
-      width: 240,
+      width: 210,
       render: (v) => {
         const j = v as JobRow;
         return (
-          <span>
-            <JobStatus status={j.last_status} /> <span className="dim">{formatRelative(j.last_at)}</span>
-            {j.last_status !== "ok" && (
-              <div className="dim job-last-ok">{j.last_ok_at ? `last success ${formatRelative(j.last_ok_at)}` : "no success in this range"}</div>
-            )}
+          <span className="job-last">
+            <JobStatus status={j.last_status} />
+            <span className="dim">{formatRelative(j.last_at)}</span>
           </span>
         );
+      },
+    },
+    {
+      key: "last_ok",
+      label: "Last success",
+      width: 120,
+      render: (v) => {
+        const j = v as JobRow;
+        return <span className={j.last_status === "ok" ? "dim" : undefined}>{j.last_ok_at ? formatRelative(j.last_ok_at) : "None in range"}</span>;
       },
     },
   ];
@@ -122,38 +135,40 @@ export function Jobs() {
           <JobsSetupCard />
         ) : (
           <div className="grid">
-            <StatTile label="Runs" value={t ? formatCount(t.runs) : "—"} delta={null} deltaLabel="" upIs="neutral" loading={q.loading} footer="in this range" />
-            <StatTile
-              label="Failed"
-              value={t?.failure_rate != null ? formatPercent(t.failure_rate) : "—"}
-              description="Runs that failed, retried or not, among all runs."
-              delta={null}
-              deltaLabel=""
-              upIs="bad"
-              loading={q.loading}
-              footer={t ? `${formatCount(t.failed, false)} runs` : undefined}
-            />
-            <StatTile
-              label="Gave up"
-              value={t ? formatCount(t.dead) : "—"}
-              description="Runs that failed on their last attempt: the work did not happen."
-              delta={null}
-              deltaLabel=""
-              upIs="bad"
-              loading={q.loading}
-              footer="no retries left"
-            />
-            <StatTile label="Duration p95" value={formatDuration(t?.p95_ms)} delta={null} deltaLabel="" upIs="bad" loading={q.loading} footer="slowest 5% of runs" />
-            <StatTile
-              label="Wait p95"
-              value={formatDuration(t?.wait_p95_ms)}
-              description="From being queued to starting. Growing waits mean too few workers."
-              delta={null}
-              deltaLabel=""
-              upIs="bad"
-              loading={q.loading}
-              footer="queued before starting"
-            />
+            <div className="span-12 job-tiles">
+              <StatTile label="Runs" value={t ? formatCount(t.runs) : "—"} delta={null} deltaLabel="" upIs="neutral" loading={q.loading} footer="in this range" />
+              <StatTile
+                label="Failed"
+                value={t?.failure_rate != null ? formatShare(t.failure_rate) : "—"}
+                description="Runs that failed, retried or not, among all runs."
+                delta={null}
+                deltaLabel=""
+                upIs="bad"
+                loading={q.loading}
+                footer={t ? `${formatCount(t.failed, false)} ${t.failed === 1 ? "run" : "runs"}` : undefined}
+              />
+              <StatTile
+                label="Gave up"
+                value={t ? formatCount(t.dead) : "—"}
+                description="Runs that failed on their last attempt: the work did not happen."
+                delta={null}
+                deltaLabel=""
+                upIs="bad"
+                loading={q.loading}
+                footer="no retries left"
+              />
+              <StatTile label="Duration p95" value={formatDuration(t?.p95_ms)} delta={null} deltaLabel="" upIs="bad" loading={q.loading} footer="slowest 5% of runs" />
+              <StatTile
+                label="Wait p95"
+                value={formatDuration(t?.wait_p95_ms)}
+                description="From being queued to starting. Growing waits mean too few workers."
+                delta={null}
+                deltaLabel=""
+                upIs="bad"
+                loading={q.loading}
+                footer="queued before starting"
+              />
+            </div>
             <section className="panel span-12">
               <header className="panel-head">
                 <h3 className="panel-title">Jobs</h3>

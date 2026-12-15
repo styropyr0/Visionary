@@ -242,7 +242,6 @@ function SearchTab({
     const id = Number(new URLSearchParams(window.location.hash.split("?")[1] ?? "").get("line"));
     return id > 0 ? id : null;
   });
-  const [expanded, setExpanded] = useState<number[]>([]);
   const [oldestFirst, setOldestFirst] = useState(false);
   const [wrap, setWrap] = useState(() => load("va.logs.wrap", false));
   const [density, setDensity] = useState<Density>(() => load<Density>("va.logs.density", "normal"));
@@ -326,7 +325,6 @@ function SearchTab({
     setColumns(next);
     saveColumns(next);
   };
-  const toggleExpanded = (id: number) => setExpanded((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
 
   const apply = (text = draft) => onSearch(text.trim());
   const ask = async () => {
@@ -540,11 +538,6 @@ function SearchTab({
                   { value: "normal", label: "Normal rows" },
                 ]}
               />
-              {expanded.length > 0 && (
-                <button type="button" className="btn sm" onClick={() => setExpanded([])}>
-                  Collapse all
-                </button>
-              )}
             </span>
           </div>
           {first.loading && !live && <div className="progress" aria-hidden />}
@@ -559,18 +552,8 @@ function SearchTab({
               dense={density === "compact"}
               sort={live ? undefined : oldestFirst ? "asc" : "desc"}
               onSort={live ? undefined : () => setOldestFirst(!oldestFirst)}
-              expanded={expanded}
-              onOpen={(l) => toggleExpanded(l.id)}
-              renderExpanded={(l) => (
-                <LogLineDetail
-                  id={l.id}
-                  canEdit={can("edit")}
-                  onSearch={onSearch}
-                  onFilter={onFilter}
-                  columns={columns}
-                  onToggleColumn={toggleColumn}
-                />
-              )}
+              selected={selected ?? undefined}
+              onOpen={(l) => setSelected(l.id)}
               empty={live ? "Waiting for new lines…" : first.loading ? "" : "No lines match in this range."}
             />
           )}
@@ -586,6 +569,7 @@ function SearchTab({
 
       {selected !== null && (
         <LogLineDrawer
+          key={selected}
           id={selected}
           canEdit={can("edit")}
           onClose={() => setSelected(null)}
@@ -594,6 +578,8 @@ function SearchTab({
             onSearch(next);
           }}
           onFilter={onFilter}
+          columns={columns}
+          onToggleColumn={toggleColumn}
         />
       )}
       {showHelp && <SyntaxHelp onClose={() => setShowHelp(false)} />}
@@ -1000,8 +986,6 @@ export function LogTable({
   dense,
   sort,
   onSort,
-  expanded,
-  renderExpanded,
 }: {
   lines: LogLine[];
   terms?: string[];
@@ -1015,12 +999,10 @@ export function LogTable({
   dense?: boolean;
   sort?: "asc" | "desc";
   onSort?: () => void;
-  expanded?: number[];
-  renderExpanded?: (l: LogLine) => ReactNode;
 }) {
   if (lines.length === 0) return <div className="panel-state lg-empty">{empty}</div>;
   return (
-    <div className={`lg-table ${compact ? "compact" : ""} ${dense ? "dense" : ""} ${wrap ? "wrap" : wrap === false ? "nowrap" : ""} ${renderExpanded ? "expandable" : ""}`} role="table" aria-label="Log lines">
+    <div className={`lg-table ${compact ? "compact" : ""} ${dense ? "dense" : ""} ${wrap ? "wrap" : wrap === false ? "nowrap" : ""}`} role="table" aria-label="Log lines">
       <div className="lg-row lg-head" role="row">
         <span role="columnheader" aria-sort={sort ? (sort === "asc" ? "ascending" : "descending") : undefined}>
           {onSort ? (
@@ -1050,55 +1032,47 @@ export function LogTable({
       {lines.map((l) => {
         const first = l.message.split("\n")[0];
         const more = l.message.length > first.length;
-        const open = expanded?.includes(l.id) ?? false;
         return (
-          <Fragment key={l.id}>
-            <div
-              role="row"
-              tabIndex={onOpen ? 0 : undefined}
-              aria-expanded={renderExpanded ? open : undefined}
-              className={`lg-row ${selected === l.id || open ? "selected" : ""} ${focus === l.id ? "focus" : ""} lv-row-${l.level}`}
-              onClick={(e) => {
-                if (window.getSelection()?.toString()) return;
-                if ((e.target as HTMLElement).closest("a, button")) return;
+          <div
+            key={l.id}
+            role="row"
+            tabIndex={onOpen ? 0 : undefined}
+            aria-haspopup={onOpen ? "dialog" : undefined}
+            className={`lg-row ${selected === l.id ? "selected" : ""} ${focus === l.id ? "focus" : ""} lv-row-${l.level}`}
+            onClick={(e) => {
+              if (window.getSelection()?.toString()) return;
+              if ((e.target as HTMLElement).closest("a, button")) return;
+              onOpen?.(l);
+            }}
+            onKeyDown={(e) => {
+              if (e.target === e.currentTarget && onOpen && (e.key === "Enter" || e.key === " ")) {
+                e.preventDefault();
                 onOpen?.(l);
-              }}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || (renderExpanded && e.key === " ")) {
-                  e.preventDefault();
-                  onOpen?.(l);
-                }
-              }}
-            >
-              <span role="cell" className="mono dim lg-time">
-                {renderExpanded && (open ? <ChevronDown size={12} aria-hidden /> : <ChevronRight size={12} aria-hidden />)}
-                {formatLogTime(l.created_at)}
+              }
+            }}
+          >
+            <span role="cell" className="mono dim lg-time">
+              {formatLogTime(l.created_at)}
+            </span>
+            <span role="cell">
+              <LevelBadge level={l.level} />
+            </span>
+            {!compact && (
+              <span role="cell" className="lg-svc" title={l.service ?? ""}>
+                {l.service ?? <span className="dim">—</span>}
               </span>
-              <span role="cell">
-                <LevelBadge level={l.level} />
-              </span>
-              {!compact && (
-                <span role="cell" className="lg-svc" title={l.service ?? ""}>
-                  {l.service ?? <span className="dim">—</span>}
-                </span>
-              )}
-              {columns.map((c) => (
-                <span role="cell" key={c} className="mono lg-col" title={cellValue(l, c)}>
-                  {cellValue(l, c) || <span className="dim">—</span>}
-                </span>
-              ))}
-              <span role="cell" className="mono lg-msg" data-line={l.id}>
-                <Highlight text={wrap ? l.message : first} terms={terms} />
-                {more && !wrap && <span className="dim lg-more"> …</span>}
-                {l.request_id && <span className="lg-tag">request</span>}
-              </span>
-            </div>
-            {open && renderExpanded && (
-              <div className="lg-expand" role="row">
-                <div role="cell">{renderExpanded(l)}</div>
-              </div>
             )}
-          </Fragment>
+            {columns.map((c) => (
+              <span role="cell" key={c} className="mono lg-col" title={cellValue(l, c)}>
+                {cellValue(l, c) || <span className="dim">—</span>}
+              </span>
+            ))}
+            <span role="cell" className="mono lg-msg" data-line={l.id}>
+              <Highlight text={wrap ? l.message : first} terms={terms} />
+              {more && !wrap && <span className="dim lg-more"> …</span>}
+              {l.request_id && <span className="lg-tag">request</span>}
+            </span>
+          </div>
         );
       })}
     </div>
@@ -1116,12 +1090,16 @@ export function LogLineDrawer({
   onClose,
   onSearch,
   onFilter,
+  columns,
+  onToggleColumn,
 }: {
   id: number;
   canEdit: boolean;
   onClose: () => void;
   onSearch?: (q: string) => void;
   onFilter?: (field: string, value: unknown, exclude?: boolean) => void;
+  columns?: string[];
+  onToggleColumn?: (c: string) => void;
 }) {
   const q = useQuery(`applog-${id}`, (signal) => logsApi.line(id, signal));
   const line = q.data?.line;
@@ -1140,7 +1118,7 @@ export function LogLineDrawer({
         )
       }
     >
-      <LogLineDetail id={id} canEdit={canEdit} onSearch={onSearch} onFilter={onFilter} showMessage />
+      <LogLineDetail id={id} canEdit={canEdit} onSearch={onSearch} onFilter={onFilter} columns={columns} onToggleColumn={onToggleColumn} />
     </Drawer>
   );
 }
@@ -1152,7 +1130,6 @@ function LogLineDetail({
   onFilter,
   columns,
   onToggleColumn,
-  showMessage,
 }: {
   id: number;
   canEdit: boolean;
@@ -1160,7 +1137,6 @@ function LogLineDetail({
   onFilter?: (field: string, value: unknown, exclude?: boolean) => void;
   columns?: string[];
   onToggleColumn?: (c: string) => void;
-  showMessage?: boolean;
 }) {
   const toast = useToast();
   const q = useQuery(`applog-${id}`, (signal) => logsApi.line(id, signal));
@@ -1178,7 +1154,6 @@ function LogLineDetail({
   }, [line]);
   const json = useMemo(() => (line ? JSON.stringify({ ...line, attrs }, null, 2) : ""), [line, attrs]);
   const search = (s: string) => (onSearch ? onSearch(s) : (window.location.hash = logsHref(s)));
-  const multiline = String(line?.message ?? "").includes("\n");
 
   const openRequest = async () => {
     try {
@@ -1215,17 +1190,15 @@ function LogLineDetail({
   if (q.error) return <ErrorNotice title="Could not load the line" error={q.error} />;
   if (!line) return <div className="panel-state">Loading…</div>;
   return (
-    <div className={`lg-detail ${showMessage ? "" : "inline"}`}>
+    <div className="lg-detail">
       {request !== null && <LogDetail id={request} onClose={() => setRequest(null)} />}
-      {(showMessage || multiline) && (
-        <div className="lg-detail-msg">
-          <div className="lg-detail-msg-head">
-            <span className="dim">Message</span>
-            <CopyButton text={String(line.message)} />
-          </div>
-          <pre className="code mono">{String(line.message)}</pre>
+      <div className="lg-detail-msg">
+        <div className="lg-detail-msg-head">
+          <span className="dim">Message</span>
+          <CopyButton text={String(line.message)} />
         </div>
-      )}
+        <pre className="code mono">{String(line.message)}</pre>
+      </div>
 
       <div className="lg-actions">
         <DeclareLink kind="log" target={String(line.id)} />
@@ -1265,11 +1238,7 @@ function LogLineDetail({
             Debug this user for 15 min
           </button>
         ) : null}
-        {!showMessage && (
-          <a className="btn sm" href={`#/applogs?line=${line.id}`} title="A link to this line">
-            Link
-          </a>
-        )}
+        <CopyButton text={`${window.location.href.split("#")[0]}#/applogs?line=${line.id}`} label="Copy link" />
       </div>
 
       {context && <ContextLines id={id} />}

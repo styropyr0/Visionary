@@ -841,7 +841,7 @@ export const GUIDE: GuideSection[] = [
       },
       {
         title: "Tune or share",
-        text: "**Settings → Server** has a group per area: **Security detectors**, **Account takeover**, **API abuse**, **Threat intelligence** and **Response**. **Route limits** there sets per-minute limits for routes such as `POST /api/export* 10`. **Report** makes a printable summary of the range: a verdict, recommended actions and the top findings, IPs and paths. **Download PDF** saves it as an A4 report in your time zone; **Print** uses the browser instead.",
+        text: "**Settings → Server** has a group per area: **Security detectors**, **Account takeover**, **API abuse**, **Threat intelligence** and **Response**. **Route limits** there sets per-minute limits for routes such as `POST /api/export* 10`. **Report** makes a printable summary of the range: a verdict, recommended actions and the top findings, IPs and paths. **Download PDF** saves a fuller A4 report in your time zone: what to do first, which incidents got through, open weaknesses, changes since the period before, where attacks came from and what Visionary could not see. **Print** prints this page instead.",
       },
     ],
   },
