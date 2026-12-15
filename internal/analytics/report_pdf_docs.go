@@ -1,7 +1,6 @@
 package analytics
 
 import (
-	"fmt"
 	"math"
 	"net/http"
 	"strconv"
@@ -46,15 +45,15 @@ func (s *Server) digestPDF(d *digestData, summary string) ([]byte, error) {
 }
 
 // What a section's flagged rows mean, for the verdict.
-var verdictPhrases = map[string]string{
-	"Slower than last week": "%d route(s) got slower",
-	"Incidents":             "%d critical alert(s) fired",
-	"Errors":                "%d new error issue(s)",
-	"Uptime":                "%d check(s) below 99.9%% uptime",
-	"Machines":              "%d machine(s) peaked above 90%% CPU or memory",
-	"Containers":            "%d container(s) were killed for memory",
-	"Web Vitals (p75)":      "%d Web Vital(s) rated poor",
-	"Logs":                  "%d new error message(s) were logged",
+var verdictPhrases = map[string][2]string{
+	"Slower than last week": {"route got slower", "routes got slower"},
+	"Incidents":             {"critical alert fired", "critical alerts fired"},
+	"Errors":                {"new error issue", "new error issues"},
+	"Uptime":                {"check fell below 99.9% uptime", "checks fell below 99.9% uptime"},
+	"Machines":              {"machine peaked above 90% CPU or memory", "machines peaked above 90% CPU or memory"},
+	"Containers":            {"container was killed for memory", "containers were killed for memory"},
+	"Web Vitals (p75)":      {"Web Vital is rated poor", "Web Vitals are rated poor"},
+	"Logs":                  {"new error message was logged", "new error messages were logged"},
 }
 
 // digestVerdict sums up what got worse, from the tones the email uses.
@@ -85,7 +84,7 @@ func digestVerdict(v emailView) *reportVerdict {
 			continue
 		}
 		critical = critical || sec.Title == "Incidents"
-		parts = append(parts, fmt.Sprintf(phrase, bad))
+		parts = append(parts, counted(int64(bad), phrase[0], phrase[1]))
 	}
 	text := capitalize(strings.Join(parts, "; ")) + "."
 	switch {

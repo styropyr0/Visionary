@@ -167,7 +167,7 @@ func digestEmailData(app string, d *digestData, summary string) emailView {
 	}
 	add(emailSection{Title: "Incidents", Columns: []string{"Rule", "Severity", "Fired"}, Rows: inc})
 	if e := d.Errors; e != nil {
-		sec := emailSection{Title: "Errors", Note: fmt.Sprintf("%s errors, was %s; %d new issue(s).", count(float64(e.Total)), count(float64(e.PrevTotal)), e.NewIssues),
+		sec := emailSection{Title: "Errors", Note: fmt.Sprintf("%s, was %s; %s.", counted(int64(e.Total), "error", "errors"), count(float64(e.PrevTotal)), counted(int64(e.NewIssues), "new issue", "new issues")),
 			Columns: []string{"Issue", "Count"}}
 		for _, i := range e.Top {
 			name := i.Type + ": " + truncate(i.Message, 90)
@@ -198,7 +198,8 @@ func digestEmailData(app string, d *digestData, summary string) emailView {
 	}
 	add(emailSection{Title: "Machines", Columns: []string{"Instance", "Avg CPU", "Peak CPU", "Peak memory"}, Rows: mach})
 	if c := d.Containers; c != nil {
-		sec := emailSection{Title: "Containers", Note: fmt.Sprintf("%d restart(s), %d out-of-memory kill(s), %d exit(s), %d failed health check(s).", c.Restarts, c.OOMKills, c.Exits, c.Unhealthy),
+		sec := emailSection{Title: "Containers", Note: fmt.Sprintf("%s, %s, %s, %s.", counted(int64(c.Restarts), "restart", "restarts"), counted(int64(c.OOMKills), "out-of-memory kill", "out-of-memory kills"),
+			counted(int64(c.Exits), "exit", "exits"), counted(int64(c.Unhealthy), "failed health check", "failed health checks")),
 			Columns: []string{"Container", "Restarts", "Unhealthy", "OOM kills"}}
 		for _, w := range c.Worst {
 			tone := ""
@@ -236,10 +237,10 @@ func digestEmailData(app string, d *digestData, summary string) emailView {
 			total += n
 		}
 		if total > 0 || sec.FailedLogins > 0 || len(sec.PendingHosts) > 0 {
-			s := emailSection{Title: "Security", Note: fmt.Sprintf("%d finding(s): %d critical, %d warning. Failed logins: %d, was %d.",
-				total, sec.Findings["critical"], sec.Findings["warning"], sec.FailedLogins, sec.PrevFailed), Columns: []string{"Finding", "Count"}}
+			s := emailSection{Title: "Security", Note: fmt.Sprintf("%s: %d critical, %d warning. Failed sign-ins: %d, was %d.",
+				counted(total, "finding", "findings"), sec.Findings["critical"], sec.Findings["warning"], sec.FailedLogins, sec.PrevFailed), Columns: []string{"Finding", "Count"}}
 			for _, k := range head(sec.FindingKinds, 5) {
-				s.Rows = append(s.Rows, emailRow{Cells: []string{strings.ReplaceAll(k.Kind, "_", " "), count(float64(k.Count))}})
+				s.Rows = append(s.Rows, emailRow{Cells: []string{kindName(k.Kind), count(float64(k.Count))}})
 			}
 			add(s)
 		}

@@ -237,7 +237,7 @@ func digestLines(d *digestData) []string {
 	if len(d.Incidents) > 0 {
 		lines = append(lines, "Incidents:")
 		for _, i := range d.Incidents {
-			lines = append(lines, fmt.Sprintf("  %s (%s): fired %d time(s)", i.Rule, i.Severity, i.Count))
+			lines = append(lines, fmt.Sprintf("  %s (%s): fired %s", i.Rule, i.Severity, counted(int64(i.Count), "time", "times")))
 		}
 	}
 	if len(d.Releases) > 0 {

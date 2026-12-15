@@ -357,7 +357,7 @@ func moreDigestLines(d *digestData) []string {
 	if e := d.Errors; e != nil {
 		l := fmt.Sprintf("Errors: %d, was %d", e.Total, e.PrevTotal)
 		if e.NewIssues > 0 {
-			l += fmt.Sprintf("; %d new issue(s)", e.NewIssues)
+			l += fmt.Sprintf("; %s", counted(int64(e.NewIssues), "new issue", "new issues"))
 		}
 		lines = append(lines, l)
 		for _, i := range head(e.Top, 3) {
@@ -380,7 +380,8 @@ func moreDigestLines(d *digestData) []string {
 		}
 	}
 	if c := d.Containers; c != nil && c.Restarts+c.OOMKills+c.Unhealthy > 0 {
-		lines = append(lines, fmt.Sprintf("Containers: %d restart(s), %d out-of-memory kill(s), %d failed health check(s)", c.Restarts, c.OOMKills, c.Unhealthy))
+		lines = append(lines, fmt.Sprintf("Containers: %s, %s, %s", counted(int64(c.Restarts), "restart", "restarts"),
+			counted(int64(c.OOMKills), "out-of-memory kill", "out-of-memory kills"), counted(int64(c.Unhealthy), "failed health check", "failed health checks")))
 	}
 	if len(d.Vitals) > 0 {
 		var v []string
