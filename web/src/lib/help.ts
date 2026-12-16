@@ -1284,11 +1284,11 @@ export const HELP: Record<Route, PageHelp> = {
     read: [
       "Every new or changed rule is on trial for 5 minutes. Unless you keep it, the rule before it comes back, even if the machine can't reach Visionary by then.",
       "A rule that would refuse your own address can't be saved, and one that would shut out someone signed in over SSH isn't applied until that is settled.",
-      "Never refused: Always allowed, the addresses admins used in the last 7 days, your agents, your proxies, private networks, and the Visionary server.",
+      "Never refused: Always allowed, the addresses admins used in the last 7 days, your agents, your proxies, private networks, and the Visionary server. See whitelisted IPs lists them. An admin getting in this way doesn't show that a rule lets in others nearby: check their address with Try an address.",
       "A machine rule covers every port and every account, root included. Open connections stay open, and the machine's own outgoing connections, such as updates, keep working.",
       "It also stops your own apps in a blocked country from reaching that machine, its database for example. Add their addresses to Always allowed first.",
       "When an agent stops, or can't reach Visionary for 15 minutes, it lifts its country rules, so a dead Visionary never keeps you out of a machine.",
-      "Draw areas for places smaller than a country, with circles or corners you click. Countries are more reliable: cities are often placed wrongly, and an address the database only places vaguely never counts as inside an area.",
+      "Draw areas for places smaller than a country, with circles or corners you click. Countries are more reliable: cities are often placed wrongly, and many addresses, mobile ones above all, are known only by their country. Allow only lets those in when your areas cover any place in that country, and Block these never blocks them.",
       "Keep the status page and data collection open leaves both to everyone, so only the dashboard is restricted. Attackers can then see that a server is there.",
       "Pause rules in the top bar lifts every rule at once, and Resume rules puts the kept ones back. A machine follows within about 15 seconds. Resuming is refused when a rule would now lock you out.",
       "A rule that would block you, or almost the whole world, is refused: allowing only open sea, for example. From a private address Visionary can't tell which country you are in, so check that yourself.",

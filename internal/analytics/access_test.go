@@ -10,10 +10,15 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/maxmind/mmdbwriter"
+	"github.com/maxmind/mmdbwriter/mmdbtype"
 
 	"github.com/styropyr0/visionary/internal/agentapi"
 )
@@ -489,4 +494,84 @@ func TestAccessListsEachContainerOnce(t *testing.T) {
 	if err != nil || toInt(res.Rows[0][0]) != 2 {
 		t.Fatalf("%v %v", err, res)
 	}
+}
+
+// vagueDB places Delhi and Lahore exactly, and the rest only by country
+func vagueDB(t *testing.T) string {
+	t.Helper()
+	w, err := mmdbwriter.New(mmdbwriter.Options{IPVersion: 6, IncludeReservedNetworks: true, DatabaseType: "GeoLite2-City"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range []struct {
+		cidr, code string
+		lat, lon   float64
+		km         uint16
+	}{
+		{"198.51.100.0/25", "IN", 28.6, 77.2, 20},
+		{"198.51.100.128/25", "IN", 22, 79, 1000},
+		{"2001:db8::/32", "IN", 22, 79, 1000},
+		{"203.0.113.0/25", "PK", 31.5, 74.3, 20},
+		{"203.0.113.128/25", "PK", 30, 70, 1000},
+	} {
+		_, cidr, _ := net.ParseCIDR(n.cidr)
+		if err := w.Insert(cidr, mmdbtype.Map{
+			"country":  mmdbtype.Map{"iso_code": mmdbtype.String(n.code)},
+			"location": mmdbtype.Map{"latitude": mmdbtype.Float64(n.lat), "longitude": mmdbtype.Float64(n.lon), "accuracy_radius": mmdbtype.Uint16(n.km)},
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p := filepath.Join(t.TempDir(), "vague.mmdb")
+	f, err := os.Create(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if _, err := w.WriteTo(f); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+func TestAccessAreaWithVaguelyPlacedAddresses(t *testing.T) {
+	const (
+		delhi = `[{"type":"circle","lat":28.6,"lon":77.2,"km":100}]`
+
+		exactIndia, vagueIndia, vagueIndia6 = "198.51.100.7", "198.51.100.200", "2001:db8::1"
+		exactPakistan, vaguePakistan        = "203.0.113.9", "203.0.113.200"
+	)
+	s := accessServer(t, map[string]string{"geoip_city_db": vagueDB(t)})
+	check := func(mode string, refused ...string) {
+		t.Helper()
+		for _, kind := range []string{"visionary", "host"} {
+			accessCall(t, s, "POST", "/api/access/rules", "10.0.0.5", areaRule(kind, mode, false, delhi), 200)
+		}
+		var host *agentapi.Access
+		for range 100 {
+			if host = s.hostAccess("web-1", ""); host != nil {
+				break
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		if host == nil || len(host.Rules) != 1 {
+			t.Fatalf("%s: the machine got %+v", mode, host)
+		}
+		for _, ip := range []string{exactIndia, vagueIndia, vagueIndia6, exactPakistan, vaguePakistan} {
+			want := slices.Contains(refused, ip)
+			if got := refusedBy(s, ip); got != want {
+				t.Errorf("%s: Visionary refuses %s: %v, want %v", mode, ip, got, want)
+			}
+			in := slices.ContainsFunc(host.Rules[0].Ranges, func(p string) bool { return netip.MustParsePrefix(p).Contains(netip.MustParseAddr(ip)) })
+			if got := in != host.Rules[0].Only; got != want {
+				t.Errorf("%s: the machine refuses %s: %v, want %v", mode, ip, got, want)
+			}
+			body := map[string]any{"ip": ip, "mode": mode, "areas": json.RawMessage(delhi)}
+			if got := accessCall(t, s, "POST", "/api/access/check", "10.0.0.5", body, 200)["refused"]; got != want {
+				t.Errorf("%s: Try an address refuses %s: %v, want %v", mode, ip, got, want)
+			}
+		}
+	}
+	check("only", exactPakistan, vaguePakistan)
+	check("block", exactIndia)
 }

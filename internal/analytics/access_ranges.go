@@ -31,6 +31,7 @@ type countryIndex struct {
 // addrSpot is a place in the location database and how many IPv4 addresses it has
 type addrSpot struct {
 	lat, lon float64
+	country  string
 	addrs    uint64
 }
 
@@ -79,6 +80,8 @@ type accessRanges struct {
 	busy   bool
 	failed string
 
+	reach      map[string]map[string]bool
+	reachID    string
 	areas      map[string]areaIndex
 	areaBusy   bool
 	areaFailed string
@@ -122,7 +125,11 @@ func (s *Server) countryRanges() (*countryIndex, bool) {
 func readCountryRanges(path string) (*countryIndex, error) {
 	spans := map[string][]addrSpan{}
 	names := map[string]string{}
-	spots := map[[2]float64]uint64{}
+	type spot struct {
+		lat, lon float64
+		country  string
+	}
+	spots := map[spot]uint64{}
 	err := eachNetwork(path, func(rec *struct {
 		Country struct {
 			ISO   string `maxminddb:"iso_code"`
@@ -137,7 +144,7 @@ func readCountryRanges(path string) (*countryIndex, error) {
 		} `maxminddb:"location"`
 	}, p netip.Prefix) {
 		if l := rec.Location; l.Lat != nil && l.Lon != nil && l.Acc <= regionMaxAccuracyKm && p.Addr().Is4() {
-			spots[[2]float64{*l.Lat, *l.Lon}] += 1 << (32 - p.Bits())
+			spots[spot{*l.Lat, *l.Lon, rec.Country.ISO}] += 1 << (32 - p.Bits())
 		}
 		code := rec.Country.ISO
 		if code == "" {
@@ -161,7 +168,7 @@ func readCountryRanges(path string) (*countryIndex, error) {
 	}
 	idx.spots = make([]addrSpot, 0, len(spots))
 	for at, n := range spots {
-		idx.spots = append(idx.spots, addrSpot{at[0], at[1], n})
+		idx.spots = append(idx.spots, addrSpot{at.lat, at.lon, at.country, n})
 	}
 	slices.SortFunc(idx.names, func(a, b countryName) int { return strings.Compare(a.Name, b.Name) })
 	return idx, nil
@@ -213,10 +220,36 @@ func eachNetwork[T any](path string, f func(*T, netip.Prefix)) error {
 	return it.Err()
 }
 
-func readAreaRanges(path string, shapes []regionShape) ([]netip.Prefix, error) {
+// areaCountries are the countries with a known place inside the areas
+func (s *Server) areaCountries(idx *countryIndex, shapes []regionShape) map[string]bool {
+	key := canonicalRegions(shapes)
+	c := &s.access().ranges
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.reachID != idx.id || len(c.reach) > 100 {
+		c.reachID, c.reach = idx.id, map[string]map[string]bool{}
+	}
+	if got, ok := c.reach[key]; ok {
+		return got
+	}
+	out := map[string]bool{}
+	for _, p := range idx.spots {
+		if p.country != "" && !out[p.country] && inRegions(shapes, p.lat, p.lon) {
+			out[p.country] = true
+		}
+	}
+	c.reach[key] = out
+	return out
+}
+
+// readAreaRanges also takes the vaguely placed ranges of the given countries
+func readAreaRanges(path string, shapes []regionShape, countries map[string]bool) ([]netip.Prefix, error) {
 	var spans []addrSpan
 	seen := map[[2]float64]bool{}
 	err := eachNetwork(path, func(rec *struct {
+		Country struct {
+			ISO string `maxminddb:"iso_code"`
+		} `maxminddb:"country"`
 		Location struct {
 			Lat *float64 `maxminddb:"latitude"`
 			Lon *float64 `maxminddb:"longitude"`
@@ -225,6 +258,9 @@ func readAreaRanges(path string, shapes []regionShape) ([]netip.Prefix, error) {
 	}, p netip.Prefix) {
 		l := rec.Location
 		if l.Lat == nil || l.Lon == nil || l.Acc > regionMaxAccuracyKm {
+			if countries[rec.Country.ISO] {
+				spans = joinSpan(spans, p)
+			}
 			return
 		}
 		at := [2]float64{*l.Lat, *l.Lon}
@@ -240,12 +276,23 @@ func readAreaRanges(path string, shapes []regionShape) ([]netip.Prefix, error) {
 	return spanPrefixes(spans), err
 }
 
-func (s *Server) areaRanges(shapes []regionShape) (areaIndex, bool) {
+func areaKey(spec accessSpec) string { return spec.Mode + canonicalRegions(spec.Areas) }
+
+func (s *Server) areaRanges(spec accessSpec) (areaIndex, bool) {
 	if !s.geoEnabled() {
 		return areaIndex{}, false
 	}
 	path, id := s.cityFile()
-	key := canonicalRegions(shapes)
+	key := areaKey(spec)
+	var countries map[string]bool
+	if spec.Mode == "only" {
+		idx, ready := s.countryRanges()
+		if !ready {
+			return areaIndex{}, false
+		}
+		countries = s.areaCountries(idx, spec.Areas)
+		id += " by country" // agents on ranges from before this must fetch them again
+	}
 	c := &s.access().ranges
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -256,10 +303,10 @@ func (s *Server) areaRanges(shapes []regionShape) (areaIndex, bool) {
 	if !c.areaBusy && path != "" && c.areaFailed != id+key {
 		c.areaBusy = true
 		go func() {
-			ranges, err := readAreaRanges(path, shapes)
+			ranges, err := readAreaRanges(path, spec.Areas, countries)
 			used := map[string]bool{key: true}
 			for _, r := range s.accessRules() {
-				used[canonicalRegions(r.Confirmed.Areas)], used[canonicalRegions(r.Trial.Areas)] = true, true
+				used[areaKey(r.Confirmed)], used[areaKey(r.Trial)] = true, true
 			}
 			c.mu.Lock()
 			defer c.mu.Unlock()
@@ -281,7 +328,7 @@ func (s *Server) areaRanges(shapes []regionShape) (areaIndex, bool) {
 
 func (s *Server) specRanges(spec accessSpec) (ranges []netip.Prefix, id string, ready bool) {
 	if len(spec.Areas) > 0 {
-		a, ok := s.areaRanges(spec.Areas)
+		a, ok := s.areaRanges(spec)
 		return a.ranges, a.id, ok
 	}
 	idx, ok := s.countryRanges()

@@ -103,7 +103,7 @@ func TestMovedRegions(t *testing.T) {
 		{"/api/session", "198.51.100.7:1", false}, // Mumbai, inside
 		{"/api/session", "203.0.113.9:1", true},   // London, outside
 		{"/api/session", "203.0.113.50:1", false}, // London but on the allow list
-		{"/api/session", "192.0.2.5:1", true},     // country-level guess: too vague to trust
+		{"/api/session", "192.0.2.5:1", false},    // placed only by a country the area covers
 		{"/api/session", "8.8.8.8:1", true},       // not in the database
 		{"/api/session", "127.0.0.1:1", false},    // the server itself
 		{"/api/session", "10.1.2.3:1", false},     // private
@@ -198,8 +198,5 @@ func TestVaguePlacesAreNotInAnArea(t *testing.T) {
 	vague := geoInfo{HasLoc: true, Lat: 21, Lon: 78, Accuracy: 1000}
 	if (accessSpec{Mode: "block", Areas: shapes}).refuses(vague) {
 		t.Error("a vague place must not be blocked")
-	}
-	if !(accessSpec{Mode: "only", Areas: shapes}).refuses(vague) {
-		t.Error("a vague place must not be let in")
 	}
 }

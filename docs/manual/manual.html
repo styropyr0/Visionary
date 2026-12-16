@@ -734,10 +734,10 @@ visionary.init({ explain: [visionary.explainWith(pool)] });         <span class=
 <li>The trial also ends when the machine can't reach Visionary.</li>
   <li>A rule that would refuse your own address can't be saved. From a private address Visionary can't tell where you are, so check before you keep the rule.</li>
   <li>A rule on trial that would shut out someone signed in over SSH isn't applied, and the page says whose address it is.</li>
-  <li>Never refused: Always allowed, admins' addresses of the last 7 days, your agents, trusted proxies, private networks and the Visionary server.</li>
+  <li>Never refused: Always allowed, admins' addresses of the last 7 days, your agents, trusted proxies, private networks and the Visionary server. <b>See whitelisted IPs</b> lists them.</li>
   <li>The agent lifts its country rules when it stops, or after 15 minutes without Visionary.</li>
 </ul>
-<div class="warn"><b class="t">Limits</b>VPNs get around these rules, and databases place some addresses wrongly. Someone who is already root on a machine can remove its rules. The OTLP/gRPC port refuses blocked countries even with a valid key: use OTLP over HTTP, or Always allowed. A proxy in front of Visionary may answer with its own error page; Help on the page shows how to stop that.</div>
+<div class="warn"><b class="t">Limits</b>VPNs get around these rules, and databases place some addresses wrongly. Many addresses are known only by their country: <b>Allow only these</b> lets them in when a drawn area covers any place there. Someone who is already root on a machine can remove its rules. The OTLP/gRPC port refuses blocked countries even with a valid key: use OTLP over HTTP, or Always allowed. A proxy in front of Visionary may answer with its own error page; Help on the page shows how to stop that.</div>
 
 <h1>Access control and settings</h1>
 

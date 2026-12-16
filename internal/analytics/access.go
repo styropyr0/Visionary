@@ -105,9 +105,22 @@ func (a accessSpec) set() bool { return a.Mode != "" && len(a.Countries)+len(a.A
 func (a accessSpec) refuses(g geoInfo) bool {
 	in := slices.Contains(a.Countries, g.Country)
 	if len(a.Areas) > 0 {
-		in = g.HasLoc && g.Accuracy <= regionMaxAccuracyKm && inRegions(a.Areas, g.Lat, g.Lon)
+		in = !g.vague() && inRegions(a.Areas, g.Lat, g.Lon)
 	}
 	return a.set() && in != (a.Mode == "only")
+}
+
+// vague means only the country of an address is known
+func (g geoInfo) vague() bool { return !g.HasLoc || g.Accuracy > regionMaxAccuracyKm }
+
+// refuses gives a vague address the benefit of the doubt: allowing only drawn
+// areas lets it in when they cover any place in its country
+func (s *Server) refuses(spec accessSpec, g geoInfo) bool {
+	if spec.Mode == "only" && len(spec.Areas) > 0 && g.vague() {
+		idx, ready := s.countryRanges()
+		return g.Country == "" || ready && !s.areaCountries(idx, spec.Areas)[g.Country]
+	}
+	return spec.refuses(g)
 }
 
 func (a accessSpec) summary() map[string]any {
@@ -353,7 +366,7 @@ func (s *Server) accessRefuses(a netip.Addr) bool {
 			return false
 		}
 	}
-	return s.geoEnabled() && spec.refuses(s.lookupIP(a.String()))
+	return s.geoEnabled() && s.refuses(spec, s.lookupIP(a.String()))
 }
 
 func (s *Server) hostAccess(host, have string) *agentapi.Access {

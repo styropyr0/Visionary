@@ -237,7 +237,7 @@ func (s *Server) checkAccessLockout(r *http.Request, spec accessSpec, allow []ne
 			continue
 		}
 		g := s.lookupIP(a.String())
-		if !spec.refuses(g) {
+		if !s.refuses(spec, g) {
 			continue
 		}
 		if len(spec.Areas) > 0 {
@@ -282,13 +282,15 @@ func (s *Server) handleAccessCheck(w http.ResponseWriter, r *http.Request) {
 		why = "private addresses and this server always get in"
 	case allowed:
 		why = "it is always allowed"
-	case len(body.Areas) > 0 && !g.HasLoc:
+	case len(body.Areas) > 0 && g.Country == "" && g.vague():
 		why = "the location database doesn't know where it is"
-	case len(body.Areas) > 0 && g.Accuracy > regionMaxAccuracyKm:
-		why = fmt.Sprintf("the location database only places it within %d km, too vague to count as inside", g.Accuracy)
+	case len(body.Areas) > 0 && g.vague() && body.Mode == "only":
+		why = "the location database only knows its country, so it gets in if your areas cover any place there"
+	case len(body.Areas) > 0 && g.vague():
+		why = "the location database only knows its country, so it never counts as inside an area"
 	}
 	if !allowed && publicAddr(a) && !cgnatRange.Contains(a) && !ownAddr(a) {
-		refused = body.refuses(g)
+		refused = s.refuses(body.accessSpec, g)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ip": a.String(), "place": fallback(g.place(), g.CountryName), "lat": g.Lat, "lon": g.Lon, "located": g.HasLoc, "refused": refused, "why": why})
 }
@@ -416,7 +418,7 @@ func (s *Server) checkAccessRule(r *http.Request, rule *accessRule) (int, error)
 			return http.StatusBadRequest, err
 		}
 		if rule.Kind != accessVisionary {
-			s.areaRanges(shapes)
+			s.areaRanges(*spec)
 		}
 		return 0, nil
 	}

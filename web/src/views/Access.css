@@ -160,17 +160,28 @@
   margin-bottom: 8px;
 }
 
-.acc-allowed .btn {
+.acc-allowed .btn:not(:last-child) {
   margin-bottom: 12px;
 }
 
-.acc-allowed ul {
+.acc-peers {
+  max-height: min(360px, 50vh);
+  overflow-y: auto;
+  padding-right: 10px;
+  font-size: 12.5px;
+}
+
+.acc-peers .dim {
+  color: var(--text-3);
+}
+
+.acc-peers ul {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.acc-allowed li {
+.acc-peers li {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;

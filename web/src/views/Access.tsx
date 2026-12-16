@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Check, Circle, Clock, EarthLock, Pause, Pentagon, Play, Search, Trash2, TriangleAlert, Undo2 } from "lucide-react";
+import { Check, Circle, Clock, EarthLock, List, Pause, Pentagon, Play, Search, Trash2, TriangleAlert, Undo2 } from "lucide-react";
 import { accessApi, hasPlaces, inForce, targetKey, targetName, type AccessCheck, type AccessMode, type AccessRule, type AccessSpec, type AccessTarget, type AccessView } from "../lib/access";
 import { formatCount } from "../lib/format";
 import { useSession } from "../lib/team";
@@ -8,6 +8,7 @@ import { useQuery } from "../lib/useQuery";
 import { AreaMap, sizeLabel, type Region } from "../components/AreaMap";
 import { useConfirm } from "../components/Confirm";
 import { ErrorNotice } from "../components/ErrorNotice";
+import { Modal } from "../components/Modal";
 import { Select } from "../components/Select";
 import { useToast } from "../components/Toast";
 import { RefreshControl, TopBar } from "../components/Toolbar";
@@ -433,7 +434,7 @@ function Editor({ view, names, run, level, setLevel }: { view: AccessView; names
         <footer className="acc-foot">
           <p>
             {!chosen ? (drawn ? "Nothing drawn yet." : "Choose countries on the map or in the list.") : `${mode === "only" ? "Allow only" : "Block"} ${placesOf(spec, names)}.`}
-            {mode === "only" && chosen && <span className="dim"> Addresses the database can't place are refused too.</span>}
+            {mode === "only" && chosen && <span className="dim"> {drawn ? "An address known only by its country gets in if you cover any place there. Unknown addresses are refused." : "Addresses the database can't place are refused too."}</span>}
           </p>
           {drawn && <p className="dim">Countries are more reliable: cities are often placed wrongly, and a phone can show up in another city. Draw areas generously.</p>}
           {target.kind === "visionary" && (
@@ -563,6 +564,8 @@ function Allowed({ view, onSaved }: { view: AccessView; onSaved: () => void }) {
   const toast = useToast();
   const [value, setValue] = useState(view.allow);
   const [busy, setBusy] = useState(false);
+  const [listing, setListing] = useState(false);
+  const close = useCallback(() => setListing(false), []);
   useEffect(() => setValue(view.allow), [view.allow]);
   const save = async () => {
     setBusy(true);
@@ -576,6 +579,7 @@ function Allowed({ view, onSaved }: { view: AccessView; onSaved: () => void }) {
       setBusy(false);
     }
   };
+  const saved = [...new Set(view.allow.split(",").map((v) => v.trim()).filter(Boolean))];
   return (
     <section className="panel span-4">
       <header className="panel-head">
@@ -587,20 +591,36 @@ function Allowed({ view, onSaved }: { view: AccessView; onSaved: () => void }) {
         <button type="button" className="btn" disabled={busy || value.trim() === view.allow.trim()} onClick={save}>
           {busy ? "Saving…" : "Save"}
         </button>
-        <p className="dim">Added by itself: private addresses, the Visionary server, and these.</p>
-        <ul>
-          {view.peers.map((p) => (
-            <li key={p.kind + p.ip}>
-              <span className="mono">{p.ip}</span>
-              <span className="dim">
-                {p.kind === "admin" ? "admin" : "agent"}
-                {p.who ? ` ${p.who}` : ""}
-              </span>
-            </li>
-          ))}
-          {view.peers.length === 0 && <li className="dim">No admin or agent on a public address yet</li>}
-        </ul>
+        <p className="dim">Added by itself: private addresses, the Visionary server, and the recent addresses of admins and agents.</p>
+        <button type="button" className="btn" onClick={() => setListing(true)}>
+          <List size={14} />
+          See whitelisted IPs ({formatCount(saved.length + view.peers.length)})
+        </button>
       </div>
+      {listing && (
+        <Modal title="Whitelisted IPs" narrow onClose={close}>
+          <div className="acc-peers" tabIndex={0} role="region" aria-label="Whitelisted IPs">
+            <ul>
+              {saved.map((ip) => (
+                <li key={ip}>
+                  <span className="mono">{ip}</span>
+                  <span className="dim">added by hand</span>
+                </li>
+              ))}
+              {view.peers.map((p) => (
+                <li key={p.kind + p.ip}>
+                  <span className="mono">{p.ip}</span>
+                  <span className="dim">
+                    {p.kind === "admin" ? "admin" : "agent"}
+                    {p.who ? ` ${p.who}` : ""}
+                  </span>
+                </li>
+              ))}
+              {saved.length + view.peers.length === 0 && <li className="dim">None yet</li>}
+            </ul>
+          </div>
+        </Modal>
+      )}
     </section>
   );
 }
