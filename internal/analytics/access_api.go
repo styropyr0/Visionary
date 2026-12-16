@@ -181,9 +181,7 @@ FROM access_hosts h LEFT JOIN security_block_hosts b ON b.host = h.host WHERE h.
 			out = append(out, accessHostView{Host: name, State: "silent", Detail: "The agent on this machine hasn't asked for rules. Update it to restrict by country.", SeenAt: toString(row[1]), Containers: []accessContainerView{}})
 		}
 	}
-	ctrs, err := s.db.Query(ctx, `SELECT c.host, c.name, c.state FROM host_containers AS c
-JOIN (SELECT host, MAX(created_at) AS at FROM host_containers WHERE created_at >= ? GROUP BY host) AS l ON l.host = c.host AND l.at = c.created_at
-ORDER BY c.host, c.name`, day)
+	ctrs, err := s.db.Query(ctx, `SELECT host, name, state FROM access_containers WHERE seen_at >= ? ORDER BY host, name`, day)
 	if err != nil {
 		return nil, dbErr(err)
 	}

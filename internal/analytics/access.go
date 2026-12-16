@@ -69,6 +69,13 @@ CREATE TABLE IF NOT EXISTS access_hosts (
     notes     TEXT,
     seen_at   {ts} NOT NULL
 ){tail};
+CREATE TABLE IF NOT EXISTS access_containers (
+    host    {key} NOT NULL,
+    name    {key} NOT NULL,
+    state   VARCHAR(32) NOT NULL,
+    seen_at {ts} NOT NULL,
+    PRIMARY KEY (host, name)
+){tail};
 CREATE TABLE IF NOT EXISTS access_peers (
     peer    {key} NOT NULL PRIMARY KEY,
     kind    VARCHAR(16) NOT NULL,
@@ -234,6 +241,28 @@ func splitCodes(v string) []string {
 		}
 	}
 	return out
+}
+
+func (s *Server) saveAccessContainers(ctx context.Context, rep *agentapi.Report, at string) error {
+	seen := map[string]bool{}
+	var values []string
+	var args []any
+	for _, c := range capped(rep.Containers, hostMaxContainers) {
+		name, state := clip(c.Name, 128), clip(c.State, 32)
+		if seen[name] || state == "" || !instanceName.MatchString(name) {
+			continue
+		}
+		seen[name] = true
+		values = append(values, "?, ?, ?, ?")
+		args = append(args, rep.Host, name, state, at)
+	}
+	if len(values) == 0 {
+		return nil
+	}
+	if err := s.db.Exec(ctx, s.q.upsertRow("access_containers", "host, name", "host, name, state, seen_at", strings.Join(values, "), ("), []string{"state", "seen_at"}), args...); err != nil {
+		return err
+	}
+	return s.db.Exec(ctx, `DELETE FROM access_containers WHERE (host = ? AND seen_at < ?) OR seen_at < ?`, rep.Host, at, time.Now().UTC().Add(-24*time.Hour).Format(tsLayout))
 }
 
 func (s *Server) noteAccessPeer(ctx context.Context, kind, ip, who string) {

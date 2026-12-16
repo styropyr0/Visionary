@@ -130,6 +130,9 @@ func (s *Server) handleAgentReport(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		err = s.saveContainerDetails(ctx, &rep, at)
 	}
+	if err == nil {
+		err = s.saveAccessContainers(ctx, &rep, at)
+	}
 	if err == nil && len(rep.Images) > 0 {
 		err = s.saveContainerImages(ctx, &rep, at)
 	}

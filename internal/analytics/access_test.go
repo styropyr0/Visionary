@@ -453,16 +453,40 @@ func TestAccessListsEachContainerOnce(t *testing.T) {
 	if err := s.db.Exec(ctx, `INSERT INTO access_hosts (host, supported, ranges, seen_at) VALUES ('web-1', 1, 0, ?)`, nowTS()); err != nil {
 		t.Fatal(err)
 	}
-	for i := range 5 {
-		at := now.Add(-time.Duration(i) * time.Minute).Format(tsLayout)
-		for _, name := range []string{"api", "db"} {
-			if err := s.db.Exec(ctx, `INSERT INTO host_containers (created_at, host, container_id, name, state) VALUES (?, 'web-1', ?, ?, 'running')`, at, name, name); err != nil {
-				t.Fatal(err)
-			}
+	report := func(ago time.Duration, names ...string) {
+		t.Helper()
+		rep := &agentapi.Report{Host: "web-1"}
+		for _, n := range names {
+			rep.Containers = append(rep.Containers, agentapi.Container{ID: n, Name: n, State: "running"})
+		}
+		if err := s.saveAccessContainers(ctx, rep, now.Add(-ago).Format(tsLayout)); err != nil {
+			t.Fatal(err)
 		}
 	}
-	hosts, err := s.accessHosts(ctx)
-	if err != nil || len(hosts) != 1 || len(hosts[0].Containers) != 2 {
-		t.Fatalf("%v %+v", err, hosts)
+	names := func() (out []string) {
+		t.Helper()
+		hosts, err := s.accessHosts(ctx)
+		if err != nil || len(hosts) != 1 {
+			t.Fatalf("%v %+v", err, hosts)
+		}
+		for _, c := range hosts[0].Containers {
+			out = append(out, c.Name)
+		}
+		return out
+	}
+	for i := range 5 {
+		report(time.Duration(10-i)*time.Minute, "api", "db", "db")
+	}
+	if got := names(); !slices.Equal(got, []string{"api", "db"}) {
+		t.Fatalf("%v", got)
+	}
+	report(time.Minute, "api", "cache")
+	report(0)
+	if got := names(); !slices.Equal(got, []string{"api", "cache"}) {
+		t.Fatalf("a removed container should go, and an empty report change nothing: %v", got)
+	}
+	res, err := s.db.Query(ctx, `SELECT COUNT(*) FROM access_containers`)
+	if err != nil || toInt(res.Rows[0][0]) != 2 {
+		t.Fatalf("%v %v", err, res)
 	}
 }

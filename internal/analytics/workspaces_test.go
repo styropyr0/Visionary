@@ -590,7 +590,7 @@ func TestEveryTableClassified(t *testing.T) {
 		"ROLLUP_STATE": true, "SECURITY_SUPPRESSIONS": true, "WORKSPACES": true, "SQLITE_SEQUENCE": true,
 		"VISIONARY_LEASES": true, "UPTIME_LOCATIONS": true, "VISIONARY_REPLICAS": true, "VISIONARY_CHANGES": true, "VISIONARY_ONCE": true,
 		"SECURITY_BLOCKS": true, "SECURITY_BLOCK_HOSTS": true, "SECURITY_POSTURE_SCANS": true,
-		"ACCESS_RULES": true, "ACCESS_HOSTS": true, "ACCESS_PEERS": true,
+		"ACCESS_RULES": true, "ACCESS_HOSTS": true, "ACCESS_CONTAINERS": true, "ACCESS_PEERS": true,
 	}
 	for _, table := range testTables(t, f.s) {
 		name := strings.ToUpper(table)
