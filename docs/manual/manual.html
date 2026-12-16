@@ -730,7 +730,8 @@ visionary.init({ explain: [visionary.explainWith(pool)] });         <span class=
 <p><b>Pause rules</b> in the top bar lets everyone connect without losing your rules, and <b>Resume rules</b> puts the kept ones back. Machines follow within about 15 seconds. Resuming is refused if a rule would now lock you out.</p>
 <h3>What keeps you from being locked out</h3>
 <ul>
-  <li>The trial also ends when the machine can't reach Visionary.</li>
+  <li>A rule that would block almost the whole world, or let in only open sea, can't be saved.</li>
+<li>The trial also ends when the machine can't reach Visionary.</li>
   <li>A rule that would refuse your own address can't be saved. From a private address Visionary can't tell where you are, so check before you keep the rule.</li>
   <li>A rule on trial that would shut out someone signed in over SSH isn't applied, and the page says whose address it is.</li>
   <li>Never refused: Always allowed, admins' addresses of the last 7 days, your agents, trusted proxies, private networks and the Visionary server.</li>

@@ -1291,6 +1291,7 @@ export const HELP: Record<Route, PageHelp> = {
       "Draw areas for places smaller than a country, with circles or corners you click. Countries are more reliable: cities are often placed wrongly, and an address the database only places vaguely never counts as inside an area.",
       "Keep the status page and data collection open leaves both to everyone, so only the dashboard is restricted. Attackers can then see that a server is there.",
       "Pause rules in the top bar lifts every rule at once, and Resume rules puts the kept ones back. A machine follows within about 15 seconds. Resuming is refused when a rule would now lock you out.",
+      "A rule that would block you, or almost the whole world, is refused: allowing only open sea, for example. From a private address Visionary can't tell which country you are in, so check that yourself.",
       "Try an address shows what the rule you are making would do with it, before you start the trial.",
       "Regions drawn earlier under Settings → Server → Sessions are now a rule here, with the status page and data collection left open as before. Addresses in Allow Visionary only from moved to Always allowed if regions were set too.",
       "A container rule covers the ports the container publishes. Containers behind one reverse proxy share its ports and can't be told apart.",

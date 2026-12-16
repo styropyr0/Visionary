@@ -181,7 +181,9 @@ FROM access_hosts h LEFT JOIN security_block_hosts b ON b.host = h.host WHERE h.
 			out = append(out, accessHostView{Host: name, State: "silent", Detail: "The agent on this machine hasn't asked for rules. Update it to restrict by country.", SeenAt: toString(row[1]), Containers: []accessContainerView{}})
 		}
 	}
-	ctrs, err := s.db.Query(ctx, `SELECT host, name, state FROM host_containers ORDER BY host, name`)
+	ctrs, err := s.db.Query(ctx, `SELECT c.host, c.name, c.state FROM host_containers AS c
+JOIN (SELECT host, MAX(created_at) AS at FROM host_containers WHERE created_at >= ? GROUP BY host) AS l ON l.host = c.host AND l.at = c.created_at
+ORDER BY c.host, c.name`, day)
 	if err != nil {
 		return nil, dbErr(err)
 	}
@@ -395,6 +397,10 @@ func (s *Server) checkAccessRule(r *http.Request, rule *accessRule) (int, error)
 		return http.StatusBadRequest, errors.New("set a location database first: without one no address can be placed")
 	}
 	spec.Open = spec.Open && rule.Kind == accessVisionary
+	idx, ready := s.countryRanges()
+	if !ready {
+		return http.StatusServiceUnavailable, errors.New("the location database is still being read: try again in a moment")
+	}
 	if len(spec.Areas) > 0 {
 		if len(spec.Countries) > 0 {
 			return http.StatusBadRequest, errors.New("choose countries or draw areas, not both")
@@ -405,6 +411,9 @@ func (s *Server) checkAccessRule(r *http.Request, rule *accessRule) (int, error)
 			return http.StatusBadRequest, err
 		}
 		spec.Countries, spec.Areas = []string{}, shapes
+		if err := idx.leavesAnyone(*spec); err != nil {
+			return http.StatusBadRequest, err
+		}
 		if err := s.checkAccessLockout(r, *spec, s.accessAllow()); err != nil {
 			return http.StatusBadRequest, err
 		}
@@ -412,10 +421,6 @@ func (s *Server) checkAccessRule(r *http.Request, rule *accessRule) (int, error)
 			s.areaRanges(shapes)
 		}
 		return 0, nil
-	}
-	idx, ready := s.countryRanges()
-	if !ready {
-		return http.StatusServiceUnavailable, errors.New("the location database is still being read: try again in a moment")
 	}
 	codes := []string{}
 	v4 := false
@@ -435,6 +440,9 @@ func (s *Server) checkAccessRule(r *http.Request, rule *accessRule) (int, error)
 	}
 	slices.Sort(codes)
 	spec.Countries = slices.Compact(codes)
+	if err := idx.leavesAnyone(*spec); err != nil {
+		return http.StatusBadRequest, err
+	}
 	if err := s.checkAccessLockout(r, *spec, s.accessAllow()); err != nil {
 		return http.StatusBadRequest, err
 	}

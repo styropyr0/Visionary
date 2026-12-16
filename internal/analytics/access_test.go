@@ -429,3 +429,40 @@ func TestAccessPause(t *testing.T) {
 		t.Fatalf("only the kept rule should come back: %v", out["rules"])
 	}
 }
+
+func TestAccessNeverBlocksTheWorld(t *testing.T) {
+	const (
+		sea   = `[{"type":"circle","lat":-40,"lon":-130,"km":900}]`
+		world = `[{"type":"polygon","points":[[85,-179],[85,179],[-60,179],[-60,-179]]}]`
+	)
+	s := accessServer(t, nil)
+	for _, rule := range []map[string]any{areaRule("visionary", "only", false, sea), areaRule("host", "only", false, sea), areaRule("visionary", "block", false, world), visionaryRule("block", "IN", "GB")} {
+		out := accessCall(t, s, "POST", "/api/access/rules", "10.0.0.5", rule, 400)
+		if e := out["error"].(string); !strings.Contains(e, "would block") {
+			t.Errorf("%v: %s", rule, e)
+		}
+	}
+	accessCall(t, s, "POST", "/api/access/rules", "10.0.0.5", areaRule("visionary", "block", false, sea), 200)
+	accessCall(t, s, "POST", "/api/access/rules", "10.0.0.5", areaRule("visionary", "only", false, world), 200)
+}
+
+func TestAccessListsEachContainerOnce(t *testing.T) {
+	s := accessServer(t, nil)
+	ctx := context.Background()
+	now := time.Now().UTC()
+	if err := s.db.Exec(ctx, `INSERT INTO access_hosts (host, supported, ranges, seen_at) VALUES ('web-1', 1, 0, ?)`, nowTS()); err != nil {
+		t.Fatal(err)
+	}
+	for i := range 5 {
+		at := now.Add(-time.Duration(i) * time.Minute).Format(tsLayout)
+		for _, name := range []string{"api", "db"} {
+			if err := s.db.Exec(ctx, `INSERT INTO host_containers (created_at, host, container_id, name, state) VALUES (?, 'web-1', ?, ?, 'running')`, at, name, name); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	hosts, err := s.accessHosts(ctx)
+	if err != nil || len(hosts) != 1 || len(hosts[0].Containers) != 2 {
+		t.Fatalf("%v %+v", err, hosts)
+	}
+}

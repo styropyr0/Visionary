@@ -448,8 +448,12 @@ function Editor({ view, names, run, level, setLevel }: { view: AccessView; names
           <TryAddress spec={chosen ? spec : null} />
           {blocked && <p className="flag bad">{blocked}</p>}
           {self && <p className="flag bad">That would lock you out: you are in {(drawn && you.place) || you.name || "an unknown place"}. Choose differently, or add {you.ip} to Always allowed.</p>}
-          {you.private && target.kind !== "visionary" && chosen && <p className="dim">You are on a private address, so Visionary can't tell where you reach this machine from. Check before you keep the rule.</p>}
-          <button type="button" className="btn primary" disabled={busy || view.paused || !chosen || self || !!blocked || you.hidden || (!drawn && view.preparing) || same} onClick={submit}>
+          {you.private && chosen && (
+            <p className="dim">
+              You are on a private address, so Visionary can't tell where you are. Make sure this rule lets {target.kind === "visionary" ? "you in from outside" : "you reach the machine"} before you keep it.
+            </p>
+          )}
+          <button type="button" className="btn primary" disabled={busy || view.paused || !chosen || self || !!blocked || you.hidden || view.preparing || same} onClick={submit}>
             <EarthLock size={14} />
             {busy ? "Starting…" : view.paused ? "Rules are paused" : same ? "In force" : `Try it for ${Math.round(view.trial_s / 60)} minutes`}
           </button>

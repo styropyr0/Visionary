@@ -25,6 +25,52 @@ type countryIndex struct {
 	id     string
 	ranges map[string][]netip.Prefix
 	names  []countryName
+	spots  []addrSpot
+}
+
+// addrSpot is a place in the location database and how many IPv4 addresses it has
+type addrSpot struct {
+	lat, lon float64
+	addrs    uint64
+}
+
+const accessLeastLeft = 0.01
+
+func (idx *countryIndex) leavesAnyone(spec accessSpec) error {
+	var in, all uint64
+	if len(spec.Areas) > 0 {
+		for _, p := range idx.spots {
+			all += p.addrs
+			if inRegions(spec.Areas, p.lat, p.lon) {
+				in += p.addrs
+			}
+		}
+	} else {
+		for code, ranges := range idx.ranges {
+			n := v4Count(ranges)
+			all += n
+			if slices.Contains(spec.Countries, code) {
+				in += n
+			}
+		}
+	}
+	switch {
+	case spec.Mode == "only" && in == 0:
+		return errors.New("no known address is in there, so this would block everyone. Cover the places you want to let in")
+	case spec.Mode == "block" && all > 0 && float64(all-in) < accessLeastLeft*float64(all):
+		return errors.New("this would block almost the whole world. To let in only a few places, use Allow only these")
+	}
+	return nil
+}
+
+func v4Count(ranges []netip.Prefix) uint64 {
+	var n uint64
+	for _, p := range ranges {
+		if p.Addr().Is4() {
+			n += 1 << (32 - p.Bits())
+		}
+	}
+	return n
 }
 
 type accessRanges struct {
@@ -76,6 +122,7 @@ func (s *Server) countryRanges() (*countryIndex, bool) {
 func readCountryRanges(path string) (*countryIndex, error) {
 	spans := map[string][]addrSpan{}
 	names := map[string]string{}
+	spots := map[[2]float64]uint64{}
 	err := eachNetwork(path, func(rec *struct {
 		Country struct {
 			ISO   string `maxminddb:"iso_code"`
@@ -83,7 +130,15 @@ func readCountryRanges(path string) (*countryIndex, error) {
 				EN string `maxminddb:"en"`
 			} `maxminddb:"names"`
 		} `maxminddb:"country"`
+		Location struct {
+			Lat *float64 `maxminddb:"latitude"`
+			Lon *float64 `maxminddb:"longitude"`
+			Acc uint     `maxminddb:"accuracy_radius"`
+		} `maxminddb:"location"`
 	}, p netip.Prefix) {
+		if l := rec.Location; l.Lat != nil && l.Lon != nil && l.Acc <= regionMaxAccuracyKm && p.Addr().Is4() {
+			spots[[2]float64{*l.Lat, *l.Lon}] += 1 << (32 - p.Bits())
+		}
 		code := rec.Country.ISO
 		if code == "" {
 			return
@@ -103,6 +158,10 @@ func readCountryRanges(path string) (*countryIndex, error) {
 	for code, list := range spans {
 		idx.ranges[code] = spanPrefixes(list)
 		idx.names = append(idx.names, countryName{code, fallback(names[code], code)})
+	}
+	idx.spots = make([]addrSpot, 0, len(spots))
+	for at, n := range spots {
+		idx.spots = append(idx.spots, addrSpot{at[0], at[1], n})
 	}
 	slices.SortFunc(idx.names, func(a, b countryName) int { return strings.Compare(a.Name, b.Name) })
 	return idx, nil
