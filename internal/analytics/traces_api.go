@@ -14,7 +14,8 @@ const (
 	maxTraceRequests = 300
 	maxTraceSpans    = 3000
 	maxTraceLogs     = 500
-	maxTraceResults  = 50
+	tracePageSize    = 50
+	maxTracePages    = 200
 	traceSearchStep  = 5 * time.Minute
 )
 
@@ -125,47 +126,57 @@ func (s *Server) handleTraceSearch(w http.ResponseWriter, r *http.Request) {
 		minMs = f
 	}
 	args = append(args, minMs)
+	page, _ := strconv.Atoi(q.Get("page"))
+	page = min(max(page, 0), maxTracePages-1)
+	skip := page * tracePageSize
+	// One more than the page holds, to know whether another follows
+	want := skip + tracePageSize + 1
 	sql := `
 SELECT trace_id, MIN(created_at) AS started, MAX(duration_ms) AS longest
 FROM api_logs
 WHERE ` + strings.Join(where, "\n  AND ") + `
 GROUP BY trace_id
 HAVING MAX(duration_ms) >= ?
-ORDER BY started DESC
-LIMIT ` + strconv.Itoa(maxTraceResults)
+ORDER BY started DESC, trace_id
+LIMIT ` + strconv.Itoa(want)
 	// Newest first, so walk back from the end in growing windows and stop
 	// once there are enough, instead of grouping a whole busy day
 	var ids []string
 	seen := map[string]bool{}
 	var rendered string
 	step := traceSearchStep
-	for end := tr.To; end.After(tr.From) && len(ids) < maxTraceResults; step *= 2 {
+	for end := tr.To; end.After(tr.From) && len(ids) < want; step *= 2 {
 		start := end.Add(-step)
 		if start.Before(tr.From) {
 			start = tr.From
 		}
-		found, err := s.telemetryQuery(r.Context(), sql, timeRange{From: start, To: end, Bucket: tr.Bucket}, args...)
+		// Not telemetryQuery: its row cap would lose traces on deep pages
+		windowSQL := timeRange{From: start, To: end, Bucket: tr.Bucket}.render(sql, s.q)
+		found, err := s.db.Query(r.Context(), windowSQL, args...)
 		if err != nil {
-			s.fail(w, err)
+			s.fail(w, dbErr(err))
 			return
 		}
 		if rendered == "" {
-			rendered = found.SQL
+			rendered = windowSQL
 		}
 		for _, row := range found.Rows {
-			if id := toString(row[0]); !seen[id] && len(ids) < maxTraceResults {
+			if id := toString(row[0]); !seen[id] && len(ids) < want {
 				seen[id] = true
 				ids = append(ids, id)
 			}
 		}
 		end = start
 	}
+	more := len(ids) == want && page < maxTracePages-1
+	ids = ids[min(skip, len(ids)):min(skip+tracePageSize, len(ids))]
 	out := &Result{
-		Columns: []string{"trace_id", "started", "service", "method", "route", "status", "services", "requests", "spans", "errors", "duration_ms"},
-		Rows:    [][]any{},
-		SQL:     rendered,
-		From:    tr.From.Format(time.RFC3339Nano),
-		To:      tr.To.Format(time.RFC3339Nano),
+		Columns:   []string{"trace_id", "started", "service", "method", "route", "status", "services", "requests", "spans", "errors", "duration_ms"},
+		Rows:      [][]any{},
+		Truncated: more,
+		SQL:       rendered,
+		From:      tr.From.Format(time.RFC3339Nano),
+		To:        tr.To.Format(time.RFC3339Nano),
 	}
 	if len(ids) == 0 {
 		writeJSON(w, http.StatusOK, out)

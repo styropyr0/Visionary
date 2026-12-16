@@ -182,7 +182,7 @@ function TraceSearch({ filters, onChange }: { filters: TraceFilters; onChange: (
       <Panel
         className="tr-fill-panel"
         title="Traces"
-        description="Traces that started in the range, newest first, at most 50. The root is the request that started the trace; duration runs from its start to the end of the last request in it."
+        description="Traces that started in the range, newest first. The root is the request that started the trace; duration runs from its start to the end of the last request in it."
         result={q.data}
         loading={q.loading}
         error={q.error}
@@ -195,7 +195,17 @@ function TraceSearch({ filters, onChange }: { filters: TraceFilters; onChange: (
               <HelpLink topic="tracing">How requests join a trace</HelpLink>
             </div>
           ) : (
-            <DataTable result={q.data} columns={columns} onRowClick={(row) => (window.location.hash = traceHref(String(row[0])))} rowKey={(row) => row[0]} />
+            <>
+              <DataTable result={q.data} columns={columns} onRowClick={(row) => (window.location.hash = traceHref(String(row[0])))} rowKey={(row) => row[0]} />
+              {q.moreError && <ErrorNotice title="Could not load more traces" error={q.moreError} />}
+              {q.data.truncated && (
+                <div className="load-more">
+                  <button type="button" className="btn" onClick={q.loadMore} disabled={q.loadingMore || q.loading}>
+                    {q.loadingMore ? "Loading…" : "Load more traces"}
+                  </button>
+                </div>
+              )}
+            </>
           ))
         }
       />

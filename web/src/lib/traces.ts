@@ -1,3 +1,4 @@
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api, rangeQuery, type Result } from "./api";
 import { useApp } from "./state";
 import { useQuery, type QueryState } from "./useQuery";
@@ -172,12 +173,52 @@ export function traceSearchHref(f: Partial<TraceFilters>): string {
   return `#/traces?${p}`;
 }
 
-export function useTraceSearch(f: TraceFilters): QueryState<Result> {
+export interface TraceSearchState extends QueryState<Result> {
+  loadMore: () => Promise<void>;
+  loadingMore: boolean;
+  moreError: Error | undefined;
+}
+
+export function useTraceSearch(f: TraceFilters): TraceSearchState {
   const { resolved, tick } = useApp();
   const extra: Record<string, string> = {};
   for (const [k, v] of Object.entries(f)) if (v) extra[k] = v;
   const qs = rangeQuery(resolved.from, resolved.to, extra);
-  return useQuery<Result>(`traces?${qs}#${tick}`, (signal) => api<Result>(`/api/traces?${qs}`, { signal }));
+  const first = useQuery<Result>(`traces?${qs}#${tick}`, (signal) => api<Result>(`/api/traces?${qs}`, { signal }));
+
+  const [more, setMore] = useState<Result[]>([]);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [moreError, setMoreError] = useState<Error>();
+  const current = useRef(first.data);
+  current.current = first.data;
+  useEffect(() => {
+    setMore([]);
+    setLoadingMore(false);
+    setMoreError(undefined);
+  }, [first.data]);
+
+  const data = useMemo<Result | undefined>(() => {
+    if (!first.data || more.length === 0) return first.data;
+    // New traces can push old ones onto the next page
+    const rows = new Map([first.data, ...more].flatMap((p) => p.rows).map((r) => [r[0], r]));
+    return { ...first.data, rows: [...rows.values()], truncated: more[more.length - 1].truncated };
+  }, [first.data, more]);
+
+  const loadMore = async () => {
+    const from = first.data;
+    setLoadingMore(true);
+    setMoreError(undefined);
+    try {
+      const next = await api<Result>(`/api/traces?${rangeQuery(resolved.from, resolved.to, { ...extra, page: String(more.length + 1) })}`);
+      if (current.current === from) setMore((m) => [...m, next]);
+    } catch (err) {
+      if (current.current === from) setMoreError(err instanceof Error ? err : new Error(String(err)));
+    } finally {
+      if (current.current === from) setLoadingMore(false);
+    }
+  };
+
+  return { ...first, data, loadMore, loadingMore, moreError };
 }
 
 export function useServiceMap(compare = false): QueryState<ServiceMap> {

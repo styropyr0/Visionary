@@ -3,6 +3,7 @@ package analytics
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -124,6 +125,39 @@ func TestTraceViews(t *testing.T) {
 	}
 	if _, ok := edges["service:shop>http:stock:8080"]; ok || len(m.Edges) != 3 {
 		t.Fatalf("a call a traced service answered is not external: %v", m.Edges)
+	}
+}
+
+func TestTraceSearchPages(t *testing.T) {
+	s, at := traceTestServer(t)
+	// Two requests a trace, minutes apart, so traces straddle the search windows
+	for i := range 119 {
+		for _, ago := range []time.Duration{time.Duration(i) * time.Minute, time.Duration(i+9) * time.Minute} {
+			if err := s.db.Exec(context.Background(), `INSERT INTO api_logs (request_id, created_at, method, path, status, duration_ms, trace_id)
+VALUES (?, ?, 'GET', '/p', 200, 5, ?)`, fmt.Sprintf("p%d-%s", i, ago), at.Add(-ago).Format(tsLayout), fmt.Sprintf("%032x", i+1)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	rng := "?from=" + at.Add(-6*time.Hour).Format(time.RFC3339) + "&to=" + at.Add(time.Hour).Format(time.RFC3339)
+	seen := map[string]bool{}
+	for page, want := range []int{50, 50, 20} {
+		w := httptest.NewRecorder()
+		s.handleTraceSearch(w, httptest.NewRequest("GET", fmt.Sprintf("/api/traces%s&page=%d", rng, page), nil))
+		var got Result
+		if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || w.Code != 200 {
+			t.Fatalf("%d %s", w.Code, w.Body)
+		}
+		if len(got.Rows) != want || got.Truncated != (page < 2) {
+			t.Fatalf("page %d: %d rows, truncated %v", page, len(got.Rows), got.Truncated)
+		}
+		for _, row := range got.Rows {
+			id := toString(row[0])
+			if seen[id] {
+				t.Fatalf("page %d repeats %s", page, id)
+			}
+			seen[id] = true
+		}
 	}
 }
 
