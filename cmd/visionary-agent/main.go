@@ -70,6 +70,10 @@ type config struct {
 	processChecks  bool
 	containerRisks bool
 
+	// What the daily look at the images in use covers.
+	imagePackages bool
+	imageUpdates  bool
+
 	gpu bool
 	// how often to scan what fills the disks; 0 is off
 	storageEvery time.Duration
@@ -126,6 +130,8 @@ func loadConfig(args []string) (config, error) {
 	fs.BoolVar(&c.fileIntegrity, "file-integrity", envBool("VISIONARY_AGENT_FILE_INTEGRITY", true), "report changes to accounts, sudoers, cron, PAM, sshd and systemd files (VISIONARY_AGENT_FILE_INTEGRITY)")
 	fs.BoolVar(&c.processChecks, "process-checks", envBool("VISIONARY_AGENT_PROCESS_CHECKS", true), "report miners, reverse shells and programs run from /tmp (VISIONARY_AGENT_PROCESS_CHECKS)")
 	fs.BoolVar(&c.containerRisks, "container-risks", envBool("VISIONARY_AGENT_CONTAINER_RISKS", true), "report privileged, root and new-image containers (VISIONARY_AGENT_CONTAINER_RISKS)")
+	fs.BoolVar(&c.imagePackages, "image-packages", envBool("VISIONARY_AGENT_IMAGE_PACKAGES", true), "list the system packages in the images in use, to find known vulnerabilities (VISIONARY_AGENT_IMAGE_PACKAGES)")
+	fs.BoolVar(&c.imageUpdates, "image-updates", envBool("VISIONARY_AGENT_IMAGE_UPDATES", true), "have the container engine ask the registry once a day whether an image's tag moved (VISIONARY_AGENT_IMAGE_UPDATES)")
 	fs.BoolVar(&c.gpu, "gpu", envBool("VISIONARY_AGENT_GPU", true), "report GPUs through nvidia-smi and amdgpu (VISIONARY_AGENT_GPU)")
 	fs.StringVar(&c.docker, "docker", os.Getenv("VISIONARY_AGENT_DOCKER"), `container engine socket: a path, "off", or empty to find Docker or Podman (VISIONARY_AGENT_DOCKER)`)
 	logs := fs.String("logs", os.Getenv("VISIONARY_AGENT_LOGS"), `comma-separated log sources to send: journald, docker, and file globs such as /var/log/nginx/*.log (VISIONARY_AGENT_LOGS, default none)`)
@@ -231,6 +237,9 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 	}
 	if a.storage != nil {
 		go a.storage.run(ctx)
+	}
+	if a.docker != nil && a.docker.images != nil {
+		go a.docker.images.run(ctx)
 	}
 	if a.dbs != nil {
 		a.dbs.run(ctx)

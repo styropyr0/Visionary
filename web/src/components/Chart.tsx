@@ -4,7 +4,7 @@ import { BarChart, HeatmapChart, LineChart, PieChart } from "echarts/charts";
 import { GridComponent, LegendComponent, MarkLineComponent, TooltipComponent, VisualMapComponent } from "echarts/components";
 import { SVGRenderer } from "echarts/renderers";
 import type { EChartsOption } from "echarts";
-import { withDeployMarkers } from "../charts/option";
+import { withDeployMarkers, type DeployMarker } from "../charts/option";
 import { readTokens } from "../charts/palette";
 import { showsUTC } from "../lib/time";
 import { useApp } from "../lib/state";
@@ -16,6 +16,8 @@ interface Props {
   option: EChartsOption;
   height: number;
   label: string;
+  /** Moments to mark besides the deploys. */
+  marks?: DeployMarker[];
 }
 
 // Charts render as SVG so their text takes the app font and its features
@@ -67,7 +69,7 @@ function fitLegend(option: EChartsOption, width: number): EChartsOption {
   return rows <= 1 ? option : { ...option, grid: { ...grid, top: grid.top + (rows - 1) * LEGEND_ROW } };
 }
 
-export function Chart({ option, height, label }: Props) {
+export function Chart({ option, height, label, marks }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const inst = useRef<echarts.ECharts | null>(null);
   const [width, setWidth] = useState(0);
@@ -102,7 +104,7 @@ export function Chart({ option, height, label }: Props) {
   const deploys = useDeploys();
   const { theme } = useApp();
   const tokens = useMemo(() => readTokens(), [theme]);
-  const drawn = useMemo(() => fitLegend(withDeployMarkers(option, deploys, tokens), width), [option, deploys, tokens, width]);
+  const drawn = useMemo(() => fitLegend(withDeployMarkers(option, marks ? [...deploys, ...marks] : deploys, tokens), width), [option, deploys, marks, tokens, width]);
 
   useEffect(() => {
     inst.current?.setOption(withAppFont(drawn), { notMerge: true, lazyUpdate: true });

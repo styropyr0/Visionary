@@ -402,7 +402,19 @@ export const GUIDE: GuideSection[] = [
       },
       {
         title: "Find the unhealthy ones",
-        text: "**Running**, **Unhealthy**, **Restarts** and **Out-of-memory kills** sum up the range. Search the table and click a container for its CPU and memory against its limits, its I/O and its events.",
+        text: "**Running**, **Unhealthy**, **Restarts** and **Out-of-memory kills** sum up the range. Search the table and click a container for its CPU and memory against its limits, its I/O and its events. **By project** groups them by Compose project with each one's totals. **To check** flags settings that can control the machine, vulnerable or outdated images, and memory on its way to the limit.",
+      },
+      {
+        title: "Find out why one went down",
+        text: "Restarts, out-of-memory kills, exits and redeploys are marked on the container's CPU and memory charts. Click a row under **Events** for the exit code, the failing health check's output and the last 20 log lines before it. The log lines need `VISIONARY_AGENT_LOGS=docker` on the agent.",
+      },
+      {
+        title: "Set the right limits",
+        text: "**Sizing** compares each container's highest CPU and memory use in the range with its limits and suggests a limit with a third to spare. Pick a range that covers your busiest hours; it needs about a day of samples.",
+      },
+      {
+        title: "See what is inside",
+        text: "A container's page lists its processes, command, mounts, networks and environment variable names (never their values), and its image: size, age, whether its tag has a newer image, and known vulnerabilities in its Debian, Ubuntu or Alpine packages. The agent looks at each image once a day. `VISIONARY_AGENT_IMAGE_UPDATES=off` stops it asking registries and `VISIONARY_AGENT_IMAGE_PACKAGES=off` stops it reading packages; the lookup on osv.dev is under **Settings**, **Look up vulnerable packages**.",
       },
     ],
   },

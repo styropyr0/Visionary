@@ -79,6 +79,15 @@ none runs when `VISIONARY_AGENT_SECURITY` is off):
 | `VISIONARY_AGENT_PROCESS_CHECKS=off` | `-process-checks=false` | suspicious processes |
 | `VISIONARY_AGENT_CONTAINER_RISKS=off` | `-container-risks=false` | privileged, root and new-image containers |
 
+With Docker or Podman, each report also carries every container's setup (its
+environment variables by name only), its busiest processes and the last failed
+health check's output. About once a day the agent looks at each image in use:
+
+| Setting | Flag | Turns off |
+|---|---|---|
+| `VISIONARY_AGENT_IMAGE_UPDATES=off` | `-image-updates=false` | asking the registry, through the engine, whether the image's tag moved |
+| `VISIONARY_AGENT_IMAGE_PACKAGES=off` | `-image-packages=false` | listing its Debian, Ubuntu or Alpine packages, which the server looks up on osv.dev |
+
 Every 6 hours the agent finds what fills each disk: the biggest directories
 two levels deep, and what Docker's images, containers, volumes and build
 cache take (from the engine's `/system/df`). The walk runs on one thread at

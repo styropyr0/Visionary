@@ -770,6 +770,8 @@ writes them to `/etc/visionary-agent.env`.
 | `VISIONARY_AGENT_AUTH_LOG` | auto | A log file, `journald` or `off`. |
 | `VISIONARY_AGENT_SECURITY` | `true` | `false` turns off all security findings. |
 | `VISIONARY_AGENT_SSH_KEYS`, `VISIONARY_AGENT_FILE_INTEGRITY`, `VISIONARY_AGENT_PROCESS_CHECKS`, `VISIONARY_AGENT_CONTAINER_RISKS` | `true` | Turn off one kind of security check. |
+| `VISIONARY_AGENT_IMAGE_UPDATES` | `true` | Once a day, have the container engine ask the registry whether an image's tag moved. |
+| `VISIONARY_AGENT_IMAGE_PACKAGES` | `true` | List the system packages in the images in use, to find known vulnerabilities. |
 | `VISIONARY_AGENT_LOCATION` | none | Run as an uptime location (with that location's key) instead of reporting the host. |
 | `HOST_ROOT`, `HOST_PROC`, `HOST_SYS`, `HOST_ETC` | unset | In a container: where the host's `/`, `/proc`, `/sys` and `/etc` are mounted. |
 | `VISIONARY_AGENT_ALLOW_PRIVATE` | the server's setting | Location mode: `true` or `false`, may checks reach private addresses. |

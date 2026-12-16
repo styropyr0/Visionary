@@ -20,7 +20,9 @@ import (
 //     occurrences one row stands for (e.g. 12 failed SSH logins in a minute).
 //   - host_containers: snapshots of the host's containers, one set per report.
 //   - container_metrics: one row per running container per sample.
-//   - container_events: restarts, OOM kills, exits and health changes.
+//   - container_events: restarts, OOM kills, exits, redeploys and health changes.
+//   - container_details, container_processes, container_images: see
+//     containers_detail.go
 //   - host_gpus: one row per GPU per sample
 //   - host_gpu_processes, host_sensors: snapshots per report of the
 //     processes holding GPU memory and of every temperature and fan
@@ -29,7 +31,7 @@ import (
 //   - db_servers, db_stats, db_sessions, db_statements: the databases the
 //     agent reads (dbactivity.go)
 func (s *Server) hostsSchema() []string {
-	return []string{s.q.hostsTables(), s.q.dbActivityTables()}
+	return []string{s.q.hostsTables(), s.q.containerDetailTables(), s.q.dbActivityTables()}
 }
 
 func (q sqlDialect) hostsTables() string {
@@ -148,7 +150,11 @@ CREATE TABLE IF NOT EXISTS container_metrics (
     net_tx_kbps           {real},
     blk_read_kbps         {real},
     blk_write_kbps        {real},
-    pids                  INTEGER
+    pids                  INTEGER,
+    mem_anon_mb           {real},
+    mem_cache_mb          {real},
+    net_errors            {real},
+    net_dropped           {real}
 ){tail};
 {index} idx_container_metrics_created ON container_metrics (created_at);
 {index} idx_container_metrics_container_created ON container_metrics (container, created_at);
@@ -162,7 +168,8 @@ CREATE TABLE IF NOT EXISTS container_events (
     severity   {key} NOT NULL,
     exit_code  INTEGER,
     detail     TEXT,
-    count      INTEGER NOT NULL DEFAULT 1
+    count      INTEGER NOT NULL DEFAULT 1,
+    happened_at TEXT
 ){tail};
 {index} idx_container_events_created ON container_events (created_at);
 {index} idx_container_events_container_created ON container_events (container, created_at);

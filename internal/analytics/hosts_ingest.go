@@ -127,6 +127,12 @@ func (s *Server) handleAgentReport(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		err = s.upsertHost(ctx, &rep, at)
 	}
+	if err == nil {
+		err = s.saveContainerDetails(ctx, &rep, at)
+	}
+	if err == nil && len(rep.Images) > 0 {
+		err = s.saveContainerImages(ctx, &rep, at)
+	}
 	if err == nil && len(rep.Databases) > 0 {
 		err = s.upsertDBServers(ctx, &rep, at)
 	}
@@ -252,6 +258,7 @@ func hostRows(rep *agentapi.Report, at string) (*otlpRows, map[string]int) {
 	}
 	storageRows(rep, at, rows, n)
 	containerRows(rep, at, rows, n)
+	containerProcessRows(rep, at, rows, n)
 	dbRows(rep, at, rows, n)
 	brokerRows(rep, rows, n)
 	return rows, n

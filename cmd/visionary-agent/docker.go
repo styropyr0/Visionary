@@ -33,6 +33,7 @@ type dockerCollector struct {
 	states  map[string]ctrState     // by container ID, at the last report
 	samples []agentapi.ContainerSample
 	risks   *riskTracker // nil when container risks are off
+	images  *imageScanner
 }
 
 type statsReading struct {
@@ -41,6 +42,7 @@ type statsReading struct {
 	periods, throttle uint64 // CFS periods, throttled periods
 	rx, tx            uint64
 	read, write       uint64
+	errors, dropped   uint64
 }
 
 type ctrLimits struct {
@@ -50,10 +52,12 @@ type ctrLimits struct {
 
 type ctrState struct {
 	name, image, state, health string
+	imageID                    string
 	restarts                   int
 	exit                       *int
 	oom                        bool
-	finished                   string
+	started, finished          string
+	healthOut, healthAt        string
 }
 
 const (
@@ -219,8 +223,12 @@ type dockerStats struct {
 		Stats map[string]uint64 `json:"stats"`
 	} `json:"memory_stats"`
 	Networks map[string]struct {
-		RxBytes uint64 `json:"rx_bytes"`
-		TxBytes uint64 `json:"tx_bytes"`
+		RxBytes   uint64 `json:"rx_bytes"`
+		TxBytes   uint64 `json:"tx_bytes"`
+		RxErrors  uint64 `json:"rx_errors"`
+		TxErrors  uint64 `json:"tx_errors"`
+		RxDropped uint64 `json:"rx_dropped"`
+		TxDropped uint64 `json:"tx_dropped"`
 	} `json:"networks"`
 	BlkioStats struct {
 		IOServiceBytes []struct {
@@ -283,6 +291,8 @@ func statsValues(st dockerStats, prev statsReading, at time.Time, lim ctrLimits)
 	for _, n := range st.Networks {
 		cur.rx += n.RxBytes
 		cur.tx += n.TxBytes
+		cur.errors += n.RxErrors + n.TxErrors
+		cur.dropped += n.RxDropped + n.TxDropped
 	}
 	for _, b := range st.BlkioStats.IOServiceBytes {
 		switch strings.ToLower(b.Op) {
@@ -310,6 +320,15 @@ func statsValues(st dockerStats, prev statsReading, at time.Time, lim ctrLimits)
 		if memLimit > 0 {
 			v["mem_limit_mb"] = memLimit
 			v["mem_percent"] = 100 * v["mem_used_mb"] / memLimit
+		}
+	}
+	// cgroup v2 names, then v1's
+	for col, keys := range map[string][]string{"mem_anon_mb": {"anon", "total_rss", "rss"}, "mem_cache_mb": {"file", "total_cache", "cache"}} {
+		for _, k := range keys {
+			if b, ok := st.MemoryStats.Stats[k]; ok {
+				v[col] = float64(b) / (1 << 20)
+				break
+			}
 		}
 	}
 	if st.PidsStats.Current > 0 {
@@ -342,6 +361,12 @@ func statsValues(st dockerStats, prev statsReading, at time.Time, lim ctrLimits)
 		if r, ok := rate(cur.tx, prev.tx); ok {
 			v["net_tx_kbps"] = r
 		}
+		if cur.errors >= prev.errors {
+			v["net_errors"] = float64(cur.errors - prev.errors)
+		}
+		if cur.dropped >= prev.dropped {
+			v["net_dropped"] = float64(cur.dropped - prev.dropped)
+		}
 	}
 	if len(st.BlkioStats.IOServiceBytes) > 0 {
 		if r, ok := rate(cur.read, prev.read); ok {
@@ -362,7 +387,8 @@ func (d *dockerCollector) takeSamples() []agentapi.ContainerSample {
 
 // inspected is the part of GET /containers/{id}/json the agent reads.
 type inspected struct {
-	RestartCount int `json:"RestartCount"`
+	Created      string `json:"Created"`
+	RestartCount int    `json:"RestartCount"`
 	State        struct {
 		Status     string `json:"Status"`
 		OOMKilled  bool   `json:"OOMKilled"`
@@ -370,7 +396,13 @@ type inspected struct {
 		StartedAt  string `json:"StartedAt"`
 		FinishedAt string `json:"FinishedAt"`
 		Health     *struct {
-			Status string `json:"Status"`
+			Status        string `json:"Status"`
+			FailingStreak int    `json:"FailingStreak"`
+			Log           []struct {
+				End      string `json:"End"`
+				ExitCode int    `json:"ExitCode"`
+				Output   string `json:"Output"`
+			} `json:"Log"`
 		} `json:"Health"`
 	} `json:"State"`
 	HostConfig struct {
@@ -383,14 +415,32 @@ type inspected struct {
 		PidMode     string   `json:"PidMode"`
 		CapAdd      []string `json:"CapAdd"`
 		Binds       []string `json:"Binds"`
+
+		RestartPolicy struct {
+			Name              string `json:"Name"`
+			MaximumRetryCount int    `json:"MaximumRetryCount"`
+		} `json:"RestartPolicy"`
 	} `json:"HostConfig"`
 	Image  string `json:"Image"` // the image ID, sha256:...
 	Config struct {
-		User string `json:"User"`
+		User  string   `json:"User"`
+		Image string   `json:"Image"` // as the container was started with
+		Env   []string `json:"Env"`
 	} `json:"Config"`
+	Path   string   `json:"Path"`
+	Args   []string `json:"Args"`
 	Mounts []struct {
-		Source string `json:"Source"`
+		Type        string `json:"Type"`
+		Name        string `json:"Name"`
+		Source      string `json:"Source"`
+		Destination string `json:"Destination"`
+		RW          bool   `json:"RW"`
 	} `json:"Mounts"`
+	NetworkSettings struct {
+		Networks map[string]struct {
+			IPAddress string `json:"IPAddress"`
+		} `json:"Networks"`
+	} `json:"NetworkSettings"`
 }
 
 func (in inspected) limits() ctrLimits {
@@ -462,23 +512,40 @@ func (d *dockerCollector) report(ctx context.Context) ([]agentapi.Container, []a
 			if in.State.Health != nil {
 				ctr.Health = in.State.Health.Status
 			}
+			ctr.ImageID = imageID(in.Image)
+			ctr.Details = containerDetails(in, d.risks != nil, isAgent(c, in, ownContainer()))
 		}
 		out = append(out, ctr)
-		states[c.ID] = ctrState{name: ctr.Name, image: ctr.Image, state: state, health: ctr.Health,
-			restarts: ctr.Restarts, exit: ctr.ExitCode, oom: ctr.OOMKilled, finished: ctr.FinishedAt}
+		st := ctrState{name: ctr.Name, image: ctr.Image, imageID: ctr.ImageID, state: state, health: ctr.Health,
+			restarts: ctr.Restarts, exit: ctr.ExitCode, oom: ctr.OOMKilled, started: ctr.StartedAt, finished: ctr.FinishedAt}
+		if ok {
+			st.healthOut, st.healthAt = lastHealth(in)
+		}
+		states[c.ID] = st
 	}
 	var events []agentapi.ContainerEvent
 	if d.states != nil {
+		gone := map[string]ctrState{} // by name
+		for id, was := range d.states {
+			if _, still := states[id]; !still {
+				gone[was.name] = was
+			}
+		}
 		for id, now := range states {
 			if was, ok := d.states[id]; ok {
 				events = append(events, containerEvents(was, now)...)
+			} else if was, ok := gone[now.name]; ok {
+				events = append(events, replacedEvents(was, now)...)
 			}
 		}
-		sort.Slice(events, func(i, j int) bool { return events[i].Container < events[j].Container })
+		sort.SliceStable(events, func(i, j int) bool { return events[i].Container < events[j].Container })
 	}
 	d.states, d.limits = states, limits
 	if d.risks != nil {
 		d.risks.check(ctx, d, all, details)
+	}
+	if d.images != nil {
+		d.images.use(all, details)
 	}
 	return out, events
 }
@@ -486,28 +553,47 @@ func (d *dockerCollector) report(ctx context.Context) ([]agentapi.Container, []a
 // containerEvents compares one container across two reports.
 func containerEvents(was, now ctrState) []agentapi.ContainerEvent {
 	var out []agentapi.ContainerEvent
-	ev := func(kind, detail string, count int) {
-		out = append(out, agentapi.ContainerEvent{Kind: kind, Container: now.name, Image: now.image, ExitCode: now.exit, Detail: detail, Count: count})
+	ev := func(kind, detail, at string, count int) {
+		out = append(out, agentapi.ContainerEvent{Kind: kind, Container: now.name, Image: now.image, ExitCode: now.exit, Detail: detail, Count: count, At: at})
 	}
 	exit := ""
 	if now.exit != nil {
 		exit = "exit code " + strconv.Itoa(*now.exit)
 	}
 	if n := now.restarts - was.restarts; n > 0 {
-		ev("restarted", strings.TrimSpace(exit+" before the last restart"), n)
+		ev("restarted", strings.TrimSpace(exit+" before the last restart"), now.finished, n)
 	}
 	if now.oom && now.finished != was.finished {
-		ev("oom_killed", "killed for running out of memory", 1)
+		ev("oom_killed", "killed for running out of memory", now.finished, 1)
 	}
 	if was.state == "running" && (now.state == "exited" || now.state == "dead") {
-		ev("exited", exit, 1)
+		ev("exited", exit, now.finished, 1)
 	}
 	if now.health == "unhealthy" && was.health != "unhealthy" {
-		ev("unhealthy", "health check failing", 1)
+		detail := "health check failing"
+		if now.healthOut != "" {
+			detail += ": " + now.healthOut
+		}
+		ev("unhealthy", detail, now.healthAt, 1)
 	} else if now.health == "healthy" && was.health == "unhealthy" {
-		ev("healthy", "health check passing again", 1)
+		ev("healthy", "health check passing again", now.healthAt, 1)
 	}
 	return out
+}
+
+// replacedEvents is for a container that took the name of one now gone: a
+// redeploy, and whatever already went wrong with the new one.
+func replacedEvents(was, now ctrState) []agentapi.ContainerEvent {
+	e := agentapi.ContainerEvent{Kind: "recreated", Container: now.name, Image: now.image, Detail: "new container, same image", Count: 1, At: now.started}
+	if was.imageID != now.imageID {
+		e.Kind = "deployed"
+		from, to := was.image, now.image
+		if from == to {
+			from, to = from+" ("+shortID(was.imageID)+")", to+" ("+shortID(now.imageID)+")"
+		}
+		e.Detail = from + " → " + to
+	}
+	return append([]agentapi.ContainerEvent{e}, containerEvents(ctrState{state: "running"}, now)...)
 }
 
 // ports is the published ports, e.g. "0.0.0.0:8080->80/tcp", once each

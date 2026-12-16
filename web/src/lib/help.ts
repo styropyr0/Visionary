@@ -1092,10 +1092,13 @@ export const HELP: Record<Route, PageHelp> = {
   containers: {
     title: "Containers",
     tip: "Docker and Podman containers: CPU and memory against their limits, restarts, OOM kills and health checks.",
-    what: "Every container the host agent sees, or that an SDK reports from inside its own container: state, limits, CPU and memory against those limits, throttling, and events such as restarts, exits, out-of-memory kills and failing health checks.",
+    what: "Every container the host agent sees, or that an SDK reports from inside its own container: state, limits, CPU and memory against those limits, throttling, and events such as restarts, exits, redeploys, out-of-memory kills and failing health checks. With the host agent also its processes, setup, security risks and image.",
     read: [
       "CPU is a percent of the container's limit, or of all the machine's CPUs when it has none.",
       "Throttling means the container wanted more CPU than its limit allowed.",
+      "Memory full in: memory has climbed steadily for at least an hour, and this is when it reaches the limit at that pace. Memory that rises and falls is not flagged.",
+      "Update means the registry has another image behind the same tag. It does not look for newer tags, so postgres:16.1 never points you to 16.2.",
+      "Known vulnerabilities cover the image's system packages. Those your app installs are under Security, Posture.",
       "Containers reported by an SDK show their own CPU, memory, network, disk and processes; restarts and exits need the host agent.",
     ],
     setup: ["agent", "sdk"],

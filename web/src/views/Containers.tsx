@@ -3,6 +3,8 @@ import { Logs as LogsIcon } from "lucide-react";
 import { fieldTerm, logsHref } from "../lib/applogs";
 import { ArrowLeft, Box, Boxes, ExternalLink, Search, Server } from "lucide-react";
 import { api, rangeQuery, type Result, type Viz } from "../lib/api";
+import { eventMarks, kindLabel, sizingKey, useContainerInfo, useSizing } from "../lib/containers";
+import type { DeployMarker } from "../charts/option";
 import { formatBytes, formatCount, titleCase, toNumber } from "../lib/format";
 import { load, save, useApp } from "../lib/state";
 import { formatDateTime, formatFull, formatLogTime, formatRelative } from "../lib/time";
@@ -19,6 +21,7 @@ import { VizView, useChartTokens, vizNote } from "../components/VizView";
 import "./Containers.css";
 import { AgentSteps, SetupCard, SetupHelpButton, SetupOption } from "../components/SetupCard";
 import { useMachine } from "./System.machine";
+import { Badges, EventDrawer, GrowthNotice, ImageVulns, ProcessTable, ProjectGroups, SetupCards, SizingCard, SizingTable } from "./Containers.parts";
 
 /**
  * The container lives in the hash (#/containers/db-1/postgres) so it can be linked.
@@ -87,19 +90,11 @@ function StateBadge({ state, health }: { state: unknown; health?: unknown }) {
   );
 }
 
-const KIND_LABEL: Record<string, string> = {
-  restarted: "Restarted",
-  oom_killed: "Out of memory",
-  exited: "Exited",
-  unhealthy: "Unhealthy",
-  healthy: "Healthy again",
-};
-
 const bytesMB = (v: unknown) => (toNumber(v) === null ? dim : formatBytes(toNumber(v)! * 1048576));
 
 /** sdk holds the "host/name" keys of the containers the SDKs report, so their events link to the right view. */
 const eventColumns = (withContainer: boolean, sdk?: Set<string>): Column[] => [
-  { key: "created_at", label: "Time", render: (v) => <span className="mono dim">{formatLogTime(String(v))}</span> },
+  { key: "created_at", label: "Time", render: (v, row) => <span className="mono dim">{formatLogTime(String(row[9] ?? v))}</span> },
   ...(withContainer
     ? [
         {
@@ -113,10 +108,10 @@ const eventColumns = (withContainer: boolean, sdk?: Set<string>): Column[] => [
         },
       ]
     : []),
-  { key: "kind", label: "Event", render: (v) => KIND_LABEL[String(v)] ?? titleCase(String(v)) },
+  { key: "kind", label: "Event", render: (v) => kindLabel(v) },
   { key: "severity", render: (v) => <span className={`host-sev ${String(v)}`}>{titleCase(String(v))}</span> },
   { key: "exit_code", label: "Exit code", align: "right", render: (v) => (v == null ? dim : String(v)) },
-  { key: "detail", render: (v) => (v ? String(v) : dim) },
+  { key: "detail", render: (v) => (v ? <span className="ctr-detail">{String(v)}</span> : dim) },
   { key: "count", align: "right", unit: "count" },
 ];
 
@@ -128,6 +123,14 @@ function ContainerList() {
     setHostState(h);
   };
   const [search, setSearch] = useState("");
+  const [grouped, setGroupedState] = useState(() => load("va.containers.byProject", false));
+  const setGrouped = (g: boolean) => {
+    save("va.containers.byProject", g);
+    setGroupedState(g);
+  };
+  const [event, setEvent] = useState<Record<string, unknown> | null>(null);
+  const sizing = useSizing();
+  const sizes = useMemo(() => new Map((sizing.data?.containers ?? []).map((z) => [sizingKey(z.host, z.name), z])), [sizing.data]);
   const all = records(list.data);
   const hosts = [...new Set(all.map((r) => String(r.host)))];
   const host = list.data && !hosts.includes(saved) ? "" : saved;
@@ -154,6 +157,9 @@ function ContainerList() {
   const sdkKeys = useMemo(() => new Set(records(list.data).filter((r) => r.source === "sdk").map((r) => `${r.host}/${r.name}`)), [list.data]);
   const onlySDK = all.length > 0 && sdkKeys.size === all.length;
 
+  const hasProjects = all.some((r) => r.project);
+  const extra = (c: string) => list.data?.columns.indexOf(c) ?? -1;
+  const open = (r: unknown[]) => (window.location.hash = containerHref(String(r[0]), String(r[1]), r[SOURCE]));
   const columns: Column[] = [
     {
       key: "name",
@@ -168,8 +174,13 @@ function ContainerList() {
       ),
     },
     ...(hosts.length > 1 ? [{ key: "host", label: "Machine", render: (v: unknown) => <span className="mono">{String(v)}</span> }] : []),
-    { key: "project", label: "Project", render: (v) => (v ? String(v) : dim) },
+    ...(hasProjects && !grouped ? [{ key: "project", label: "Project", render: (v: unknown) => (v ? String(v) : dim) }] : []),
     { key: "state", label: "State", render: (v, row) => <StateBadge state={v} health={row[5]} /> },
+    {
+      key: "risks",
+      label: "To check",
+      render: (v, row) => <Badges risks={v} update={row[extra("image_update")]} vulns={row[extra("vulns")]} sizing={sizes.get(sizingKey(row[0], row[1]))} />,
+    },
     { key: "cpu_percent", label: "CPU", align: "right", render: (v) => <Meter value={v} /> },
     {
       key: "mem_used_mb",
@@ -265,16 +276,30 @@ function ContainerList() {
 
             <section className="panel span-12" aria-busy={list.loading || undefined}>
               {list.loading && <div className="progress" aria-hidden />}
-              <header className="panel-head">
+              <header className="panel-head ctr-head">
                 <h3 className="panel-title">Containers</h3>
-                <div className="panel-actions">
+                <div className={`panel-actions${hasProjects ? " pinned" : ""}`}>
+                  {hasProjects && (
+                    <div className="segmented" role="group" aria-label="Layout">
+                      <button type="button" className={grouped ? "" : "on"} aria-pressed={!grouped} onClick={() => setGrouped(false)}>
+                        List
+                      </button>
+                      <button type="button" className={grouped ? "on" : ""} aria-pressed={grouped} onClick={() => setGrouped(true)}>
+                        By project
+                      </button>
+                    </div>
+                  )}
                   <label className="host-search">
                     <Search size={14} aria-hidden />
                     <input className="input" type="search" placeholder="Search containers" aria-label="Search containers" value={search} onChange={(e) => setSearch(e.target.value)} />
                   </label>
                 </div>
               </header>
-              <DataTable result={shown} columns={columns} rowKey={(r) => `${r[0]}/${r[1]}`} onRowClick={(r) => (window.location.hash = containerHref(String(r[0]), String(r[1]), r[SOURCE]))} />
+              {hasProjects && grouped ? (
+                <ProjectGroups result={shown} columns={columns} rowKey={(r) => `${r[0]}/${r[1]}`} onRowClick={open} />
+              ) : (
+                <DataTable result={shown} columns={columns} rowKey={(r) => `${r[0]}/${r[1]}`} onRowClick={open} />
+              )}
             </section>
 
             <Section
@@ -290,6 +315,10 @@ function ContainerList() {
               </>
             )}
 
+            <Section title="Sizing" text="Whether each container's limits fit what it uses, and whose memory is on its way to the limit." />
+            {sizing.error && !sizing.data && <ErrorNotice title="Could not compare limits" error={sizing.error} />}
+            {sizing.data && <SizingTable rows={sizing.data.containers.filter((z) => !host || z.host === host)} href={(z) => containerHref(z.host, z.name, z.source)} />}
+
             <Section
               title="Events"
               text={onlySDK ? "Out-of-memory kills the SDKs counted in their containers. Restarts, exits and health checks need the host agent." : "Restarts, out-of-memory kills, exits and health check changes the agent saw between its reports, and the out-of-memory kills the SDKs counted."}
@@ -300,16 +329,26 @@ function ContainerList() {
               result={events.data}
               loading={events.loading}
               error={events.error}
-              table={events.data && (events.data.rows.length === 0 ? <div className="panel-state">No container events in this range.</div> : <DataTable result={events.data} columns={eventColumns(true, sdkKeys)} maxHeight={420} />)}
+              table={events.data && (events.data.rows.length === 0 ? <div className="panel-state">No container events in this range.</div> : <DataTable result={events.data} columns={eventColumns(true, sdkKeys)} maxHeight={420} onRowClick={(r) => setEvent(eventOf(events.data!, r))} />)}
             />
           </div>
         )}
       </div>
+      {event && (
+        <EventDrawer
+          event={event}
+          sdk={sdkKeys.has(`${event.host}/${event.container}`)}
+          href={containerHref(String(event.host), String(event.container), sdkKeys.has(`${event.host}/${event.container}`) ? "sdk" : "agent")}
+          onClose={() => setEvent(null)}
+        />
+      )}
     </>
   );
 }
 
-function ContainerChart({ path, params, title, description, viz, span, empty }: { path: string; params: Record<string, string>; title: string; description: string; viz: Viz; span: string; empty?: string }) {
+const eventOf = (r: Result, row: unknown[]) => Object.fromEntries(r.columns.map((c, i) => [c, row[i]]));
+
+function ContainerChart({ path, params, title, description, viz, span, empty, marks }: { path: string; params: Record<string, string>; title: string; description: string; viz: Viz; span: string; empty?: string; marks?: DeployMarker[] }) {
   const tokens = useChartTokens();
   const q = useContainerData(`panels/${path}`, params);
   return (
@@ -322,7 +361,7 @@ function ContainerChart({ path, params, title, description, viz, span, empty }: 
       error={q.error}
       bodyHeight={220}
       note={vizNote(q.data, viz, tokens)}
-      chart={q.data && <VizView result={q.data} viz={viz} height={220} title={title} empty={empty} />}
+      chart={q.data && <VizView result={q.data} viz={viz} height={220} title={title} empty={empty} marks={marks} />}
       table={q.data && <DataTable result={q.data} maxHeight={220} defaultUnit={viz.unit} />}
       dashboard={{ kind: "builtin", ref: `containers/panels/${path}`, viz, params, title: params.container ? `${params.container} · ${title}` : undefined }}
     />
@@ -408,6 +447,12 @@ function ContainerDetail({ host, name, sdk }: { host: string; name: string; sdk:
   const layer = records(machine.data?.storage).find((r) => r.kind === "docker_container" && r.path === name);
   const cpuLimit = toNumber(c?.cpu_limit_cores);
   const memLimit = toNumber(c?.mem_limit_mb);
+  const { resolved } = useApp();
+  const marks = useMemo(() => eventMarks(records(events.data), resolved.from, resolved.to), [events.data, resolved]);
+  const [event, setEvent] = useState<Record<string, unknown> | null>(null);
+  const info = useContainerInfo(host, name, !sdk);
+  const sizes = useSizing();
+  const sizing = sizes.data?.containers.find((z) => z.host === host && z.name === name);
 
   return (
     <>
@@ -437,6 +482,7 @@ function ContainerDetail({ host, name, sdk }: { host: string; name: string; sdk:
         {list.data && !c && (
           <div className="notice">{sdk ? `Instance ${host} has not reported its container in the last hour. Its history is below.` : `This container is not in the latest report of ${host}. Its history is below.`}</div>
         )}
+        <GrowthNotice sizing={sizing} />
         <div className="grid">
           {c && (
             <HeadCard
@@ -461,10 +507,23 @@ function ContainerDetail({ host, name, sdk }: { host: string; name: string; sdk:
           )}
 
           <Section title="CPU and memory" text={`CPU is a percent of the container's limit${cpuLimit ? ` (${cpuLimit} cores)` : ", or of all the machine's CPUs since it has none"}. Memory leaves out page cache, as docker stats does.`} />
-          <ContainerChart path="cpu" params={params} title="CPU" description="Average and peak CPU per interval." viz={{ type: "timeseries", x: "t", y: ["avg_cpu", "peak_cpu"], unit: "percent" }} span="span-6" />
-          <ContainerChart path="throttled" params={params} title="CPU throttling" description="Share of scheduling periods in which the container hit its CPU limit and had to wait." viz={{ type: "timeseries", x: "t", y: ["throttled"], unit: "percent" }} span="span-6" empty="No CPU limit, so nothing is throttled." />
-          <ContainerChart path="memory" params={params} title="Memory" description="Memory in use against the limit (the machine's memory when there is none)." viz={{ type: "timeseries", x: "t", y: ["used", "limit_bytes"], unit: "bytes" }} span="span-6" />
-          <ContainerChart path="memory_percent" params={params} title="Memory of limit" description="At 100% the kernel kills the container's process (out of memory)." viz={{ type: "timeseries", x: "t", y: ["avg_used", "peak_used"], unit: "percent" }} span="span-6" />
+          <ContainerChart path="cpu" marks={marks} params={params} title="CPU" description="Average and peak CPU per interval." viz={{ type: "timeseries", x: "t", y: ["avg_cpu", "peak_cpu"], unit: "percent" }} span="span-6" />
+          <ContainerChart path="throttled" marks={marks} params={params} title="CPU throttling" description="Share of scheduling periods in which the container hit its CPU limit and had to wait." viz={{ type: "timeseries", x: "t", y: ["throttled"], unit: "percent" }} span="span-6" empty="No CPU limit, so nothing is throttled." />
+          <ContainerChart path="memory" marks={marks} params={params} title="Memory" description="Memory in use against the limit (the machine's memory when there is none)." viz={{ type: "timeseries", x: "t", y: ["used", "limit_bytes"], unit: "bytes" }} span="span-6" />
+          <ContainerChart path="memory_percent" marks={marks} params={params} title="Memory of limit" description="At 100% the kernel kills the container's process (out of memory)." viz={{ type: "timeseries", x: "t", y: ["avg_used", "peak_used"], unit: "percent" }} span="span-6" />
+
+          {!sdk && (
+            <ContainerChart
+              path="memory_split"
+              params={params}
+              title="What the memory is"
+              description="App memory is what the processes allocated. File cache is files the kernel keeps in memory for them and gives back when memory runs short."
+              viz={{ type: "timeseries", x: "t", y: ["app_memory", "file_cache"], unit: "bytes", stack: true }}
+              span="span-12"
+              empty="Needs a newer host agent."
+            />
+          )}
+          {sizing && <SizingCard sizing={sizing} />}
 
           {sdk ? (
             <>
@@ -487,6 +546,24 @@ function ContainerDetail({ host, name, sdk }: { host: string; name: string; sdk:
               <ContainerChart path="network" params={params} title="Network" description="Bytes received and sent per second." viz={{ type: "timeseries", x: "t", y: ["received", "sent"], unit: "bytes_per_s" }} span="span-4" />
               <ContainerChart path="disk" params={params} title="Disk" description="Bytes read and written per second." viz={{ type: "timeseries", x: "t", y: ["read_bytes", "written_bytes"], unit: "bytes_per_s" }} span="span-4" />
               <ContainerChart path="pids" params={params} title="Processes" description="Processes and threads in the container." viz={{ type: "timeseries", x: "t", y: ["pids"], unit: "count" }} span="span-4" />
+              <ContainerChart
+                path="net_problems"
+                params={params}
+                title="Network errors and drops"
+                description="Packets that failed or were dropped, both ways. A steady count points at a full queue, a bad link or a firewall."
+                viz={{ type: "timeseries", x: "t", y: ["errors", "dropped"], unit: "count", stack: true }}
+                span="span-12"
+                empty="Needs a newer host agent."
+              />
+              {info.error && !info.data && <ErrorNotice title="Could not load the container's setup" error={info.error} />}
+              {info.data && (
+                <>
+                  <ProcessTable info={info.data} />
+                  <Section title="Setup and image" />
+                  <SetupCards info={info.data} />
+                  <ImageVulns image={info.data.image} />
+                </>
+              )}
             </>
           )}
 
@@ -494,14 +571,15 @@ function ContainerDetail({ host, name, sdk }: { host: string; name: string; sdk:
           <Panel
             className="span-12"
             title="Events"
-            description="Restarts, out-of-memory kills, exits and health check changes, newest first."
+            description="Restarts, out-of-memory kills, exits, redeploys and health check changes, newest first. Click one for the last log lines before it."
             result={events.data}
             loading={events.loading}
             error={events.error}
-            table={events.data && (events.data.rows.length === 0 ? <div className="panel-state">No events for this container in this range.</div> : <DataTable result={events.data} columns={eventColumns(false)} maxHeight={420} />)}
+            table={events.data && (events.data.rows.length === 0 ? <div className="panel-state">No events for this container in this range.</div> : <DataTable result={events.data} columns={eventColumns(false)} maxHeight={420} onRowClick={(r) => setEvent(eventOf(events.data!, r))} />)}
           />
         </div>
       </div>
+      {event && <EventDrawer event={event} sdk={sdk} onClose={() => setEvent(null)} />}
     </>
   );
 }

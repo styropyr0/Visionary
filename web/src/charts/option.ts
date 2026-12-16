@@ -502,6 +502,8 @@ export interface DeployMarker {
   version: string;
   service: string;
   deployed_at: string;
+  /** Something other than a deploy, named by this text. */
+  text?: string;
 }
 
 const deployTime = () => dateFormat({ month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
@@ -556,7 +558,7 @@ export function withDeployMarkers(option: EChartsOption, deploys: DeployMarker[]
       distance: 2,
     },
     emphasis: { disabled: true },
-    data: marks.map(({ d, ts }) => ({ xAxis: ts, name: shortVersion(d.version) })),
+    data: marks.map(({ d, ts }) => ({ xAxis: ts, name: d.text ?? shortVersion(d.version) })),
   };
 
   const tooltip = option.tooltip && !Array.isArray(option.tooltip) ? option.tooltip : undefined;
@@ -576,7 +578,7 @@ export function withDeployMarkers(option: EChartsOption, deploys: DeployMarker[]
           const extra = hits
             .map(
               ({ d, ts }) =>
-                `<div class="tt-deploy"><span class="tt-deploy-key"></span><span>Deployed <b>${escapeHtml(d.version)}</b>${d.service ? ` · ${escapeHtml(d.service)}` : ""}</span><span class="tt-deploy-time">${escapeHtml(deployTime().format(new Date(ts)))}</span></div>`,
+                `<div class="tt-deploy"><span class="tt-deploy-key"></span><span>${d.text ? escapeHtml(d.text) : `Deployed <b>${escapeHtml(d.version)}</b>${d.service ? ` · ${escapeHtml(d.service)}` : ""}`}</span><span class="tt-deploy-time">${escapeHtml(deployTime().format(new Date(ts)))}</span></div>`,
             )
             .join("");
           return html.replace(/<\/div>$/, `${extra}</div>`);

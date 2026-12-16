@@ -38,30 +38,39 @@ type agent struct {
 
 	procs   map[int32]procTime // CPU time per process at the last report
 	procsAt time.Time
-	auth    *authCollector
-	ports   *portCollector
-	updates *updateChecker
-	keys    *sshKeyCollector // nil when off, like files and suspect
-	files   *fileCollector
-	suspect *procCollector
-	docker  *dockerCollector // nil when VISIONARY_AGENT_DOCKER is off
-	storage *storageScanner  // nil when VISIONARY_AGENT_STORAGE_SCAN is off
-	dbs     *dbCollector     // nil without VISIONARY_AGENT_DATABASES
-	queues  *queueCollector  // nil without VISIONARY_AGENT_QUEUES
-	sampler *visionary.HostSampler
+	// by container ID, its top processes of this report
+	ctrProcs map[string][]agentapi.Process
+	auth     *authCollector
+	ports    *portCollector
+	updates  *updateChecker
+	keys     *sshKeyCollector // nil when off, like files and suspect
+	files    *fileCollector
+	suspect  *procCollector
+	docker   *dockerCollector // nil when VISIONARY_AGENT_DOCKER is off
+	storage  *storageScanner  // nil when VISIONARY_AGENT_STORAGE_SCAN is off
+	dbs      *dbCollector     // nil without VISIONARY_AGENT_DATABASES
+	queues   *queueCollector  // nil without VISIONARY_AGENT_QUEUES
+	sampler  *visionary.HostSampler
 }
 
 type procTime struct {
 	cpu     float64 // user + system seconds
 	created int64
+	ctr     string // the ID of the container it runs in, "" on the host
 }
 
-const topProcesses = 15
+const (
+	topProcesses    = 15
+	topCtrProcesses = 8
+)
 
 func newAgent(cfg config, logger *slog.Logger) *agent {
 	a := &agent{cfg: cfg, log: logger}
 	if cfg.docker != "off" {
 		a.docker = newDockerCollector(a, cfg.docker)
+		if cfg.imagePackages || cfg.imageUpdates {
+			a.docker.images = newImageScanner(a)
+		}
 	}
 	if cfg.storageEvery > 0 {
 		a.storage = &storageScanner{a: a, every: cfg.storageEvery}
@@ -116,6 +125,12 @@ func (a *agent) report(ctx context.Context, samples []agentapi.Sample) *agentapi
 	if a.docker != nil {
 		rep.Containers, rep.ContainerEvents = a.docker.report(ctx)
 		rep.ContainerSamples = a.docker.takeSamples()
+		for i := range rep.Containers {
+			rep.Containers[i].Processes = a.ctrProcs[rep.Containers[i].ID]
+		}
+		if a.docker.images != nil {
+			rep.Images = a.docker.images.take()
+		}
 	}
 	a.hardware(ctx, rep)
 	if a.storage != nil {
@@ -230,6 +245,7 @@ func (a *agent) processes(now time.Time) []agentapi.Process {
 		p   *process.Process
 		cpu float64
 		rss uint64
+		ctr string
 	}
 	wall := now.Sub(a.procsAt).Seconds()
 	seen := make(map[int32]procTime, len(list))
@@ -241,9 +257,16 @@ func (a *agent) processes(now time.Time) []agentapi.Process {
 		}
 		created, _ := p.CreateTime()
 		total := t.User + t.System
-		seen[p.Pid] = procTime{cpu: total, created: created}
+		prev, known := a.procs[p.Pid]
+		known = known && prev.created == created
 		r := row{p: p}
-		if prev, ok := a.procs[p.Pid]; ok && prev.created == created && wall > 0 && total >= prev.cpu {
+		if known {
+			r.ctr = prev.ctr
+		} else if a.docker != nil {
+			r.ctr = containerOfPID(p.Pid)
+		}
+		seen[p.Pid] = procTime{cpu: total, created: created, ctr: r.ctr}
+		if known && wall > 0 && total >= prev.cpu {
 			r.cpu = 100 * (total - prev.cpu) / wall
 		} else if a.procs == nil {
 			r.cpu, _ = p.CPUPercent()
@@ -270,11 +293,10 @@ func (a *agent) processes(now time.Time) []agentapi.Process {
 		pick[r.p.Pid] = r
 	}
 	users := passwdNames()
-	out := make([]agentapi.Process, 0, len(pick))
-	for _, r := range pick {
+	describe := func(r row, users map[uint32]string) (agentapi.Process, bool) {
 		name, _ := r.p.Name()
 		if name == "" {
-			continue
+			return agentapi.Process{}, false
 		}
 		user := ""
 		if uids, err := r.p.Uids(); err == nil && len(uids) > 0 {
@@ -286,14 +308,67 @@ func (a *agent) processes(now time.Time) []agentapi.Process {
 			user = u // Windows and macOS
 		}
 		cmd, _ := r.p.Cmdline()
-		out = append(out, agentapi.Process{
+		return agentapi.Process{
 			PID: r.p.Pid, Name: name, Username: user,
 			CPUPercent: round(r.cpu, 1), RSSMB: round(float64(r.rss)/(1<<20), 1),
 			Cmdline: clipRunes(redact(cmd), 300),
-		})
+		}, true
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].CPUPercent > out[j].CPUPercent })
+	byCPU := func(ps []agentapi.Process) {
+		sort.Slice(ps, func(i, j int) bool { return ps[i].CPUPercent > ps[j].CPUPercent })
+	}
+	out := make([]agentapi.Process, 0, len(pick))
+	for _, r := range pick {
+		if p, ok := describe(r, users); ok {
+			out = append(out, p)
+		}
+	}
+	byCPU(out)
+
+	inCtr := map[string][]row{}
+	for _, r := range rows { // largest first
+		if r.ctr != "" {
+			inCtr[r.ctr] = append(inCtr[r.ctr], r)
+		}
+	}
+	a.ctrProcs = make(map[string][]agentapi.Process, len(inCtr))
+	for id, all := range inCtr {
+		top := map[int32]row{}
+		for _, r := range all[:min(topCtrProcesses/2, len(all))] {
+			top[r.p.Pid] = r
+		}
+		sort.SliceStable(all, func(i, j int) bool { return all[i].cpu > all[j].cpu })
+		for _, r := range all {
+			if len(top) >= topCtrProcesses {
+				break
+			}
+			top[r.p.Pid] = r
+		}
+		for _, r := range top {
+			// The host's user names mean nothing inside the container
+			if p, ok := describe(r, map[uint32]string{0: "root"}); ok {
+				a.ctrProcs[id] = append(a.ctrProcs[id], p)
+			}
+		}
+		byCPU(a.ctrProcs[id])
+	}
 	return out
+}
+
+var cgroupContainer = regexp.MustCompile(`[0-9a-f]{64}`)
+
+// containerOfPID is the ID of the container a process runs in, from the path
+// of its cgroup; the last ID is the innermost
+func containerOfPID(pid int32) string {
+	b, err := os.ReadFile(procPath(strconv.Itoa(int(pid)), "cgroup"))
+	if err != nil {
+		return ""
+	}
+	ids := cgroupContainer.FindAllString(string(b), -1)
+	if len(ids) == 0 {
+		return ""
+	}
+	return ids[len(ids)-1]
 }
 
 // passwdNames maps uids to user names from the host's /etc/passwd

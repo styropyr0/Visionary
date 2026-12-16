@@ -2,8 +2,11 @@ package main
 
 import (
 	"context"
+	"os"
+	"regexp"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/styropyr0/visionary/internal/agentapi"
 )
@@ -83,6 +86,35 @@ func imageID(id string) string { return strings.TrimPrefix(id, "sha256:") }
 // isAgentImage is this agent's own image, which needs the host by design
 func isAgentImage(image string) bool { return strings.Contains(image, "visionary-agent") }
 
+// isAgent: the list shows a bare image ID once the tag has moved on, and the
+// image can be renamed, so this agent's own container also goes by its ID.
+func isAgent(c listed, in inspected, self string) bool {
+	return isAgentImage(c.Image) || isAgentImage(in.Config.Image) || self != "" && c.ID == self
+}
+
+var ownContainer = sync.OnceValue(func() string {
+	b, _ := os.ReadFile("/proc/self/mountinfo")
+	return containerFromMounts(string(b))
+})
+
+var mountContainer = regexp.MustCompile(`containers/([0-9a-f]{64})/`)
+
+// containerFromMounts finds the container a process runs in by the files the
+// engine mounts over /etc. Other mounts can belong to other containers, since
+// the agent mounts the whole host.
+func containerFromMounts(mountinfo string) string {
+	for _, line := range strings.Split(mountinfo, "\n") {
+		f := strings.Fields(line)
+		if len(f) < 5 || f[4] != "/etc/hostname" && f[4] != "/etc/hosts" && f[4] != "/etc/resolv.conf" {
+			continue
+		}
+		if m := mountContainer.FindStringSubmatch(f[3]); m != nil {
+			return m[1]
+		}
+	}
+	return ""
+}
+
 // check looks at every running container of this report.
 func (r *riskTracker) check(ctx context.Context, d *dockerCollector, all []listed, details map[string]inspected) {
 	baseline := r.images == nil
@@ -110,7 +142,7 @@ func (r *riskTracker) check(ctx context.Context, d *dockerCollector, all []liste
 			continue
 		}
 		name := c.name()
-		if isAgentImage(c.Image) {
+		if isAgent(c, in, ownContainer()) {
 			continue
 		}
 		if risks := containerRisks(in); len(risks) > 0 {

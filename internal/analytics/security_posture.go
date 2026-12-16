@@ -435,6 +435,11 @@ type osvVuln struct {
 	ID       string   `json:"id"`
 	Summary  string   `json:"summary"`
 	Aliases  []string `json:"aliases"`
+	Upstream []string `json:"upstream"`
+	Severity []struct {
+		Type  string `json:"type"`
+		Score string `json:"score"` // a CVSS vector, or a word from Ubuntu
+	} `json:"severity"`
 	Affected []struct {
 		Package struct {
 			Ecosystem string `json:"ecosystem"`

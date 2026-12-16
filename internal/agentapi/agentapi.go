@@ -40,6 +40,9 @@ type Report struct {
 	// ContainerEvents are restarts, OOM kills, exits and failed health
 	// checks seen since the previous report.
 	ContainerEvents []ContainerEvent `json:"container_events,omitempty"`
+	// Images are the images in use that were scanned since the previous
+	// report, about once a day each.
+	Images []ContainerImage `json:"images,omitempty"`
 	// GPUProcesses and Sensors are snapshots at report time
 	GPUProcesses []GPUProcess `json:"gpu_processes,omitempty"`
 	Sensors      []Sensor     `json:"sensors,omitempty"`
@@ -368,6 +371,76 @@ type Container struct {
 	CPULimit   float64 `json:"cpu_limit,omitempty"`    // cores; 0 is no limit
 	MemLimitMB float64 `json:"mem_limit_mb,omitempty"` // 0 is no limit
 	Ports      string  `json:"ports,omitempty"`        // published ports, e.g. "0.0.0.0:8080->80/tcp"
+	ImageID    string  `json:"image_id,omitempty"`     // without the sha256: prefix
+	// Details is nil when the container could not be inspected.
+	Details *ContainerDetails `json:"details,omitempty"`
+	// Processes are the container's busiest and largest, at report time.
+	Processes []Process `json:"processes,omitempty"`
+}
+
+// ContainerDetails is how a container is set up. Environment variables are
+// sent by name only, and secrets in the command are masked.
+type ContainerDetails struct {
+	Created       string             `json:"created,omitempty"`
+	RestartPolicy string             `json:"restart_policy,omitempty"` // no, always, unless-stopped, on-failure[:max]
+	Command       string             `json:"command,omitempty"`
+	User          string             `json:"user,omitempty"`
+	Mounts        []ContainerMount   `json:"mounts,omitempty"`
+	Networks      []ContainerNetwork `json:"networks,omitempty"`
+	Env           []string           `json:"env,omitempty"`
+	// Risks are why the container is dangerous to its host, e.g.
+	// "privileged", "docker socket mounted", "runs as root". RisksOff is set
+	// when the agent does not look.
+	Risks    []string `json:"risks,omitempty"`
+	RisksOff bool     `json:"risks_off,omitempty"`
+	// Agent marks the agent's own container, which needs the host by design.
+	Agent bool `json:"agent,omitempty"`
+	// Health is the last health check, nil without one.
+	Health *ContainerHealth `json:"health,omitempty"`
+}
+
+type ContainerMount struct {
+	Type     string `json:"type"` // bind, volume or tmpfs
+	Source   string `json:"source,omitempty"`
+	Target   string `json:"target"`
+	ReadOnly bool   `json:"read_only,omitempty"`
+}
+
+type ContainerNetwork struct {
+	Name string `json:"name"`
+	IP   string `json:"ip,omitempty"`
+}
+
+type ContainerHealth struct {
+	Status        string `json:"status"`
+	FailingStreak int    `json:"failing_streak,omitempty"`
+	ExitCode      int    `json:"exit_code"`
+	Output        string `json:"output,omitempty"`
+}
+
+// ContainerImage is one image in use on the host.
+type ContainerImage struct {
+	ID      string `json:"id"`   // without the sha256: prefix
+	Name    string `json:"name"` // as the container names it, e.g. "nginx:1.27"
+	Bytes   int64  `json:"bytes,omitempty"`
+	Created string `json:"created,omitempty"`
+	OS      string `json:"os,omitempty"` // the distribution, e.g. "Debian GNU/Linux 12 (bookworm)"
+	Arch    string `json:"arch,omitempty"`
+	// Update tells whether the registry has another image behind the same
+	// tag: current, newer, pinned (named by digest), local (never pulled),
+	// off, or unknown, with UpdateNote saying why.
+	Update     string `json:"update"`
+	UpdateNote string `json:"update_note,omitempty"`
+	// Ecosystem is the OSV name of the distribution, e.g. "Debian:12".
+	// Packages are its source packages; PackagesNote says why there are none.
+	Ecosystem    string         `json:"ecosystem,omitempty"`
+	Packages     []ImagePackage `json:"packages,omitempty"`
+	PackagesNote string         `json:"packages_note,omitempty"`
+}
+
+type ImagePackage struct {
+	Name    string `json:"name"`
+	Version string `json:"version"`
 }
 
 // ContainerColumns are the values a ContainerSample may carry, the
@@ -380,10 +453,14 @@ type Container struct {
 //     host's memory when it has no limit), mem_percent.
 //   - net_rx_kbps, net_tx_kbps, blk_read_kbps, blk_write_kbps: rates since
 //     the previous sample; pids: processes and threads now.
+//   - mem_anon_mb: memory the processes allocated; mem_cache_mb: files the
+//     kernel caches for them, which it can take back.
+//   - net_errors, net_dropped: packets since the previous sample, both ways.
 var ContainerColumns = []string{
 	"cpu_percent", "cpu_cores", "cpu_throttled_percent",
 	"mem_used_mb", "mem_limit_mb", "mem_percent",
 	"net_rx_kbps", "net_tx_kbps", "blk_read_kbps", "blk_write_kbps", "pids",
+	"mem_anon_mb", "mem_cache_mb", "net_errors", "net_dropped",
 }
 
 // ContainerSample is one container_metrics row of a running container.
@@ -396,11 +473,14 @@ type ContainerSample struct {
 // ContainerEvent is something that happened to a container between two
 // reports. The server sets the severity.
 type ContainerEvent struct {
-	// Kind is restarted, oom_killed, exited, unhealthy or healthy.
+	// Kind is restarted, oom_killed, exited, unhealthy, healthy, deployed
+	// (replaced by one on another image) or recreated (same image).
 	Kind      string `json:"kind"`
 	Container string `json:"container"`
 	Image     string `json:"image,omitempty"`
 	ExitCode  *int   `json:"exit_code,omitempty"`
 	Detail    string `json:"detail,omitempty"`
 	Count     int    `json:"count"` // restarted: restarts since the previous report
+	// At is when it happened, when the engine says; else the report's time.
+	At string `json:"at,omitempty"`
 }

@@ -61,7 +61,7 @@ var dataKinds = []dataKind{
 	{Key: "ratelimits", Label: "Rate-limited requests", Description: "What the SDKs refused or would have refused under Security → Rate limits.", Service: true,
 		tables: []dataTable{{"rate_limit_events", true}}},
 	{Key: "hosts", Label: "Host agent data", Description: "Processes, mounts, services, containers, GPUs and sensors, and their metrics and events.",
-		tables: []dataTable{{"host_processes", false}, {"host_mounts", false}, {"host_storage", false}, {"host_units", false}, {"host_containers", false}, {"container_metrics", false}, {"container_events", false},
+		tables: []dataTable{{"host_processes", false}, {"host_mounts", false}, {"host_storage", false}, {"host_units", false}, {"host_containers", false}, {"container_metrics", false}, {"container_events", false}, {"container_details", false}, {"container_processes", false}, {"container_images", false},
 			{"host_gpus", false}, {"host_gpu_processes", false}, {"host_sensors", false}}},
 	{Key: "databases", Label: "Database activity", Description: "The databases the agent reads: their sessions, statement stats and connection counts.",
 		tables: []dataTable{{"db_stats", false}, {"db_sessions", false}, {"db_statements", false}, {"db_errors", false}, {"db_servers", false}}},
@@ -90,12 +90,14 @@ type dataRequest struct {
 
 // dataTimeColumns is for tables without created_at; a row is in range only when its whole span is.
 var dataTimeColumns = map[string][2]string{
-	"log_patterns": {"first_seen", "last_seen"},
-	"db_servers":   {"first_seen", "last_seen"},
+	"log_patterns":      {"first_seen", "last_seen"},
+	"db_servers":        {"first_seen", "last_seen"},
+	"container_details": {"updated_at", "updated_at"},
+	"container_images":  {"checked_at", "checked_at"},
 }
 
 // keyedTables have no id column, so their rows go in one delete
-var keyedTables = map[string]bool{"db_servers": true}
+var keyedTables = map[string]bool{"db_servers": true, "container_details": true, "container_images": true}
 
 // where is the condition shared by every table of a kind, with its args.
 func (d dataRequest) where(t dataTable) (string, []any, bool) {

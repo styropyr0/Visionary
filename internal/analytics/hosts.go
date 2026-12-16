@@ -28,7 +28,8 @@ type hostsState struct {
 	limiter  *rate.Limiter
 
 	mu      sync.Mutex
-	reportS map[string]float64 // each host's report interval, from its reports
+	reportS map[string]float64      // each host's report interval, from its reports
+	details map[string]storedDetail // container details last written
 }
 
 const (
@@ -81,7 +82,7 @@ func (h *hostsState) noteInterval(host string, sec float64) {
 func init() {
 	// The analyst may read the host tables. security_events is shared with
 	// the server's own detectors.
-	for _, t := range []string{"HOST_INVENTORY", "HOST_PROCESSES", "HOST_MOUNTS", "HOST_UNITS", "SECURITY_EVENTS", "HOST_CONTAINERS", "CONTAINER_METRICS", "CONTAINER_EVENTS", "HOST_GPUS", "HOST_GPU_PROCESSES", "HOST_SENSORS", "HOST_STORAGE"} {
+	for _, t := range []string{"HOST_INVENTORY", "HOST_PROCESSES", "HOST_MOUNTS", "HOST_UNITS", "SECURITY_EVENTS", "HOST_CONTAINERS", "CONTAINER_METRICS", "CONTAINER_EVENTS", "CONTAINER_DETAILS", "CONTAINER_PROCESSES", "CONTAINER_IMAGES", "HOST_GPUS", "HOST_GPU_PROCESSES", "HOST_SENSORS", "HOST_STORAGE"} {
 		allowedTables[t] = true
 	}
 }
@@ -98,6 +99,7 @@ func (s *Server) hostsRoutes(mux *http.ServeMux) {
 
 func (s *Server) hostsStart(ctx context.Context) {
 	s.leased("host-retention", s.hostsRetention)
+	s.leased("image-vulns", s.imageVulnLoop)
 }
 
 func (s *Server) hostsPrompt() string {
@@ -137,6 +139,11 @@ func (s *Server) hostsRetention(ctx context.Context) {
 		}
 		if err := s.db.Exec(cctx, `DELETE FROM queue_brokers WHERE last_seen < ?`, cutoff); err != nil && ctx.Err() == nil && !missingTable(err, "queue_brokers") {
 			s.logger.Warn("queue_brokers retention", "err", err)
+		}
+		for table, col := range map[string]string{"container_details": "updated_at", "container_images": "checked_at"} {
+			if err := s.db.Exec(cctx, `DELETE FROM `+table+` WHERE `+col+` < ?`, cutoff); err != nil && ctx.Err() == nil && !missingTable(err, table) {
+				s.logger.Warn(table+" retention", "err", err)
+			}
 		}
 		cancel()
 		timer.Reset(6 * time.Hour)

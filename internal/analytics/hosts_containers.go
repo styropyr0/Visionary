@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -23,11 +24,11 @@ var (
 	containerTable = &otlpTable{"host_containers", []string{"created_at", "host", "container_id", "name", "image", "project", "state", "health",
 		"restarts", "exit_code", "oom_killed", "started_at", "finished_at", "cpu_limit_cores", "mem_limit_mb", "ports"}}
 	containerMetricTable = &otlpTable{"container_metrics", append([]string{"created_at", "host", "container"}, agentapi.ContainerColumns...)}
-	containerEventTable  = &otlpTable{"container_events", []string{"created_at", "host", "container", "image", "kind", "severity", "exit_code", "detail", "count"}}
+	containerEventTable  = &otlpTable{"container_events", []string{"created_at", "host", "container", "image", "kind", "severity", "exit_code", "detail", "count", "happened_at"}}
 )
 
 // containerEventKinds are the kinds an agent may report.
-var containerEventKinds = map[string]bool{"restarted": true, "oom_killed": true, "exited": true, "unhealthy": true, "healthy": true}
+var containerEventKinds = map[string]bool{"restarted": true, "oom_killed": true, "exited": true, "unhealthy": true, "healthy": true, "deployed": true, "recreated": true}
 
 // containerRows adds a report's containers, samples and events to rows.
 func containerRows(rep *agentapi.Report, at string, rows *otlpRows, n map[string]int) {
@@ -59,6 +60,8 @@ func containerRows(rep *agentapi.Report, at string, rows *otlpRows, n map[string
 			switch {
 			case !ok || math.IsNaN(v) || math.IsInf(v, 0):
 				row = append(row, nil)
+			case v < 0:
+				row = append(row, nil)
 			case col == "pids":
 				row = append(row, int64(math.Round(v)))
 			default:
@@ -77,7 +80,7 @@ func containerRows(rep *agentapi.Report, at string, rows *otlpRows, n map[string
 			exit = int64(*e.ExitCode)
 		}
 		rows.add(containerEventTable, []any{at, host, e.Container, otlpNullStr(clip(e.Image, 300)), e.Kind, containerSeverity(e),
-			exit, otlpNullStr(clip(e.Detail, 500)), int64(max(e.Count, 1))})
+			exit, otlpNullStr(clip(e.Detail, 600)), int64(max(e.Count, 1)), containerTime(e.At)})
 		n["container_events"]++
 	}
 }
@@ -117,12 +120,18 @@ func containerTime(v string) any {
 
 const containersPrompt = `Containers: Docker or Podman containers on hosts the agent watches.
 - host_containers: created_at, host, container_id, name, image, project (Compose project), state ('running', 'exited', 'restarting', 'paused', 'created', 'dead'), health ('healthy', 'unhealthy', 'starting' or NULL), restarts (by the restart policy since created), exit_code, oom_killed (1 when the last exit was an OOM kill), started_at, finished_at, cpu_limit_cores, mem_limit_mb (NULL: no limit), ports. A snapshot of every container per report (about a minute); for the current state use each host's latest created_at.
-- container_metrics: one row per running container per sample (15 s): created_at, host, container (the name), cpu_percent (of its CPU limit, or of all host CPUs without one), cpu_cores, cpu_throttled_percent (share of CFS periods throttled), mem_used_mb, mem_limit_mb (the host's memory without a limit), mem_percent, net_rx_kbps, net_tx_kbps, blk_read_kbps, blk_write_kbps, pids.
-- container_events: created_at, host, container, image, kind ('restarted' with count = restarts, 'oom_killed', 'exited' with exit_code, 'unhealthy', 'healthy'), severity ('info', 'warning', 'critical'), exit_code, detail, count.`
+- container_metrics: one row per running container per sample (15 s): created_at, host, container (the name), cpu_percent (of its CPU limit, or of all host CPUs without one), cpu_cores, cpu_throttled_percent (share of CFS periods throttled), mem_used_mb, mem_limit_mb (the host's memory without a limit), mem_percent, net_rx_kbps, net_tx_kbps, blk_read_kbps, blk_write_kbps, pids, mem_anon_mb (allocated by its processes), mem_cache_mb (file cache), net_errors and net_dropped (packets since the previous sample).
+- container_events: created_at, host, container, image, kind ('restarted' with count = restarts, 'oom_killed', 'exited' with exit_code, 'unhealthy', 'healthy', 'deployed' = replaced by a container on another image, 'recreated' = same image), severity ('info', 'warning', 'critical'), exit_code, detail (for unhealthy the check's output), count, happened_at (NULL: not known, use created_at).
+- container_processes: created_at, host, container, pid, name, username, cpu_percent (of one core), rss_mb, cmdline. The busiest and largest processes in each container per report.
+- container_details: one row per host and name: image_id, detail (JSON: restart_policy, command, user, mounts, networks, env names, risks, health), updated_at.
+- container_images: one row per host and image_id in use: name, bytes, created, os, arch, update_status ('newer' when the registry has another image behind the tag), packages_count, vuln_counts (JSON: total, critical, high, medium, low, unknown, fixable), checked_at.`
 
 func (s *Server) containerRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/containers", s.authed(s.handleContainers))
 	mux.Handle("GET /api/containers/events", s.authed(s.handleContainerEvents))
+	mux.Handle("GET /api/containers/events/logs", s.authed(s.handleContainerEventLogs))
+	mux.Handle("GET /api/containers/detail", s.authed(s.handleContainerDetail))
+	mux.Handle("GET /api/containers/sizing", s.authed(s.traceCached(s.handleContainerSizing)))
 	mux.Handle("GET /api/containers/panels/{panel}", s.authed(s.handleContainerPanel))
 }
 
@@ -148,6 +157,7 @@ var containerListColumns = []string{
 	"host", "name", "image", "project", "state", "health", "restarts", "exit_code", "oom_killed", "started_at", "finished_at",
 	"cpu_percent", "cpu_cores", "cpu_limit_cores", "mem_used_mb", "mem_limit_mb", "mem_percent", "pids", "ports",
 	"events", "warnings", "last_seen", "source",
+	"risks", "image_update", "vulns",
 }
 
 // GET /api/containers?from=&to=: every container in each host's latest
@@ -165,7 +175,10 @@ func (s *Server) handleContainers(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	out.Rows = append(out.Rows, s.sdkContainers(ctx, tr)...)
+	s.containerExtras(ctx, out.Rows)
+	for _, row := range s.sdkContainers(ctx, tr) {
+		out.Rows = append(out.Rows, append(row, nil, nil, nil))
+	}
 	writeJSON(w, http.StatusOK, out)
 }
 
@@ -252,7 +265,7 @@ func (s *Server) handleContainerEvents(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	cols := []string{"created_at", "host", "container", "image", "kind", "severity", "exit_code", "detail", "count"}
+	cols := []string{"created_at", "host", "container", "image", "kind", "severity", "exit_code", "detail", "count", "happened_at"}
 	query := r.URL.Query()
 	out := emptyResult(cols)
 	if query.Get("source") != "sdk" {
@@ -267,6 +280,7 @@ WHERE created_at >= ? AND created_at < ?` + filter + ` ORDER BY created_at DESC 
 		switch {
 		case err == nil:
 			out = dbResult(rows, q)
+			sortByHappened(out.Rows)
 		case !missingTable(err, "container_events"):
 			s.fail(w, err)
 			return
@@ -282,10 +296,25 @@ WHERE created_at >= ? AND created_at < ?` + filter + ` ORDER BY created_at DESC 
 		return
 	}
 	mergeByTime(out, sdk, true)
+	sortByHappened(out.Rows)
 	if len(out.Rows) > 500 {
 		out.Rows = out.Rows[:500]
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// sortByHappened puts event rows newest first by when they happened, which can
+// be well before the report that carried them.
+func sortByHappened(rows [][]any) {
+	at := func(r []any) string {
+		if len(r) > 9 {
+			if s := toString(r[9]); s != "" {
+				return s
+			}
+		}
+		return toString(r[0])
+	}
+	sort.SliceStable(rows, func(i, j int) bool { return at(rows[i]) > at(rows[j]) })
 }
 
 // containerPanel is one chart: per container (series) across containers,
@@ -319,6 +348,10 @@ GROUP BY t ORDER BY t`
 		"disk": {perContainer(q.round("AVG(COALESCE(blk_read_kbps, 0) + COALESCE(blk_write_kbps, 0)) * 1024", 0)),
 			one(q.round("AVG(blk_read_kbps) * 1024", 0) + ` AS read_bytes, ` + q.round("AVG(blk_write_kbps) * 1024", 0) + ` AS written_bytes`)},
 		"pids": {perContainer("MAX(pids)"), one(`MAX(pids) AS pids`)},
+		"memory_split": {perContainer(q.round("AVG(mem_anon_mb) * 1048576.0", 0)),
+			one(q.round("AVG(mem_anon_mb) * 1048576.0", 0) + ` AS app_memory, ` + q.round("AVG(mem_cache_mb) * 1048576.0", 0) + ` AS file_cache`)},
+		"net_problems": {perContainer("SUM(COALESCE(net_errors, 0) + COALESCE(net_dropped, 0))"),
+			one(`SUM(net_errors) AS errors, SUM(net_dropped) AS dropped`)},
 	}
 }
 

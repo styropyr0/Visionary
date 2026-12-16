@@ -161,6 +161,9 @@ VALUES (?, ?, 'github', ?, ?, 'main', ?, ?, ?, ?, ?, 'failed', 10, ?)`, ts, "run
 			ts, svc.host, "cid"+svc.num, m+"-ctr", m+"/img:1", m+"-proj")
 		exec(`INSERT INTO container_metrics (created_at, host, container, cpu_percent, mem_used_mb, mem_limit_mb, mem_percent) VALUES (?, ?, ?, 5, 10, 100, 10)`, ts, svc.host, m+"-ctr")
 		exec(`INSERT INTO container_events (created_at, host, container, image, kind, severity, exit_code, detail) VALUES (?, ?, ?, ?, 'oom', 'critical', 137, ?)`, ts, svc.host, m+"-ctr", m+"/img:1", m+" killed")
+		exec(`INSERT INTO container_details (host, name, image_id, detail, updated_at) VALUES (?, ?, ?, ?, ?)`, svc.host, m+"-ctr", "img"+svc.num, `{"command":"`+m+` serve","risks":["`+m+` risk"]}`, ts)
+		exec(`INSERT INTO container_processes (created_at, host, container, pid, name, cpu_percent, rss_mb, cmdline) VALUES (?, ?, ?, 1, ?, 5, 10, ?)`, ts, svc.host, m+"-ctr", m+"d", m+" serve")
+		exec(`INSERT INTO container_images (host, image_id, name, update_status, checked_at) VALUES (?, ?, ?, 'newer', ?)`, svc.host, "img"+svc.num, m+"/img:1", ts)
 		exec(`INSERT INTO host_gpus (created_at, host, gpu_index, uuid, name, vendor, util_percent, mem_used_mb, mem_total_mb, temp_c) VALUES (?, ?, 0, ?, ?, 'nvidia', 50, 100, 1000, 60)`, ts, svc.host, "GPU-"+m, m+" GPU")
 		exec(`INSERT INTO host_gpu_processes (created_at, host, gpu_index, gpu_uuid, pid, name, used_mem_mb) VALUES (?, ?, 0, ?, 7, ?, 100)`, ts, svc.host, "GPU-"+m, m+"-trainer")
 		exec(`INSERT INTO host_sensors (created_at, host, name, kind, value, unit) VALUES (?, ?, ?, 'temperature', 55, 'C')`, ts, svc.host, m+" sensor")
@@ -479,6 +482,15 @@ func TestWorkspaceLeaks(t *testing.T) {
 		if !strings.Contains(w.Body.String(), leak) {
 			t.Errorf("unscoped %s shows no hidden row (%d): %.200s", p, w.Code, w.Body)
 		}
+	}
+	ctr := "host=" + leak + "-host&container=" + leak + "-ctr"
+	for _, p := range []string{"/api/containers/detail?" + ctr, "/api/containers/events/logs?source=sdk&at=" + to + "&" + ctr} {
+		if got := f.get(f.scoped, p, 10*time.Second); got.Code != 200 || strings.Contains(got.Body.String(), leak) {
+			t.Errorf("scoped %s → %d: %.200s", p, got.Code, got.Body)
+		}
+	}
+	if got := f.get(f.unscoped, "/api/containers/detail?"+ctr, 10*time.Second); !strings.Contains(got.Body.String(), leak+" serve") {
+		t.Errorf("unscoped container detail: %.200s", got.Body)
 	}
 	w := f.get(f.scoped, "/api/applogs?"+ranges[0], 10*time.Second)
 	if !strings.Contains(w.Body.String(), "payok line failed") {

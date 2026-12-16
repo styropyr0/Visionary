@@ -32,3 +32,87 @@
   font-size: 11.5px;
 }
 .ctr-mem { white-space: nowrap; }
+
+.ctr-detail {
+  display: inline-block;
+  max-width: 480px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+.ctr-badges { display: inline-flex; gap: 4px; white-space: nowrap; }
+.ctr-pill.bad { color: var(--critical-text); }
+.ctr-pill.warn { color: var(--warning-text); }
+
+.ctr-card { padding: 4px 16px 16px; }
+.ctr-card p { margin: 0; }
+.ctr-kv { margin: 0; }
+.ctr-stack { display: flex; flex-direction: column; gap: 12px; }
+.ctr-env { display: flex; flex-wrap: wrap; gap: 2px 12px; }
+.ctr-output {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-3);
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ctr-risks {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ctr-risks li { display: flex; align-items: flex-start; gap: 8px; }
+.ctr-risks svg { flex: none; margin-top: 2px; color: var(--text-3); }
+.ctr-risks li.bad svg { color: var(--critical-text); }
+.ctr-sevs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 0 16px 12px; }
+
+.ctr-group + .ctr-group { border-top: 1px solid var(--border); }
+.ctr-group-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  width: 100%;
+  padding: 10px 16px;
+  border: 0;
+  background: var(--surface-2);
+  color: var(--text-1);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ctr-logs-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.ctr-logs-head h3 { margin: 0; font-size: 13px; }
+.ctr-loglines {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 10px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-3);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  list-style: none;
+}
+.ctr-loglines li { display: flex; gap: 10px; }
+.ctr-loglines li > :first-child { flex: none; }
+.ctr-loglines li > :last-child { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ctr-loglines .bad { color: var(--critical-text); }
+.ctr-loglines .warn { color: var(--warning-text); }
+.ctr-notice { margin-bottom: 12px; }
+.ctr-card .dim,
+.ctr-group-head .dim,
+.ctr-sevs .dim,
+.ctr-loglines .dim,
+.drawer .kv .dim { color: var(--text-3); }
+.ctr-head { padding-bottom: 8px; }
+.ctr-head .panel-actions { gap: 8px; }
+.ctr-stack > :last-child { flex: 1; }

@@ -330,4 +330,26 @@ func TestContainerRiskSkipsTheAgent(t *testing.T) {
 	if !isAgentImage("ghcr.io/styropyr0/visionary-agent:1.5.0") || isAgentImage("redis:7") {
 		t.Fatal("isAgentImage")
 	}
+	self, other := strings.Repeat("a", 64), strings.Repeat("b", 64)
+	mounts := "1 0 8:1 /var/lib/docker/containers/" + other + "/hostname /host/etc/hostname rw - ext4 /dev/sda rw\n" +
+		"2 0 8:1 /var/lib/docker/containers/" + self + "/hostname /etc/hostname rw - ext4 /dev/sda rw\n"
+	if got := containerFromMounts(mounts); got != self {
+		t.Fatalf("own container %q", got)
+	}
+	var in inspected
+	in.HostConfig.Privileged = true
+	moved := listed{ID: self, Image: "sha256:" + other}
+	if !isAgent(moved, in, self) || isAgent(listed{ID: other, Image: "redis:7"}, in, self) || isAgent(moved, in, "") {
+		t.Fatal("isAgent by ID")
+	}
+	in.Config.Image = "ghcr.io/styropyr0/visionary-agent:latest"
+	if !isAgent(moved, in, "") {
+		t.Fatal("isAgent by the name it was started with")
+	}
+	if d := containerDetails(in, true, true); len(d.Risks) > 0 || !d.Agent {
+		t.Fatalf("the agent flags itself: %+v", d)
+	}
+	if d := containerDetails(in, true, false); len(d.Risks) == 0 {
+		t.Fatal("a privileged container is not flagged")
+	}
 }

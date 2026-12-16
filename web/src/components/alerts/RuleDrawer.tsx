@@ -33,7 +33,7 @@ import { KINDS, kindLabel } from "../../lib/security";
 import { useConfirm } from "../Confirm";
 
 /** Kinds of container_events. */
-const CONTAINER_KINDS: Record<string, string> = { restarted: "Restarted", oom_killed: "Out-of-memory kill", exited: "Exited", unhealthy: "Health check failing", healthy: "Healthy again" };
+const CONTAINER_KINDS: Record<string, string> = { restarted: "Restarted", oom_killed: "Out-of-memory kill", exited: "Exited", unhealthy: "Health check failing", healthy: "Healthy again", deployed: "Replaced by a new image", recreated: "Recreated" };
 const containerKindLabel = (k: string) => CONTAINER_KINDS[k] ?? titleCase(k);
 const METHODS = ["", "GET", "POST", "PUT", "PATCH", "DELETE"];
 const UNIT_HINT: Record<string, string> = { seconds: "s", rpm: "per min", gb: "GB", mb: "MB", days: "days", minutes: "min", celsius: "°C" };

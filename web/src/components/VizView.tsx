@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import type { Result, Viz } from "../lib/api";
 import { formatValue, humanize, splitUnit } from "../lib/format";
 import { useApp } from "../lib/state";
-import { buildChart } from "../charts/option";
+import { buildChart, type DeployMarker } from "../charts/option";
 import { readTokens, type ChartTokens } from "../charts/palette";
 import { Chart } from "./Chart";
 import { DataTable } from "./DataTable";
@@ -20,10 +20,12 @@ interface Props {
   title: string;
   /** Shown instead of the default when there are no rows. */
   empty?: string;
+  /** Moments to mark on a time chart, next to the deploys. */
+  marks?: DeployMarker[];
 }
 
 /** Draws a result the way its viz says, falling back to a table. */
-export function VizView({ result, viz, height, title, empty }: Props) {
+export function VizView({ result, viz, height, title, empty, marks }: Props) {
   const tokens = useChartTokens();
   const built = useMemo(() => buildChart(result, viz, tokens), [result, viz, tokens]);
 
@@ -40,7 +42,7 @@ export function VizView({ result, viz, height, title, empty }: Props) {
   if (!built) {
     return <DataTable result={result} maxHeight={height} defaultUnit={viz.unit} />;
   }
-  return <Chart option={built.option} height={height} label={title} />;
+  return <Chart option={built.option} height={height} label={title} marks={marks} />;
 }
 
 export function vizNote(result: Result | undefined, viz: Viz, tokens: ChartTokens): string | undefined {
