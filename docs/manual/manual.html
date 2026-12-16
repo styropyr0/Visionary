@@ -419,7 +419,7 @@ OTEL_SERVICE_NAME=my-api</code></pre>
 <p>It can also run from <code>ghcr.io/styropyr0/visionary-agent</code> with <code>--pid=host --net=host -v /:/host:ro</code> and <code>HOST_ROOT=/host</code> (plus <code>--cap-add NET_ADMIN</code> to block addresses). The host install is still recommended. It reports to:</p>
 <ul>
   <li><b>System:</b> CPU, memory, swap, disks, network and load every 15 seconds; on Linux also pressure stalls, virtual memory, kernel limits, temperatures, clock speeds and each NVIDIA or AMD GPU; machine details, mounts, top processes and failed systemd services every minute.</li>
-  <li><b>Containers:</b> every Docker or Podman container, with CPU and memory against limits, restarts, OOM kills and failing health checks.</li>
+  <li><b>Containers:</b> every Docker or Podman container, with CPU and memory against limits, restarts, redeploys, OOM kills and failing health checks, plus its setup, processes and image. Environment variables are sent by name only.</li>
   <li><b>Security:</b> SSH logins and sudo, open ports, pending updates, reboots, <code>authorized_keys</code> and system file changes, suspicious processes and risky containers. It also enforces the addresses you block, through nftables (or ipset and iptables), and never blocks private ranges, the Visionary server or an address with a live SSH session.</li>
 </ul>
 <p>While the server is unreachable it keeps up to an hour of reports and retries.</p>
@@ -545,10 +545,22 @@ visionary.init({ explain: [visionary.explainWith(pool)] });         <span class=
 <thead><tr><th style="width:20%">Page</th><th>What it shows</th></tr></thead>
 <tbody>
 <tr><td>System</td><td>Host CPU, memory, disk, network, process, runtime and pool metrics; on Linux pressure stalls, page faults and swapping, kernel limits, temperature and clock; NVIDIA and AMD GPUs; container limits, throttling and OOM kills.</td></tr>
-<tr><td>Containers</td><td>Docker and Podman containers on agent machines, plus services on container platforms.</td></tr>
+<tr><td>Containers</td><td>Docker and Podman containers on agent machines, plus services on container platforms: use against limits, events, setup, security risks and image vulnerabilities.</td></tr>
 <tr><td>Metrics</td><td>Your counters, gauges and histograms, OTLP metrics and Prometheus remote_write; PromQL; a Prometheus API for Grafana at <code>/api/prom</code>.</td></tr>
 </tbody>
 </table>
+
+<h3>Containers</h3>
+<p>With the host agent, the list and each container's page also help you decide what to fix:</p>
+<ul>
+  <li><b>To check</b> flags settings that can control the machine (privileged, the Docker socket, host networking), vulnerable or outdated images, and memory on its way to the limit. Visionary's own agent needs that access, so it is not flagged.</li>
+  <li><b>By project</b> groups containers by Compose project, with each project's totals.</li>
+  <li><b>Sizing</b> compares the highest CPU and memory use in the time range with the limits and suggests a limit with a third to spare. It needs about a day of samples.</li>
+  <li><b>Memory full in</b> appears when memory has climbed steadily for at least an hour. Memory that rises and falls is not flagged.</li>
+  <li><b>Events</b> are marked on a container's CPU and memory charts. Click one for the exit code, the failing health check's output and the last 20 log lines before it; the log lines need <code>VISIONARY_AGENT_LOGS=docker</code>.</li>
+  <li><b>Setup and image</b> shows the command, restart policy, networks, mounts and variable names next to the image's size, age and whether its tag has a newer image. Below are its security risks and known vulnerabilities.</li>
+</ul>
+<p>Once a day the agent asks the container engine to check each image's tag at its registry, and lists the image's Debian, Ubuntu or Alpine packages, which the server looks up on osv.dev. Packages your app installs itself are under <span class="nav">Security → Posture</span>. An update means the same tag moved; newer tags are not suggested.</p>
 
 <h2>Background</h2>
 <table>
@@ -854,6 +866,8 @@ visionary.init({ explain: [visionary.explainWith(pool)] });         <span class=
 <tr><td><code>VISIONARY_AGENT_INTERVAL</code>, <code>_REPORT</code></td><td><code>15s</code>, <code>1m</code></td><td>Sample and report less or more often.</td></tr>
 <tr><td><code>VISIONARY_AGENT_UNITS</code></td><td></td><td>systemd services to watch.</td></tr>
 <tr><td><code>VISIONARY_AGENT_DOCKER</code></td><td>auto</td><td>A container socket path, or <code>off</code>.</td></tr>
+<tr><td><code>VISIONARY_AGENT_IMAGE_UPDATES</code></td><td><code>true</code></td><td><code>off</code> stops asking registries for newer images.</td></tr>
+<tr><td><code>VISIONARY_AGENT_IMAGE_PACKAGES</code></td><td><code>true</code></td><td><code>off</code> stops listing image packages, and so their vulnerabilities.</td></tr>
 <tr><td><code>VISIONARY_AGENT_FIREWALL</code></td><td><code>true</code></td><td><code>off</code> stops IP blocking.</td></tr>
 <tr><td><code>VISIONARY_AGENT_DATABASES</code></td><td>none</td><td>PostgreSQL and MySQL servers to watch.</td></tr>
 <tr><td><code>VISIONARY_AGENT_QUEUES</code></td><td>none</td><td>RabbitMQ, Redis and Kafka brokers to read.</td></tr>
