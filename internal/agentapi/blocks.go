@@ -13,6 +13,8 @@ type BlocksPoll struct {
 	Error   string `json:"error,omitempty"`
 	// Skipped are addresses the agent refused, such as a live SSH session's
 	Skipped []string `json:"skipped,omitempty"`
+	// Access is nil from agents that can't restrict by country
+	Access *AccessState `json:"access,omitempty"`
 }
 
 type Blocks struct {
@@ -20,6 +22,7 @@ type Blocks struct {
 	// Addresses are IPv4 or IPv6 addresses or CIDR ranges, at most MaxBlocks
 	Addresses []string `json:"addresses"`
 	PollS     int      `json:"poll_s"`
+	Access    *Access  `json:"access,omitempty"`
 }
 
 const MaxBlocks = 10000

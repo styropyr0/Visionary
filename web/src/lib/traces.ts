@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, rangeQuery, type Result } from "./api";
+import type { Origin } from "./locations";
 import { useApp } from "./state";
 import { useQuery, type QueryState } from "./useQuery";
 
@@ -9,6 +10,8 @@ export interface TraceResponse {
   spans: Result;
   logs: Result;
   errors: Result;
+  /** The caller of the request that started the trace */
+  origin?: Origin | null;
 }
 
 export interface MapNode {

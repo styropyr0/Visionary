@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -406,9 +405,7 @@ func TestPortalAllowList(t *testing.T) {
 	} {
 		r := httptest.NewRequest(c.method, c.path, strings.NewReader("{}"))
 		r.RemoteAddr = c.ip
-		w := httptest.NewRecorder()
-		h.ServeHTTP(w, r)
-		blocked := w.Code == http.StatusForbidden && strings.Contains(w.Body.String(), "address")
+		w, blocked := hungUp(h, r)
 		if blocked != c.blocked {
 			t.Fatalf("%s %s from %s: %d %s", c.method, c.path, c.ip, w.Code, w.Body)
 		}

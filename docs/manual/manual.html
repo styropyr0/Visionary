@@ -416,7 +416,7 @@ OTEL_SERVICE_NAME=my-api</code></pre>
 <p>The agent is a small helper for a whole Linux machine, with or without an app on it. It posts to the server with a server key and never needs database credentials. It installs as a systemd service running as root:</p>
 <pre><code>curl -fsSL https://raw.githubusercontent.com/styropyr0/Visionary/main/deploy/agent/install.sh \
   | sudo VISIONARY_URL=https://visionary.example.com VISIONARY_KEY=&lt;server key&gt; sh</code></pre>
-<p>It can also run from <code>ghcr.io/styropyr0/visionary-agent</code> with <code>--pid=host --net=host -v /:/host:ro</code> and <code>HOST_ROOT=/host</code> (plus <code>--cap-add NET_ADMIN</code> to block addresses). The host install is still recommended. It reports to:</p>
+<p>It can also run from <code>ghcr.io/styropyr0/visionary-agent</code> with <code>--pid=host --net=host -v /:/host:ro</code> and <code>HOST_ROOT=/host</code> (plus <code>--cap-add NET_ADMIN</code> to block addresses and countries). The host install is still recommended. It reports to:</p>
 <ul>
   <li><b>System:</b> CPU, memory, swap, disks, network and load every 15 seconds; on Linux also pressure stalls, virtual memory, kernel limits, temperatures, clock speeds and each NVIDIA or AMD GPU; machine details, mounts, top processes and failed systemd services every minute.</li>
   <li><b>Containers:</b> every Docker or Podman container, with CPU and memory against limits, restarts, redeploys, OOM kills and failing health checks, plus its setup, processes and image. Environment variables are sent by name only.</li>
@@ -534,11 +534,22 @@ visionary.init({ explain: [visionary.explainWith(pool)] });         <span class=
 <tr><td>Performance</td><td>Where each route's time goes, slowest requests call by call, regressions, N+1 detection and deploy comparisons.</td></tr>
 <tr><td>Requests</td><td>Every request with its waterfall of queries and outbound calls, bodies (redacted) and the user.</td></tr>
 <tr><td>Traces</td><td>Trace search, the trace view across services, and the service map.</td></tr>
+<tr><td>Locations</td><td>Which countries and cities requests come from, on a globe or a map coloured by volume, latency or errors.</td></tr>
 <tr><td>Queries</td><td>Every SQL statement with rate, latency and the routes that run it; GraphQL operations; query plans on demand.</td></tr>
 <tr><td>Dependencies</td><td>Every third-party API you call (Stripe, S3, OpenAI and others) with rate, failures and latency.</td></tr>
 <tr><td>CPU profiles</td><td>Flame graphs from every server SDK, off until turned on in <span class="nav">Settings → Profiling</span>.</td></tr>
 </tbody>
 </table>
+
+<h3>Locations</h3>
+<p>The page needs a location database, GeoLite2 City or DB-IP City Lite, and asks for one the first time. Addresses are looked up on your own server and never sent anywhere, and requests already stored get a place too.</p>
+<ul>
+  <li>Switch between <b>Globe</b> and <b>Map</b>, and colour countries by <b>Volume</b>, <b>Avg latency</b>, <b>p95 latency</b> or <b>Server errors</b>.</li>
+  <li>Open a country for its traffic over time, cities, routes, status codes, networks and busiest addresses.</li>
+  <li>Requests has a <b>Location</b> column, and an open request or trace shows where it came from.</li>
+  <li>Many private addresses under <b>Unknown location</b> usually mean a proxy isn't passing on <code>X-Forwarded-For</code>.</li>
+</ul>
+<p>Latency is the time your service took, not the trip to the user. Countries are usually right, cities can be far off, and someone on a VPN shows where the VPN is.</p>
 
 <h2>Infrastructure</h2>
 <table>
@@ -601,6 +612,7 @@ visionary.init({ explain: [visionary.explainWith(pool)] });         <span class=
 <tr><td>Alerts</td><td>Rules and channels (Chapter 10).</td></tr>
 <tr><td>Incidents</td><td>Declared incidents with timeline, updates and a drafted postmortem.</td></tr>
 <tr><td>Security</td><td>Incidents, posture and blocking (Chapter 11).</td></tr>
+<tr><td>Access</td><td>Which countries or areas may connect to Visionary, a machine or a container (Chapter 11).</td></tr>
 <tr><td>Settings</td><td>Sign-in, members, workspaces, keys, retention, configuration export and import, replicas (Chapter 12).</td></tr>
 </tbody>
 </table>
@@ -697,6 +709,35 @@ visionary.init({ explain: [visionary.explainWith(pool)] });         <span class=
   <li><code>GET /api/security/audit/export</code> streams a hash-chained, signed audit log.</li>
 </ul>
 
+<h2>Access by country or area</h2>
+<p><span class="nav">Access</span> keeps countries out, or lets only some in. Only an admin can use it, and it needs a location database. Pick countries on the globe, the map or the list, or switch to <b>Draw areas</b> in the top bar for circles and areas of your own. Then choose <b>Block these</b> or <b>Allow only these</b>. A rule has countries or areas, not both.</p>
+<p>Countries are more reliable. Cities are often placed wrongly, so draw areas generously. <b>Try an address</b> shows what the rule would do before you start it.</p>
+<table>
+<thead><tr><th style="width:20%">Restrict</th><th>What a refused visitor can't reach</th></tr></thead>
+<tbody>
+<tr><td>Visionary itself</td><td>The dashboard, API, status page and health check. The connection is cut without an answer, so a browser says the site can't be reached. Data sent with a valid key still gets in. <b>Keep the status page and data collection open</b> restricts only the dashboard.</td></tr>
+<tr><td>A machine</td><td>Every port, SSH included, for every account including root. Open connections and the machine's own outgoing ones keep working.</td></tr>
+<tr><td>A container</td><td>The ports it publishes. Containers behind one reverse proxy share its ports and can't be told apart.</td></tr>
+</tbody>
+</table>
+<p>Machines and containers need the host agent on Linux with nftables, or ipset and iptables.</p>
+<ol class="steps">
+  <li>Add offices, VPNs and your own servers in those places to <b>Always allowed</b>.</li>
+  <li>Choose what to restrict and the places, then <b>Try it for 5 minutes</b>.</li>
+  <li>For a machine, open a <b>new</b> SSH session. Sessions already open stay open anyway.</li>
+  <li>Press <b>Keep it</b>. If you don't, the rule is undone by itself.</li>
+</ol>
+<p><b>Pause rules</b> in the top bar lets everyone connect without losing your rules, and <b>Resume rules</b> puts the kept ones back. Machines follow within about 15 seconds. Resuming is refused if a rule would now lock you out.</p>
+<h3>What keeps you from being locked out</h3>
+<ul>
+  <li>The trial also ends when the machine can't reach Visionary.</li>
+  <li>A rule that would refuse your own address can't be saved. From a private address Visionary can't tell where you are, so check before you keep the rule.</li>
+  <li>A rule on trial that would shut out someone signed in over SSH isn't applied, and the page says whose address it is.</li>
+  <li>Never refused: Always allowed, admins' addresses of the last 7 days, your agents, trusted proxies, private networks and the Visionary server.</li>
+  <li>The agent lifts its country rules when it stops, or after 15 minutes without Visionary.</li>
+</ul>
+<div class="warn"><b class="t">Limits</b>VPNs get around these rules, and databases place some addresses wrongly. Someone who is already root on a machine can remove its rules. The OTLP/gRPC port refuses blocked countries even with a valid key: use OTLP over HTTP, or Always allowed. A proxy in front of Visionary may answer with its own error page; Help on the page shows how to stop that.</div>
+
 <h1>Access control and settings</h1>
 
 <h2>Sign-in methods</h2>
@@ -706,7 +747,7 @@ visionary.init({ explain: [visionary.explainWith(pool)] });         <span class=
   <li><b>Your API's own login</b>, by password or one-time code, with your roles mapped to Visionary's (<code>ADMIN=admin,*=viewer</code>).</li>
   <li><b>Single sign-on</b> with OpenID Connect or SAML, next to the above, with SCIM provisioning.</li>
 </ul>
-<p>Two-step sign-in, an IP allow list and <b>allowed regions</b> are in <span class="nav">Settings → Server → Sessions</span>. Allowed regions are circles and areas drawn on a map; an address outside them is refused. The server's own address and private networks always get in, and a region check needs a location database.</p>
+<p>Two-step sign-in and an IP allow list are in <span class="nav">Settings → Server → Sessions</span>. To choose countries or draw areas on a map instead, use <span class="nav">Access</span> (Chapter 11). Regions drawn in Settings before this version are now a rule there.</p>
 
 <h2>Roles</h2>
 <table>
@@ -801,6 +842,7 @@ visionary.init({ explain: [visionary.explainWith(pool)] });         <span class=
 <tr><td>Queues page empty</td><td>The agent has no <code>VISIONARY_AGENT_QUEUES</code>, or can't reach the broker; the broker card shows a note.</td></tr>
 <tr><td>D1 free-tier row limit hit</td><td>Keep Chart summaries on, use short ranges, scan detectors and check alert rules less often, keep less data, or move to PostgreSQL or MySQL.</td></tr>
 <tr><td><code>.env</code> ignored</td><td>Comment lines must start with <code>#</code>; a line starting with <code>;</code> stops the whole file loading. It is read from the directory the server starts in.</td></tr>
+<tr><td>Locked out by a country rule</td><td>Wait 5 minutes if nobody kept the rule. On a machine, from its console: <code>sudo systemctl stop visionary-agent</code>, then <code>sudo visionary-agent -firewall-clear</code>. For Visionary, set <code>VISIONARY_ACCESS_RULES=false</code> and restart, or open it from the server through an SSH tunnel.</td></tr>
 <tr><td>Load test returns 429s</td><td>You're hitting your own rate limiter; test from several addresses or raise the limit.</td></tr>
 </tbody>
 </table>
@@ -818,6 +860,7 @@ visionary.init({ explain: [visionary.explainWith(pool)] });         <span class=
 <tr><td><code>D1_API_BASE</code></td><td>Cloudflare API</td><td>A proxy in front of the D1 API.</td></tr>
 <tr><td><code>VISIONARY_ADDR</code></td><td><code>:8090</code></td><td>The platform picks the port.</td></tr>
 <tr><td><code>VISIONARY_ENABLE_AUTH</code></td><td><code>true</code></td><td><code>false</code> to get back in when sign-in is broken.</td></tr>
+<tr><td><code>VISIONARY_ACCESS_RULES</code></td><td><code>true</code></td><td><code>false</code> turns every country rule off, to get back in.</td></tr>
 <tr><td><code>VISIONARY_REPLICA_ID</code></td><td>host name and port</td><td>Two replicas could share a host name and port.</td></tr>
 <tr><td><code>VISIONARY_PARTITIONING</code></td><td>from Settings</td><td><code>daily</code> to partition on PostgreSQL from the start.</td></tr>
 <tr><td><code>VISIONARY_CHROME</code></td><td>found automatically</td><td>The browser for browser checks is somewhere unusual.</td></tr>
@@ -868,7 +911,7 @@ visionary.init({ explain: [visionary.explainWith(pool)] });         <span class=
 <tr><td><code>VISIONARY_AGENT_DOCKER</code></td><td>auto</td><td>A container socket path, or <code>off</code>.</td></tr>
 <tr><td><code>VISIONARY_AGENT_IMAGE_UPDATES</code></td><td><code>true</code></td><td><code>off</code> stops asking registries for newer images.</td></tr>
 <tr><td><code>VISIONARY_AGENT_IMAGE_PACKAGES</code></td><td><code>true</code></td><td><code>off</code> stops listing image packages, and so their vulnerabilities.</td></tr>
-<tr><td><code>VISIONARY_AGENT_FIREWALL</code></td><td><code>true</code></td><td><code>off</code> stops IP blocking.</td></tr>
+<tr><td><code>VISIONARY_AGENT_FIREWALL</code></td><td><code>true</code></td><td><code>off</code> stops IP blocking and country rules.</td></tr>
 <tr><td><code>VISIONARY_AGENT_DATABASES</code></td><td>none</td><td>PostgreSQL and MySQL servers to watch.</td></tr>
 <tr><td><code>VISIONARY_AGENT_QUEUES</code></td><td>none</td><td>RabbitMQ, Redis and Kafka brokers to read.</td></tr>
 <tr><td><code>VISIONARY_AGENT_QUEUE_INTERVAL</code></td><td><code>15s</code></td><td>How often brokers are read (at least 5s).</td></tr>

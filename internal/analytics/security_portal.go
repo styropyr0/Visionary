@@ -82,40 +82,35 @@ func (s *Server) allowList() []netip.Prefix {
 	return p.allow
 }
 
-// portalGuard refuses dashboard requests from addresses not on the allow
-// list.
+// portalGuard hangs up on dashboard requests from addresses not on the allow
+// list, and on every request from a country Visionary is closed to.
 func (s *Server) portalGuard(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		peer, err := netip.ParseAddr(peerIP(r))
+		direct := err == nil && peer.Unmap().IsLoopback() && (!s.auth.trustProxy() || r.Header.Get("X-Forwarded-For") == "")
+		if c, err := netip.ParseAddr(s.auth.clientIP(r)); err == nil && !direct && s.accessRefuses(c) {
+			if s.ownSpec().Open && portalOpen(r.URL.Path) {
+				next.ServeHTTP(w, r)
+				return
+			}
+			s.keyedOnly(w, r, next)
+			return
+		}
 		allow := s.allowList()
-		regions := s.regionShapes()
-		if (len(allow) == 0 && len(regions) == 0) || portalOpen(r.URL.Path) {
+		if len(allow) == 0 || portalOpen(r.URL.Path) {
 			next.ServeHTTP(w, r)
 			return
 		}
 		ip := s.auth.clientIP(r)
-		if peer, err := netip.ParseAddr(peerIP(r)); err == nil && peer.Unmap().IsLoopback() && (!s.auth.trustProxy() || r.Header.Get("X-Forwarded-For") == "") {
+		if direct {
 			next.ServeHTTP(w, r)
 			return
 		}
-		a, err := netip.ParseAddr(ip)
-		why := ""
-		if err == nil {
-			a = a.Unmap()
+		if a, err := netip.ParseAddr(ip); err == nil {
 			for _, p := range allow {
-				if p.Contains(a) {
+				if p.Contains(a.Unmap()) {
 					next.ServeHTTP(w, r)
 					return
-				}
-			}
-			if len(regions) > 0 {
-				ok, v := s.regionsAdmit(a)
-				if ok {
-					next.ServeHTTP(w, r)
-					return
-				}
-				why = v.Reason
-				if v.Place != "" {
-					why += " (" + v.Place + ")"
 				}
 			}
 		}
@@ -130,15 +125,9 @@ func (s *Server) portalGuard(next http.Handler) http.Handler {
 		}
 		p.mu.Unlock()
 		if audit {
-			s.auditAs(r, nil, "auth.ip_blocked", ip, map[string]any{"path": clip(r.URL.Path, 200), "why": why})
+			s.auditAs(r, nil, "auth.ip_blocked", ip, map[string]any{"path": clip(r.URL.Path, 200)})
 		}
-		if strings.HasPrefix(r.URL.Path, "/api/") {
-			writeError(w, http.StatusForbidden, "Visionary doesn't accept requests from this address.")
-			return
-		}
-		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		w.WriteHeader(http.StatusForbidden)
-		_, _ = w.Write([]byte("Visionary doesn't accept requests from this address (" + ip + ").\n"))
+		hangUp(w)
 	})
 }
 

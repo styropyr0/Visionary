@@ -12,6 +12,7 @@ import (
 	"mime"
 	"net/http"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -121,7 +122,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, "not found")
 	})
-	mux.Handle("/", s.spa())
+	mux.Handle("/", noPage(s.spa()))
 	return securityHeaders(drainBodies(s.portalGuard(mux)))
 }
 
@@ -441,6 +442,9 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleSession(w http.ResponseWriter, r *http.Request) {
 	out := s.sessionView(sessionFrom(r))
+	if s.signin().open == "" && s.can(r, "admin") {
+		s.noteAccessPeer(r.Context(), "admin", s.auth.clientIP(r), s.accessWho(r))
+	}
 	if rl := s.requestRole(r); rl != s.roleOf(sessionFrom(r)) {
 		out["role"] = rl.String()
 		out["permissions"] = map[string]bool{"view": rl >= roleViewer, "edit": rl >= roleEditor, "admin": rl >= roleAdmin}
@@ -649,7 +653,10 @@ func (s *Server) handleLogs(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, res)
+	writeJSON(w, http.StatusOK, struct {
+		*Result
+		Places map[string]origin `json:"places"`
+	}{res, s.originsIn(res)})
 }
 
 func (s *Server) handleLog(w http.ResponseWriter, r *http.Request) {
@@ -667,7 +674,14 @@ func (s *Server) handleLog(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "log not found")
 		return
 	}
-	writeJSON(w, http.StatusOK, res)
+	ip := ""
+	if i := slices.Index(res.Columns, "ip"); i >= 0 {
+		ip = toString(res.Rows[0][i])
+	}
+	writeJSON(w, http.StatusOK, struct {
+		*Result
+		Origin origin `json:"origin"`
+	}{res, s.originOf(ip)})
 }
 
 // fail maps query errors to 400 with their message; anything else is logged

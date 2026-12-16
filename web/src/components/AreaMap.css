@@ -1,8 +1,5 @@
-.modal.wide {
-  width: min(1100px, calc(100vw - 32px));
-}
-
 .region {
+  padding: 0 14px;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -40,7 +37,6 @@
   display: block;
   width: 100%;
   aspect-ratio: 2 / 1;
-  max-height: 46vh;
   touch-action: none;
   user-select: none;
 }
@@ -64,15 +60,30 @@
 }
 
 .region-land {
-  fill: var(--surface-3);
-  stroke: var(--axis);
-  stroke-width: 1;
+  fill: color-mix(in srgb, var(--text-3) 30%, var(--surface-2));
+  stroke: none;
+}
+
+.region-border {
+  fill: none;
+  stroke: color-mix(in srgb, var(--text-3) 75%, var(--surface-2));
+  stroke-width: 0.8;
 }
 
 .region-area {
   fill: var(--accent-wash);
   stroke: var(--accent);
   stroke-width: 2;
+}
+
+.region-area.block {
+  fill: color-mix(in srgb, var(--critical) 28%, transparent);
+  stroke: var(--critical);
+}
+
+.region-area.only {
+  fill: color-mix(in srgb, var(--good) 28%, transparent);
+  stroke: var(--good);
 }
 
 .region-area.draft {
@@ -131,61 +142,4 @@
 
 .region-coords {
   right: 8px;
-}
-
-.region-verdict {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 16px;
-  padding: 10px 12px;
-  border-radius: var(--radius);
-  background: var(--surface-2);
-}
-
-.region-verdict.ok strong {
-  color: var(--good-text);
-}
-
-.region-verdict.out strong {
-  color: var(--critical-text);
-}
-
-.region-test {
-  display: flex;
-  gap: 6px;
-}
-
-.region-test .input {
-  width: 260px;
-}
-
-.region-list {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.region-list li {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.region-list .input {
-  flex: 1;
-  max-width: 320px;
-}
-
-.region-note {
-  margin: 0;
-  font-size: 12px;
-}
-
-.region-foot {
-  margin-right: auto;
 }

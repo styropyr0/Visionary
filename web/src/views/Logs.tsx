@@ -14,6 +14,10 @@ import { RefreshControl, TimeRangePicker, TopBar } from "../components/Toolbar";
 import { RequestTelemetry } from "../components/telemetry/RequestTelemetry";
 import { shortVersion } from "../lib/telemetry";
 import { linkify } from "../components/ErrorNotice";
+import { OriginPlace } from "../components/OriginPlace";
+import type { Origin } from "../lib/locations";
+
+type LogPage = Result & { places?: Record<string, Origin> };
 
 interface Filters {
   status: string;
@@ -52,7 +56,7 @@ export function Logs({ meta }: { meta: Meta | undefined }) {
   const { resolved, tick } = useApp();
   const [filters, setFilters] = useState<Filters>(linkedFilters);
   const [debounced, setDebounced] = useState<Filters>(filters);
-  const [pages, setPages] = useState<Result[]>([]);
+  const [pages, setPages] = useState<LogPage[]>([]);
   const [loadingMore, setLoadingMore] = useState(false);
   const [selected, setSelected] = useState<number | null>(null);
   const [sort, setSortState] = useState<SortState>(linkedSort);
@@ -74,7 +78,7 @@ export function Logs({ meta }: { meta: Meta | undefined }) {
   }, [filters]);
 
   const qs = rangeQuery(resolved.from, resolved.to, { ...debounced, ...sortParams(sort) });
-  const first = useQuery(`logs?${qs}#${tick}`, (signal) => api<Result>(`/api/logs?${qs}`, { signal }));
+  const first = useQuery(`logs?${qs}#${tick}`, (signal) => api<LogPage>(`/api/logs?${qs}`, { signal }));
 
   useEffect(() => {
     setPages(first.data ? [first.data] : []);
@@ -85,6 +89,13 @@ export function Logs({ meta }: { meta: Meta | undefined }) {
     return { ...pages[0], rows: pages.flatMap((p) => p.rows), truncated: pages[pages.length - 1].truncated };
   }, [pages]);
 
+  const columns = useMemo(() => {
+    const places: Record<string, Origin> = Object.assign({}, ...pages.map((p) => p.places));
+    if (!Object.values(places).some((o) => o.enabled)) return logColumns;
+    const at = logColumns.findIndex((c) => c.key === "error_key");
+    return [...logColumns.slice(0, at), locationColumn(places), ...logColumns.slice(at)];
+  }, [pages]);
+
   const loadMore = async () => {
     if (!merged || loadingMore) return;
     const last = merged.rows[merged.rows.length - 1];
@@ -92,7 +103,7 @@ export function Logs({ meta }: { meta: Meta | undefined }) {
     try {
       const cursor: Record<string, string> = { before: String(last[0]) };
       if (sort) cursor.before_value = String(last[merged.columns.indexOf(sort.key)]);
-      const next = await api<Result>(`/api/logs?${rangeQuery(resolved.from, resolved.to, { ...debounced, ...sortParams(sort), ...cursor })}`);
+      const next = await api<LogPage>(`/api/logs?${rangeQuery(resolved.from, resolved.to, { ...debounced, ...sortParams(sort), ...cursor })}`);
       setPages((p) => [...p, next]);
     } finally {
       setLoadingMore(false);
@@ -178,7 +189,7 @@ export function Logs({ meta }: { meta: Meta | undefined }) {
             <div className={`logs-body ${first.loading ? "refetching" : ""}`} style={{ transition: "opacity 160ms" }}>
               <DataTable
                 result={merged}
-                columns={logColumns}
+                columns={columns}
                 sortBy={sort}
                 onSort={setSort}
                 rowKey={(r) => r[0]}
@@ -240,10 +251,24 @@ const logColumns: Column[] = [
   { key: "error_key", label: "Error", render: (v) => (v ? <span className="mono">{String(v)}</span> : <span className="dim">—</span>) },
 ];
 
+function locationColumn(places: Record<string, Origin>): Column {
+  return {
+    key: "ip",
+    label: "Location",
+    width: 170,
+    render: (v) => {
+      const o = places[String(v ?? "")];
+      if (!o || o.kind === "none") return <span className="dim">—</span>;
+      if (o.place) return <span title={[o.ip, o.network].filter(Boolean).join(" · ")}>{o.place}</span>;
+      return <span className="dim">{o.kind === "private" ? "Private network" : "Unknown"}</span>;
+    },
+  };
+}
+
 const BODYLESS = new Set(["GET", "HEAD", "DELETE", "OPTIONS", "TRACE"]);
 
 export function LogDetail({ id, onClose }: { id: number; onClose: () => void }) {
-  const q = useQuery(`log-${id}`, (signal) => api<Result>(`/api/logs/${id}`, { signal }));
+  const q = useQuery(`log-${id}`, (signal) => api<Result & { origin?: Origin }>(`/api/logs/${id}`, { signal }));
   const [picked, setTab] = useState<"request" | "response" | "headers">("response");
   const rec = useMemo(() => {
     if (!q.data || q.data.rows.length === 0) return null;
@@ -303,6 +328,10 @@ export function LogDetail({ id, onClose }: { id: number; onClose: () => void }) 
             <dd>
               <span className="mono">{String(rec.ip ?? "—")}</span>
               <div className="dim" style={{ marginTop: 2 }}>{String(rec.user_agent ?? "")}</div>
+            </dd>
+            <dt>Location</dt>
+            <dd>
+              <OriginPlace origin={q.data?.origin} />
             </dd>
             {rec.service || rec.version ? (
               <>

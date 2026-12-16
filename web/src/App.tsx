@@ -35,8 +35,10 @@ import { Containers } from "./views/Containers";
 import { Databases } from "./views/Databases";
 import { Metrics } from "./views/Metrics";
 import { Security } from "./views/Security";
+import { Access } from "./views/Access";
 import { Guide } from "./views/Guide";
 import { Traces } from "./views/Traces";
+import { Locations } from "./views/Locations";
 import { CI } from "./views/CI";
 import { Sessions } from "./views/Sessions";
 
@@ -238,6 +240,7 @@ export function App() {
             {route === "queues" && <Queues />}
             {route === "cron" && <Cron />}
             {route === "security" && <Security />}
+            {route === "access" && <Access />}
             {route === "dashboards" && <Dashboards />}
             {route === "alerts" && <Alerts meta={meta.data} />}
             {route === "incidents" && <Incidents />}
@@ -247,6 +250,7 @@ export function App() {
             {route === "applogs" && <AppLogs />}
             {route === "logs" && <Logs meta={meta.data} />}
             {route === "traces" && <Traces />}
+            {route === "locations" && <Locations meta={meta.data} />}
             {route === "guide" && <Guide />}
             </ErrorBoundary>
           )}

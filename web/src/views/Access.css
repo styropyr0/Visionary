@@ -1,0 +1,234 @@
+.acc-trial .dim,
+.acc-choose .dim,
+.acc-side .dim,
+.acc-rules .dim,
+.acc-allowed .dim {
+  color: var(--text-3);
+}
+
+.acc-rules .flag.good {
+  color: var(--good-text, var(--good));
+}
+
+.acc-note {
+  margin-bottom: 12px;
+}
+
+.acc-trial {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 10px 16px;
+  margin-bottom: 12px;
+  padding: 12px 14px;
+  border-color: var(--warning);
+}
+
+.acc-clock {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 20px;
+  color: var(--text-1);
+}
+
+.acc-trial-text {
+  flex: 1 1 320px;
+  line-height: 1.5;
+}
+
+.acc-actions {
+  display: flex;
+  flex: none;
+  gap: 8px;
+}
+
+.acc-choose {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 0 14px 10px;
+}
+
+.acc-choose p {
+  flex: 1 1 100%;
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.acc-side {
+  display: flex;
+  flex-direction: column;
+}
+
+.acc-side .panel-head .dim {
+  margin-left: auto;
+  font-size: 12px;
+}
+
+.acc-find {
+  position: relative;
+  display: block;
+  padding: 6px 14px 8px;
+}
+
+.acc-find svg {
+  position: absolute;
+  top: 15px;
+  left: 24px;
+  color: var(--text-3);
+  pointer-events: none;
+}
+
+.acc-find .input {
+  width: 100%;
+  padding-left: 30px;
+}
+
+.acc-list {
+  flex: 1 1 0;
+  min-height: 260px;
+  overflow-y: auto;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+
+.acc-country {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  cursor: pointer;
+}
+
+.acc-country:hover {
+  background: var(--hover-wash);
+}
+
+.acc-country .dim {
+  margin-left: auto;
+  font-size: 12px;
+}
+
+.acc-foot {
+  padding: 10px 14px 14px;
+}
+
+.acc-foot p {
+  margin: 0 0 10px;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.acc-rules {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.acc-rules li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--border);
+  line-height: 1.5;
+}
+
+.acc-rules li > div:first-child {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+.acc-allowed {
+  padding: 0 14px 14px;
+  font-size: 12.5px;
+}
+
+.acc-allowed p {
+  margin: 0 0 8px;
+  line-height: 1.5;
+}
+
+.acc-allowed .input {
+  width: 100%;
+  margin-bottom: 8px;
+}
+
+.acc-allowed .btn {
+  margin-bottom: 12px;
+}
+
+.acc-allowed ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.acc-allowed li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 12px;
+  padding: 3px 0;
+}
+
+.acc-areas {
+  margin: 0;
+  padding: 10px 14px;
+  list-style: none;
+}
+
+.acc-areas li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 4px 0;
+}
+
+.acc-areas li > svg {
+  flex: none;
+  margin-top: 8px;
+}
+
+.acc-areas li > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.acc-areas .input,
+.acc-try .input {
+  width: 100%;
+}
+
+.acc-areas .dim {
+  font-size: 12px;
+}
+
+.acc-open {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 10px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+.acc-open input {
+  flex: none;
+  margin-top: 3px;
+}
+
+.acc-try {
+  margin-bottom: 10px;
+}
+
+.acc-try p {
+  margin: 6px 0 0;
+}

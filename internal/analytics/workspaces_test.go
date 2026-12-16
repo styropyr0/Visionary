@@ -345,7 +345,7 @@ var leakExcluded = map[string]string{
 
 var pathValues = map[string]string{
 	"{id}": "1", "{fingerprint}": "f00d0001", "{request_id}": "req1", "{trace_id}": secretTrace,
-	"{host}": leak + "-host", "{account}": "acct1", "{ip}": "10.0.0.1", "{name}": "service", "{seq}": "0", "{run}": "1",
+	"{host}": leak + "-host", "{account}": "acct1", "{ip}": "10.0.0.1", "{name}": "service", "{seq}": "0", "{run}": "1", "{country}": "US",
 }
 
 func (f *wsFixture) panels(path string) []string {
@@ -590,6 +590,7 @@ func TestEveryTableClassified(t *testing.T) {
 		"ROLLUP_STATE": true, "SECURITY_SUPPRESSIONS": true, "WORKSPACES": true, "SQLITE_SEQUENCE": true,
 		"VISIONARY_LEASES": true, "UPTIME_LOCATIONS": true, "VISIONARY_REPLICAS": true, "VISIONARY_CHANGES": true, "VISIONARY_ONCE": true,
 		"SECURITY_BLOCKS": true, "SECURITY_BLOCK_HOSTS": true, "SECURITY_POSTURE_SCANS": true,
+		"ACCESS_RULES": true, "ACCESS_HOSTS": true, "ACCESS_PEERS": true,
 	}
 	for _, table := range testTables(t, f.s) {
 		name := strings.ToUpper(table)

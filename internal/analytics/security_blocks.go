@@ -1,6 +1,7 @@
 package analytics
 
 import (
+	"compress/gzip"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -489,7 +490,16 @@ func (s *Server) handleAgentBlocks(w http.ResponseWriter, r *http.Request) {
 	if addrs == nil {
 		addrs = []string{}
 	}
-	writeJSON(w, http.StatusOK, agentapi.Blocks{Version: version, Addresses: addrs, PollS: blockPollS})
+	out := agentapi.Blocks{Version: version, Addresses: addrs, PollS: blockPollS, Access: s.agentAccess(r, poll)}
+	if out.Access != nil && len(out.Access.Rules) > 0 && strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Content-Encoding", "gzip")
+		zw := gzip.NewWriter(w)
+		defer zw.Close()
+		_ = json.NewEncoder(zw).Encode(out)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 func nullableID(id int64) any {

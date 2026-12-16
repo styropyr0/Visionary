@@ -1,17 +1,21 @@
 package analytics
 
 import (
+	"context"
+	"encoding/json"
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/maxmind/mmdbwriter"
 	"github.com/maxmind/mmdbwriter/mmdbtype"
+	"github.com/styropyr0/visionary/internal/agentapi"
 )
 
 // regionsDB places 198.51.100.0/24 in Mumbai, 203.0.113.0/24 in London, and
@@ -68,9 +72,29 @@ func TestRegionShapes(t *testing.T) {
 	}
 }
 
-func TestRegionGuard(t *testing.T) {
-	s := securityTestServer(t, map[string]string{"geoip_city_db": regionsDB(t), "portal_regions": indiaBox, "portal_allow_ips": "203.0.113.50"})
+func areaRule(kind, mode string, open bool, shapes string) map[string]any {
+	return map[string]any{"kind": kind, "host": "web-1", "mode": mode, "areas": json.RawMessage(shapes), "open": open}
+}
+
+func TestMovedRegions(t *testing.T) {
+	s := securityTestServer(t, nil)
+	ctx := context.Background()
+	if err := s.writeSettings(ctx, map[string]string{settingConfig + "geoip_city_db": regionsDB(t), settingConfig + "portal_regions": indiaBox, settingConfig + "portal_allow_ips": "203.0.113.50"}); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := s.refreshLive(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
 	t.Cleanup(func() { closeIntel(s.intel()) })
+	if len(s.accessRules()) != 1 || s.conf("portal_allow_ips") != "" || s.conf("access_allow_ips") != "203.0.113.50" {
+		t.Fatalf("%+v %q %q", s.accessRules(), s.conf("portal_allow_ips"), s.conf("access_allow_ips"))
+	}
+	stored, err := s.readSettings(ctx)
+	if err != nil || stored[settingConfig+"portal_regions"][0] != indiaBox {
+		t.Fatalf("older replicas still need the stored regions: %v", err)
+	}
 	h := s.Handler()
 	for _, c := range []struct {
 		path, ip string
@@ -84,7 +108,8 @@ func TestRegionGuard(t *testing.T) {
 		{"/api/session", "127.0.0.1:1", false},    // the server itself
 		{"/api/session", "10.1.2.3:1", false},     // private
 		{"/api/healthz", "203.0.113.9:1", false},  // always open
-		{"/v1/traces", "203.0.113.9:1", false},    // ingest stays open
+		{"/status.json", "203.0.113.9:1", false},
+		{"/v1/traces", "203.0.113.9:1", false}, // ingest stays open
 	} {
 		method := "GET"
 		if c.path == "/v1/traces" {
@@ -92,49 +117,89 @@ func TestRegionGuard(t *testing.T) {
 		}
 		r := httptest.NewRequest(method, c.path, strings.NewReader("{}"))
 		r.RemoteAddr = c.ip
-		w := httptest.NewRecorder()
-		h.ServeHTTP(w, r)
-		if blocked := w.Code == http.StatusForbidden; blocked != c.blocked {
+		if w, blocked := hungUp(h, r); blocked != c.blocked {
 			t.Errorf("%s from %s: %d %s", c.path, c.ip, w.Code, w.Body)
 		}
 	}
 	// A spoofed forwarded header is ignored unless the proxy is trusted.
 	r := httptest.NewRequest("GET", "/api/session", nil)
 	r.RemoteAddr, r.Header = "203.0.113.9:1", http.Header{"X-Forwarded-For": {"198.51.100.7"}}
-	w := httptest.NewRecorder()
-	h.ServeHTTP(w, r)
-	if w.Code != http.StatusForbidden {
+	if w, blocked := hungUp(h, r); !blocked {
 		t.Fatalf("X-Forwarded-For must not move an address into a region: %d", w.Code)
 	}
-}
-
-func TestRegionsWithoutDatabaseLetEveryoneIn(t *testing.T) {
-	s := securityTestServer(t, map[string]string{"portal_regions": indiaBox})
-	if v := s.regionCheck(netip.MustParseAddr("203.0.113.9"), s.regionShapes()); !v.Allowed {
-		t.Fatalf("no database means no judgement: %+v", v)
-	}
-}
-
-func TestRegionLockout(t *testing.T) {
-	s := securityTestServer(t, map[string]string{"geoip_city_db": regionsDB(t)})
-	t.Cleanup(func() { closeIntel(s.intel()) })
-	shapes, _ := parseRegions(indiaBox)
-	from := func(ip string) *http.Request {
-		r := httptest.NewRequest("PUT", "/api/settings/config", nil)
-		r.RemoteAddr = ip + ":1"
-		return r
-	}
-	if err := s.checkRegionLockout(from("203.0.113.9"), shapes, ""); err == nil || !strings.Contains(err.Error(), "locked out") {
-		t.Fatalf("saving regions that exclude the admin must be refused: %v", err)
-	}
-	if err := s.checkRegionLockout(from("198.51.100.7"), shapes, ""); err != nil {
+	if err := s.db.Exec(ctx, `DELETE FROM access_rules`); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.checkRegionLockout(from("203.0.113.9"), shapes, "203.0.113.0/24"); err != nil {
-		t.Fatalf("an allowed address can't be locked out: %v", err)
+	_ = s.refreshLive(ctx)
+	_ = s.loadAccess(ctx)
+	if len(s.accessRules()) != 0 {
+		t.Fatal("a removed rule came back from the old setting")
 	}
-	s2 := securityTestServer(t, nil)
-	if err := s2.checkRegionLockout(from("198.51.100.7"), shapes, ""); err == nil {
-		t.Fatal("regions need a location database")
+}
+
+func TestDrawnAreas(t *testing.T) {
+	const mumbai = `[{"type":"circle","name":"Mumbai","lat":19,"lon":73,"km":200}]`
+	s := accessServer(t, nil)
+	out := accessCall(t, s, "POST", "/api/access/rules", inIndia, areaRule("visionary", "block", false, mumbai), 400)
+	if !strings.Contains(out["error"].(string), "lock you out") {
+		t.Fatalf("%v", out)
+	}
+	accessCall(t, s, "POST", "/api/access/rules", inUK, areaRule("visionary", "only", false, mumbai), 400)
+	both := areaRule("visionary", "only", false, mumbai)
+	both["countries"] = []string{"IN"}
+	accessCall(t, s, "POST", "/api/access/rules", inIndia, both, 400)
+	accessCall(t, s, "POST", "/api/access/rules", inIndia, areaRule("visionary", "only", false, `[{"type":"star"}]`), 400)
+	if len(s.accessRules()) != 0 {
+		t.Fatal("a refused rule was saved")
+	}
+
+	accessCall(t, s, "POST", "/api/access/rules", inIndia, areaRule("visionary", "only", true, mumbai), 200)
+	const kochi = "198.51.100.200"
+	if refusedBy(s, inIndia) || !refusedBy(s, kochi) || !refusedBy(s, inUK) || !refusedBy(s, inGermany) {
+		t.Fatal("only Mumbai should get in")
+	}
+	accessCall(t, s, "POST", "/api/access/rules/1/confirm", inIndia, map[string]any{}, 200)
+	endTrials(t, s)
+	if r := s.accessRules()[0]; !r.Confirmed.Open || len(r.Confirmed.Areas) != 1 || !refusedBy(s, kochi) {
+		t.Fatalf("the kept rule lost something: %+v", r)
+	}
+	check := accessCall(t, s, "POST", "/api/access/check", inIndia, map[string]any{"ip": kochi, "mode": "only", "areas": json.RawMessage(mumbai)}, 200)
+	if check["refused"] != true || !strings.Contains(check["place"].(string), "Kochi") {
+		t.Fatalf("%v", check)
+	}
+
+	accessCall(t, s, "POST", "/api/access/rules", inIndia, visionaryRule("block", "GB"), 200)
+	if refusedBy(s, kochi) || !refusedBy(s, inUK) {
+		t.Fatal("countries should replace the area")
+	}
+	accessCall(t, s, "POST", "/api/access/rules/1/undo", inIndia, map[string]any{}, 200)
+	if !refusedBy(s, kochi) {
+		t.Fatal("undo should bring the area back")
+	}
+
+	accessCall(t, s, "POST", "/api/access/rules", inIndia, areaRule("host", "only", true, mumbai), 200)
+	var a *agentapi.Access
+	for range 100 {
+		if a = s.hostAccess("web-1", ""); a != nil {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if a == nil || len(a.Rules) != 1 || !a.Rules[0].Only || !slices.Equal(a.Rules[0].Ranges, []string{"198.51.100.0/25"}) {
+		t.Fatalf("%+v", a)
+	}
+	if b := s.hostAccess("web-1", a.Version); !b.Same {
+		t.Fatal("the version should not change by itself")
+	}
+}
+
+func TestVaguePlacesAreNotInAnArea(t *testing.T) {
+	shapes, _ := parseRegions(indiaBox)
+	vague := geoInfo{HasLoc: true, Lat: 21, Lon: 78, Accuracy: 1000}
+	if (accessSpec{Mode: "block", Areas: shapes}).refuses(vague) {
+		t.Error("a vague place must not be blocked")
+	}
+	if !(accessSpec{Mode: "only", Areas: shapes}).refuses(vague) {
+		t.Error("a vague place must not be let in")
 	}
 }

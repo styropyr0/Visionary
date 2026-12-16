@@ -879,6 +879,36 @@ resource "visionary_uptime_check" "home" {
 }`,
     },
   },
+  quietproxy: {
+    id: "quietproxy",
+    title: "Stay silent behind a proxy",
+    intro:
+      "Visionary hangs up on a blocked country without an answer, but a proxy in front of it then sends its own 502 page. Tell the proxy to hang up as well. This also hides a real outage of Visionary behind the same silence.",
+    any: {
+      note: "For nginx, inside the server block that serves Visionary. Caddy does the same with handle_errors { abort }. Traefik and most load balancers can't: restrict the proxy's machine instead, which refuses before the proxy sees anything. Behind a CDN such as Cloudflare, block the countries in the CDN, since your servers only see the CDN's addresses.",
+      code: `error_page 502 = @silent;
+location @silent {
+  return 444;
+}`,
+    },
+  },
+  wayback: {
+    id: "wayback",
+    title: "If you are locked out anyway",
+    intro: "Rules are tried for five minutes first and never refuse your own address, so this should not happen. If it does, there are three ways back in.",
+    any: {
+      note: "Wait: an unconfirmed rule is undone by itself, and a machine lifts its rules when its agent can't reach Visionary for 15 minutes. On the machine, through your provider's console, run the command below. For Visionary itself, set VISIONARY_ACCESS_RULES=false and restart it, or open it from the server through an SSH tunnel, which is always allowed.",
+      code: `sudo systemctl stop visionary-agent
+sudo visionary-agent -firewall-clear`,
+    },
+  },
+  locationdb: {
+    id: "locationdb",
+    title: "Set a location database",
+    intro:
+      "Places come from a database file on your own server, so addresses are never sent to anyone. Two are free: GeoLite2 City from MaxMind (with an account) and DB-IP City Lite (without one).",
+    any: { note: "An admin opens Locations, or Settings → Server → Threat intelligence → Location database, and enters a path on the server or a download link (.mmdb, .gz or MaxMind's .tar.gz). A link is downloaded, checked and refreshed every day. Network database, next to it in Settings, takes a GeoLite2 ASN or DB-IP ASN Lite file and adds who runs each address. Security uses both as well." },
+  },
   analyst: {
     id: "analyst",
     title: "Turn on the analyst",
@@ -1247,6 +1277,28 @@ export const HELP: Record<Route, PageHelp> = {
     ],
     setup: ["sdk", "user", "login", "ratelimit", "agent"],
   },
+  access: {
+    title: "Access",
+    tip: "Choose on a map which countries or drawn areas may connect to Visionary, a machine or a container.",
+    what: "A rule blocks the countries you pick or the areas you draw, or allows only them. Visionary's own rule hangs up without an answer. The host agent enforces the others in the machine's firewall, before SSH or any app sees the connection.",
+    read: [
+      "Every new or changed rule is on trial for 5 minutes. Unless you keep it, the rule before it comes back, even if the machine can't reach Visionary by then.",
+      "A rule that would refuse your own address can't be saved, and one that would shut out someone signed in over SSH isn't applied until that is settled.",
+      "Never refused: Always allowed, the addresses admins used in the last 7 days, your agents, your proxies, private networks, and the Visionary server.",
+      "A machine rule covers every port and every account, root included. Open connections stay open, and the machine's own outgoing connections, such as updates, keep working.",
+      "It also stops your own apps in a blocked country from reaching that machine, its database for example. Add their addresses to Always allowed first.",
+      "When an agent stops, or can't reach Visionary for 15 minutes, it lifts its country rules, so a dead Visionary never keeps you out of a machine.",
+      "Draw areas for places smaller than a country, with circles or corners you click. Countries are more reliable: cities are often placed wrongly, and an address the database only places vaguely never counts as inside an area.",
+      "Keep the status page and data collection open leaves both to everyone, so only the dashboard is restricted. Attackers can then see that a server is there.",
+      "Pause rules in the top bar lifts every rule at once, and Resume rules puts the kept ones back. A machine follows within about 15 seconds. Resuming is refused when a rule would now lock you out.",
+      "Try an address shows what the rule you are making would do with it, before you start the trial.",
+      "Regions drawn earlier under Settings → Server → Sessions are now a rule here, with the status page and data collection left open as before. Addresses in Allow Visionary only from moved to Always allowed if regions were set too.",
+      "A container rule covers the ports the container publishes. Containers behind one reverse proxy share its ports and can't be told apart.",
+      "Blocked visitors can't reach the dashboard, API, status page or health check of Visionary. Data with a valid key still gets in, except over the separate OpenTelemetry gRPC port, and browser events sent from another site.",
+      "VPNs and proxies get around these rules, and databases place some addresses wrongly. Someone who is already root on a machine can remove its rules.",
+    ],
+    setup: ["agent", "quietproxy", "wayback", "locationdb"],
+  },
   explore: {
     title: "Explore",
     tip: "Ask questions about your data in plain words, or write SQL, and get charts and tables back.",
@@ -1279,8 +1331,9 @@ export const HELP: Record<Route, PageHelp> = {
     read: [
       "Bodies are stored up to a size cap and with secrets redacted.",
       "The breakdown in a request shows each database and outbound call, and Untracked for time no call covers.",
+      "With a location database set, the list and each request show the city and country of the client's address.",
     ],
-    setup: ["sdk", "user", "db", "http", "background"],
+    setup: ["sdk", "user", "db", "http", "background", "locationdb"],
   },
   traces: {
     title: "Traces",
@@ -1296,6 +1349,19 @@ export const HELP: Record<Route, PageHelp> = {
       "Compare with the window before adds each arrow's change in rate, marks new arrows, and draws calls that stopped as dashed lines.",
     ],
     setup: ["sdk", "tracing", "http", "otlp"],
+  },
+  locations: {
+    title: "Locations",
+    tip: "Which countries and cities requests come from, and how fast and reliable your API is for each, on a globe or a map.",
+    what: "Every request's client address, looked up in a location database on your server and added up by country and city: volume, average and p95 latency, and server errors. Open a country for its traffic over time, cities, routes, networks and busiest addresses.",
+    read: [
+      "Colours follow the gradient under the map. Volume and latency use a logarithmic scale, so one busy country doesn't hide the rest.",
+      "Latency is the time your service took, not the trip to the user. A country that is slow here uses slower routes or asks for more data: open it to see which.",
+      "Unknown location counts requests with no address, a private one, or one the database doesn't list. Mostly private addresses usually means a proxy in front of the service isn't passing on X-Forwarded-For.",
+      "Addresses are looked up when the page is read, so a newer database also corrects older requests, and the page goes back as far as requests are kept.",
+      "Countries are usually right; cities can be far off, and someone on a VPN shows where the VPN is.",
+    ],
+    setup: ["locationdb", "sdk"],
   },
   dashboards: {
     title: "Dashboards",

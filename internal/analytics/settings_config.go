@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -29,7 +30,6 @@ const (
 	confBool     confKind = "bool"
 	confDuration confKind = "duration"
 	confChoice   confKind = "choice"
-	confRegions  confKind = "regions" // areas drawn on a map, stored as JSON
 )
 
 // confDef is one setting, named by its key.
@@ -99,8 +99,8 @@ var confDefs = []confDef{
 	{Key: "trust_proxy", Group: "sessions", Label: "Behind a trusted proxy", Help: "Read the client IP and scheme from X-Forwarded-For and X-Forwarded-Proto.", Kind: confBool, Default: "false"},
 	{Key: "trusted_proxy_ranges", Group: "sessions", Label: "Public proxy ranges", Help: "Comma-separated addresses or CIDR ranges of proxies in front of Visionary that have public addresses, such as Cloudflare's. Private addresses are always taken as proxies. Without this, a CDN in front of another proxy is seen as the client.", Kind: confText},
 	{Key: "secure_cookie", Group: "sessions", Label: "Secure cookie", Help: "auto sets it on HTTPS requests.", Kind: confChoice, Choices: []string{"auto", "true", "false"}, Default: "auto"},
-	{Key: "portal_allow_ips", Group: "sessions", Label: "Allow Visionary only from", Help: "Comma-separated addresses or CIDR ranges. Empty allows every address; the server's own machine is always allowed, so you can't lock yourself out.", Kind: confText},
-	{Key: "portal_regions", Group: "sessions", Label: "Allow Visionary only in these regions", Help: "Areas drawn on a map. An address is placed by the location database on the server, so only a VPN or proxy can pass for another place. Needs a location database under Threat intelligence. Addresses allowed above, the server itself and private addresses always get in. Empty allows every place.", Kind: confRegions},
+	{Key: "portal_allow_ips", Group: "sessions", Label: "Allow Visionary only from", Help: "Comma-separated addresses or CIDR ranges. Empty allows every address; the server's own machine is always allowed, so you can't lock yourself out. To choose countries or draw areas instead, use Access.", Kind: confText},
+	{Key: "access_allow_ips", Group: "sessions", Label: "Always allowed by access rules", Help: "Comma-separated addresses or CIDR ranges that no rule on the Access page refuses, on Visionary, machines or containers. Add your office, your VPN, and servers that live in a country you block.", Kind: confText},
 	{Key: "portal_require_2fa", Group: "sessions", Label: "Require two-step sign-in", Help: "Accounts mode: everyone must set up an authenticator app before using Visionary.", Kind: confBool, Default: "false"},
 
 	{Key: "smtp_host", Group: "email", Label: "SMTP host", Kind: confText},
@@ -294,13 +294,6 @@ func (d *confDef) normalize(v string) (string, error) {
 	if len(v) > 100000 {
 		return "", fmt.Errorf("%s is too long", d.Label)
 	}
-	if d.Kind == confRegions {
-		shapes, err := parseRegions(v)
-		if err != nil {
-			return "", fmt.Errorf("%s: %w", d.Label, err)
-		}
-		return canonicalRegions(shapes), nil
-	}
 	if d.Key == "security_ignore_ips" {
 		for _, p := range strings.Split(v, ",") {
 			if p = strings.TrimSpace(p); p == "" {
@@ -414,13 +407,19 @@ func (s *Server) handlePutConfig(w http.ResponseWriter, r *http.Request) {
 		set[settingConfig+k] = val
 		changed = append(changed, k)
 	}
-	if v, ok := set[settingConfig+"portal_regions"]; ok {
-		shapes, _ := parseRegions(v)
-		allow := s.conf("portal_allow_ips")
-		if a, ok := set[settingConfig+"portal_allow_ips"]; ok {
-			allow = a
+	if slices.ContainsFunc(changed, func(k string) bool {
+		return k == "access_allow_ips" || k == "portal_allow_ips" || k == "trusted_proxy_ranges"
+	}) {
+		next := func(k string) string {
+			if v, ok := set[settingConfig+k]; ok {
+				return v
+			}
+			if slices.Contains(reset, settingConfig+k) {
+				return ""
+			}
+			return s.conf(k)
 		}
-		if err := s.checkRegionLockout(r, shapes, allow); err != nil {
+		if err := s.checkAccessAllow(r, next); err != nil {
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}

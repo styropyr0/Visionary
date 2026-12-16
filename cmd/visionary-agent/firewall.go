@@ -101,6 +101,7 @@ type firewall struct {
 	logged    string
 	tooOld    bool
 	serverIPs []netip.Addr
+	access    *access
 }
 
 func newFirewall(cfg config, logger *slog.Logger, r cmdRunner) *firewall {
@@ -112,6 +113,7 @@ func newFirewall(cfg config, logger *slog.Logger, r cmdRunner) *firewall {
 	f.mode = "unsupported"
 	if f.backend != nil {
 		f.mode = f.backend.name()
+		f.access = newAccess(cfg, logger, r, f.backend)
 	}
 	return f
 }
@@ -157,6 +159,9 @@ func (f *firewall) run(ctx context.Context) {
 		f.tooOld, backoff = false, 0
 		wait = fwPollWait(resp.PollS)
 		f.sync(ctx, resp)
+		if f.access != nil {
+			f.access.sync(ctx, resp.Access)
+		}
 	}
 }
 
@@ -171,6 +176,9 @@ func (f *firewall) pollBody() agentapi.BlocksPoll {
 	p := agentapi.BlocksPoll{Host: f.cfg.host, Version: f.version, Backend: f.mode, Applied: f.applied, Error: f.lastErr, Skipped: f.skipped}
 	if f.mode == "unsupported" {
 		p.Error = f.setup
+	}
+	if f.access != nil {
+		p.Access = f.access.state()
 	}
 	return p
 }
@@ -239,14 +247,14 @@ func (f *firewall) protected(ctx context.Context) []netip.Addr {
 func clearFirewall(ctx context.Context, r cmdRunner, logger *slog.Logger) error {
 	var errs []error
 	if r.has("nft") {
-		errs = append(errs, (&nftBackend{r: r}).clear(ctx))
+		errs = append(errs, (&nftBackend{r: r}).clear(ctx), (&nftAccess{r: r}).clear(ctx))
 	}
 	if r.has("ipset") && r.has("iptables") {
-		errs = append(errs, (&iptablesBackend{r: r}).clear(ctx))
+		errs = append(errs, (&iptablesBackend{r: r}).clear(ctx), (&iptablesAccess{r: r}).clear(ctx))
 	}
 	err := errors.Join(errs...)
 	if err == nil {
-		logger.Info("IP block rules removed")
+		logger.Info("IP block and country rules removed")
 	}
 	return err
 }

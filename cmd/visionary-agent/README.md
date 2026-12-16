@@ -113,6 +113,22 @@ are put back if a firewall reload removes them.
 `VISIONARY_AGENT_FIREWALL=off` (`-firewall=false`) stops it, and
 `visionary-agent -firewall-clear` removes the rules.
 
+It also applies the country rules made on the Access page, to the whole machine
+or to the ports a container publishes, in a second table (`inet
+visionary_access`, or the `VISIONARY_ACCESS` iptables chain). To keep you from
+being locked out:
+
+- A new rule is lifted after 5 minutes unless someone keeps it on the page, even
+  when Visionary can't be reached by then.
+- A rule on trial that would refuse someone signed in over SSH isn't applied.
+- Open connections, private addresses, the Visionary server and the Always
+  allowed addresses are never refused.
+- The rules are lifted when the agent stops, or when Visionary hasn't answered
+  for 15 minutes.
+
+If you need them gone at once, run `sudo systemctl stop visionary-agent` and
+then `sudo visionary-agent -firewall-clear` from the machine's console.
+
 ## Databases
 
 The agent can watch PostgreSQL and MySQL or MariaDB servers too: what runs

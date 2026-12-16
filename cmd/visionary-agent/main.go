@@ -145,7 +145,7 @@ func loadConfig(args []string) (config, error) {
 	fs.DurationVar(&c.queueInterval, "queue-interval", envDuration("VISIONARY_AGENT_QUEUE_INTERVAL", 15*time.Second), "how often to read the brokers, at least 5s (VISIONARY_AGENT_QUEUE_INTERVAL)")
 	fs.DurationVar(&c.dbInterval, "db-interval", envDuration("VISIONARY_AGENT_DB_INTERVAL", 15*time.Second), "how often to read the databases' sessions and locks, at least 5s (VISIONARY_AGENT_DB_INTERVAL)")
 	fs.BoolVar(&c.firewall, "firewall", envBool("VISIONARY_AGENT_FIREWALL", true), "block the IPs the server lists, with nftables or ipset and iptables (VISIONARY_AGENT_FIREWALL)")
-	fs.BoolVar(&c.firewallClear, "firewall-clear", false, "remove the agent's IP block rules and exit")
+	fs.BoolVar(&c.firewallClear, "firewall-clear", false, "remove the agent's IP block and country rules and exit, for getting back into a machine")
 	showVersion := fs.Bool("version", false, "print the version and exit")
 	if err := fs.Parse(args); err != nil {
 		return c, err
@@ -249,7 +249,17 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 		a.queues.run(ctx)
 	}
 	fw := newFirewall(cfg, logger, hostRunner{})
+	if fw.access != nil {
+		fw.access.reset(ctx)
+	}
 	go fw.run(ctx)
+	lifted := make(chan struct{})
+	go func() {
+		defer close(lifted)
+		if fw.access != nil {
+			fw.access.watch(ctx)
+		}
+	}()
 	logger.Info("visionary-agent started", "version", version, "host", cfg.host, "server", cfg.url,
 		"interval", cfg.interval.String(), "report", cfg.report.String(), "security", cfg.security, "docker", fallbackStr(cfg.docker, "auto"), "gpu", cfg.gpu,
 		"logs", fallbackStr(strings.Join(cfg.logs, ","), "off"), "storage_scan", scanEveryText(cfg.storageEvery), "databases", len(cfg.databases), "brokers", len(cfg.queues), "firewall", fw.mode)
@@ -269,6 +279,7 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 			fctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			snd.drain(fctx)
 			cancel()
+			<-lifted
 			return nil
 		case <-sampleT.C:
 			samples = append(samples, sample(sampler))

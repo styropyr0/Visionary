@@ -217,6 +217,39 @@ export const GUIDE: GuideSection[] = [
     ],
   },
   {
+    id: "locations",
+    group: "API",
+    title: "Locations",
+    route: "locations",
+    intro: "Where your requests come from, and which places get a slow or failing API.",
+    steps: [
+      {
+        title: "Set a location database",
+        text: "The page asks for one the first time. Get **GeoLite2 City** (MaxMind, free account) or **DB-IP City Lite** (free), then enter the file's path on the server or its download link. A link is refreshed daily. It is the same setting as **Settings → Server → Threat intelligence → Location database**, so Security uses it too.",
+      },
+      {
+        title: "Look around",
+        text: "Drag the **Globe** to turn it, scroll to zoom, or switch to **Map** to see every country at once. Hover for the numbers. The arrow keys, `+` and `-` work once it has focus.",
+      },
+      {
+        title: "Change what the colours mean",
+        text: "**Volume**, **Avg latency**, **p95 latency** and **Server errors** recolour the countries along the gradient below. The dots are cities, sized by their requests.",
+      },
+      {
+        title: "Open a country",
+        text: "Click it on the globe or in **Countries** for its traffic and latency over time, cities, routes, status codes, networks and busiest addresses. An address opens its requests in **Requests**.",
+      },
+      {
+        title: "See where one request came from",
+        text: "**Requests** has a **Location** column, and an open request or trace shows the city, country and network next to the address.",
+      },
+      {
+        title: "When locations are unknown",
+        text: "**Unknown location** says why. Private addresses usually mean the service sees its proxy or load balancer instead of the user: have that send `X-Forwarded-For`.",
+      },
+    ],
+  },
+  {
     id: "errors",
     group: "API",
     title: "Errors",
@@ -761,6 +794,51 @@ export const GUIDE: GuideSection[] = [
     ],
   },
   {
+    id: "access",
+    group: "Security",
+    title: "Access",
+    route: "access",
+    intro: "Keep countries out of Visionary, a machine or a container, or let only some in, without locking yourself out.",
+    steps: [
+      {
+        title: "Choose what to restrict",
+        text: "Pick **Visionary itself**, a **Machine** or one of its **Containers**. Machines and containers need the host agent on Linux with nftables, or ipset and iptables. In a container the agent also needs `--net=host --cap-add NET_ADMIN`.",
+      },
+      {
+        title: "Choose the countries",
+        text: "Click them on the globe or map, or tick them in **Countries**. **Block these** refuses them, **Allow only these** refuses everyone else. Your own country is outlined.",
+      },
+      {
+        title: "Or draw an area",
+        text: "**Draw areas** in the top bar switches from countries to a map you draw on: click the corners of an area, or drag out a circle. Use it for a state or a group of cities, and draw generously, since cities are often placed wrongly. A rule has countries or areas, not both.",
+      },
+      {
+        title: "Decide on the status page",
+        text: "For Visionary itself, **Keep the status page and data collection open** restricts only the dashboard. Off, a refused visitor can't tell there is a server at all.",
+      },
+      {
+        title: "Pause and resume",
+        text: "**Pause rules** in the top bar lets everyone connect without losing your rules, and undoes one still on trial. **Resume rules** puts the kept ones back, unless one would now lock you out.",
+      },
+      {
+        title: "Try it",
+        text: "**Try it for 5 minutes** puts the rule in force with a clock. For a machine, open a **new** SSH session now, since open ones stay open anyway. Then press **Keep it**. If you do nothing, the rule is undone by itself.",
+      },
+      {
+        title: "Keep your own people and servers in",
+        text: "Add offices, VPNs, and servers of yours in a blocked country to **Always allowed**. Admins' recent addresses and your agents are added by themselves.",
+      },
+      {
+        title: "Stay silent behind a proxy",
+        text: "Visionary gives a blocked country no answer at all. A proxy in front of it would answer with its own error page: **Help** on the page has the setting that stops that.",
+      },
+      {
+        title: "If you are locked out anyway",
+        text: "On the machine, stop the agent and run `sudo visionary-agent -firewall-clear`. For Visionary itself, set `VISIONARY_ACCESS_RULES=false` and restart it, or open it on the server through an SSH tunnel.",
+      },
+    ],
+  },
+  {
     id: "security",
     group: "Security",
     title: "Security",
@@ -849,7 +927,7 @@ export const GUIDE: GuideSection[] = [
       },
       {
         title: "Protect Visionary itself",
-        text: "**Settings → Server → Sessions**: **Allow Visionary only from** limits the dashboard to your addresses (SDKs, OpenTelemetry, the host agent and the status page keep working). **Allow Visionary only in these regions** opens a world map where you draw areas and circles; an address counts as inside when the location database on the server (set under Threat intelligence) places it there, never by anything the browser says, so only a VPN or proxy that exits in a region gets past. The server itself, private addresses and anything under Allow Visionary only from always get in, and saving is refused if it would lock you out. **Try another address** in the map shows where an address lands. An address the database can't place, or places only roughly, counts as outside. **Require two-step sign-in** makes everyone with a Visionary account use an authenticator app. Each person sets theirs up under **Settings → Members & roles → Two-step sign-in**. Failed sign-ins to Visionary, secrets shown and role changes appear as findings, so alerts can tell you.",
+        text: "**Settings → Server → Sessions → Allow Visionary only from** limits the dashboard to your addresses. SDKs, OpenTelemetry, the host agent and the status page keep working. To choose countries or draw areas on a map instead, use **Access**.",
       },
       {
         title: "Export the audit log",

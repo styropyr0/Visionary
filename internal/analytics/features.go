@@ -27,6 +27,7 @@ import (
 //	data_delete.go deleting collected data by kind, range and service
 //	applogs.go   application logs: ingest, search, patterns, archive
 //	traces.go    distributed traces across services, trace search, the service map
+//	locations.go where requests come from, by country and city
 //	incidents.go declared incidents: roles, timeline, status updates, postmortems
 //	metrics.go   custom metrics: SDK rows, OTLP, Prometheus remote_write, charts,
 //	             PromQL and the Prometheus HTTP API (promql*.go)
@@ -42,7 +43,7 @@ import (
 // after the core tables exist.
 func (s *Server) featureSchemas() []string {
 	var out []string
-	for _, f := range [][]string{s.telemetrySchema(), s.alertsSchema(), s.uptimeSchema(), s.uptimeBrowserSchema(), s.uptimeLocationsSchema(), s.uptimeTagsSchema(), s.uptimeRunsSchema(), s.uptimePlaywrightSchema(), s.uptimeKindsSchema(), s.rollupsSchema(), s.rumSchema(), s.teamSchema(), s.hostsSchema(), s.insightsSchema(), s.settingsSchema(), s.accountsSchema(), s.securitySchema(), s.securityBlocksSchema(), s.securityPostureSchema(), s.applogsSchema(), s.tracesSchema(), s.incidentsSchema(), s.metricsSchema(), s.scimSchema(), s.ciSchema(), s.jobsSchema(), s.replaySchema(), s.q.leasesSchema(), s.workspacesSchema(), s.rateLimitSchema()} {
+	for _, f := range [][]string{s.telemetrySchema(), s.alertsSchema(), s.uptimeSchema(), s.uptimeBrowserSchema(), s.uptimeLocationsSchema(), s.uptimeTagsSchema(), s.uptimeRunsSchema(), s.uptimePlaywrightSchema(), s.uptimeKindsSchema(), s.rollupsSchema(), s.rumSchema(), s.teamSchema(), s.hostsSchema(), s.insightsSchema(), s.settingsSchema(), s.accountsSchema(), s.securitySchema(), s.securityBlocksSchema(), s.accessSchema(), s.securityPostureSchema(), s.applogsSchema(), s.tracesSchema(), s.incidentsSchema(), s.metricsSchema(), s.scimSchema(), s.ciSchema(), s.jobsSchema(), s.replaySchema(), s.q.leasesSchema(), s.workspacesSchema(), s.rateLimitSchema()} {
 		out = append(out, f...)
 	}
 	return out
@@ -66,6 +67,8 @@ func (s *Server) featureRoutes(mux *http.ServeMux) {
 	s.dataRoutes(mux)
 	s.applogsRoutes(mux)
 	s.tracesRoutes(mux)
+	s.locationsRoutes(mux)
+	s.accessRoutes(mux)
 	s.incidentsRoutes(mux)
 	s.metricsRoutes(mux)
 	s.ssoRoutes(mux)
@@ -96,6 +99,7 @@ func (s *Server) Start(ctx context.Context) {
 	s.teamStart(ctx)
 	s.otlpStart(ctx)
 	s.hostsStart(ctx)
+	s.accessStart(ctx)
 	s.securityStart(ctx)
 	s.applogsStart(ctx)
 	s.tracesStart(ctx)

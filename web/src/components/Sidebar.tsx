@@ -10,9 +10,11 @@ import {
   Bug,
   ChartLine,
   Database,
+  EarthLock,
   DatabaseZap,
   Flame,
   Gauge,
+  Globe,
   Network,
   Boxes,
   LayoutDashboard,
@@ -65,10 +67,12 @@ export type Route =
   | "queues"
   | "cron"
   | "security"
+  | "access"
   | "explore"
   | "applogs"
   | "logs"
   | "traces"
+  | "locations"
   | "dashboards"
   | "saved"
   | "alerts"
@@ -76,7 +80,7 @@ export type Route =
   | "settings"
   | "guide";
 
-export const ROUTES: Route[] = ["overview", "performance", "queries", "dependencies", "profiles", "system", "containers", "databases", "metrics", "errors", "frontend", "sessions", "uptime", "ci", "jobs", "queues", "cron", "security", "explore", "applogs", "logs", "traces", "dashboards", "saved", "alerts", "incidents", "settings", "guide"];
+export const ROUTES: Route[] = ["overview", "performance", "queries", "dependencies", "profiles", "system", "containers", "databases", "metrics", "errors", "frontend", "sessions", "uptime", "ci", "jobs", "queues", "cron", "security", "access", "explore", "applogs", "logs", "traces", "locations", "dashboards", "saved", "alerts", "incidents", "settings", "guide"];
 
 export const NAV: { group: string; items: { route: Route; label: string; icon: typeof LayoutDashboard }[] }[] = [
   {
@@ -86,6 +90,7 @@ export const NAV: { group: string; items: { route: Route; label: string; icon: t
       { route: "performance", label: "Performance", icon: Gauge },
       { route: "logs", label: "Requests", icon: ScrollText },
       { route: "traces", label: "Traces", icon: Waypoints },
+      { route: "locations", label: "Locations", icon: Globe },
       { route: "errors", label: "Errors", icon: Bug },
       { route: "queries", label: "Queries", icon: Database },
       { route: "dependencies", label: "Dependencies", icon: Network },
@@ -129,6 +134,7 @@ export const NAV: { group: string; items: { route: Route; label: string; icon: t
     group: "Security",
     items: [
       { route: "security", label: "Security", icon: ShieldAlert },
+      { route: "access", label: "Access", icon: EarthLock },
     ],
   },
   {

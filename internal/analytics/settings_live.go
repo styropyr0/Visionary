@@ -199,6 +199,9 @@ func (s *Server) refreshLive(ctx context.Context) error {
 			s.logger.Info("AI analyst settings moved to the provider choice", "provider", mig["ai_provider"])
 		}
 	}
+	if err := s.moveRegions(ctx, l.Config); err != nil {
+		s.logger.Warn("moving the drawn regions to the Access page failed; trying again soon", "err", err)
+	}
 	s.liveSet.p.Store(l)
 	s.applySSO(m)
 	s.applySignin(m)

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, Bug, Search } from "lucide-react";
 import { ConnectCard } from "../components/ConnectCard";
 import { DataTable, type Column } from "../components/DataTable";
+import { OriginPlace } from "../components/OriginPlace";
 import { ErrorNotice } from "../components/ErrorNotice";
 import { HelpLink } from "../components/Help";
 import { CopyButton } from "../components/Modal";
@@ -287,6 +288,13 @@ function TracePage({ id }: { id: string }) {
           <span className="mono tr-id">{id}</span>
           <CopyButton text={id} label="Copy ID" />
         </div>
+        {q.data?.origin && (
+          <div className="tr-origin">
+            <span className="dim">Came from</span>
+            {q.data.origin.ip && <span className="mono">{q.data.origin.ip}</span>}
+            <OriginPlace origin={q.data.origin} />
+          </div>
+        )}
         {q.error && <ErrorNotice title="Could not load the trace" error={q.error} style={{ marginBottom: 12 }} />}
         {q.data && tree.nodes.length === 0 && lines.length === 0 && (
           <div className="panel-state empty-why">

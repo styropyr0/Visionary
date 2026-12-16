@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -58,11 +59,16 @@ func main() {
 		// Prompt answers can take several model round-trips.
 		WriteTimeout: 4 * time.Minute,
 		IdleTimeout:  2 * time.Minute,
+		ConnContext:  srv.ConnContext,
 	}
 
 	go func() {
 		logger.Info("visionary listening", "addr", cfg.Addr)
-		if err := httpServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		ln, err := net.Listen("tcp", cfg.Addr)
+		if err == nil {
+			err = httpServer.Serve(srv.QuietListener(ln))
+		}
+		if err != nil && !errors.Is(err, http.ErrServerClosed) {
 			logger.Error("http server", "err", err)
 			stop()
 		}

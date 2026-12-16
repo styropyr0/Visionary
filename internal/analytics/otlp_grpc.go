@@ -138,7 +138,7 @@ func (s *Server) otlpGRPCStart(ctx context.Context) {
 			}
 		}()
 		s.logger.Info("otlp grpc listening", "addr", addr)
-		if err := srv.Serve(lis); err != nil {
+		if err := srv.Serve(&quietListener{Listener: lis, s: s, drop: true}); err != nil {
 			s.logger.Error("otlp grpc server", "err", err)
 		}
 	}()

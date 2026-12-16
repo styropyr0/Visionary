@@ -1,33 +1,18 @@
 package analytics
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net"
-	"net/http"
 	"net/netip"
+	"slices"
 	"strings"
-	"sync"
+	"time"
 )
 
-// Regions Visionary may be reached from, drawn on a map in Settings.
-//
-// An address is placed with the location database on the server (Settings →
-// Server → Threat intelligence), never with anything the browser says, so the
-// only way to look like you are somewhere else is to really connect from
-// there: through a VPN or a proxy. Forwarded headers count only from the
-// trusted proxies, as for every other address check.
-//
-// A request passes when any of these holds:
-//   - it comes from the server itself (loopback, or one of its own addresses)
-//     or from a private address, which no location can describe;
-//   - it matches portal_allow_ips;
-//   - its place lies inside a drawn area, and the database is sure enough of
-//     that place (an address placed only by country sits at the country's
-//     centre, so it never counts as being inside a small area).
-//
-// With the location database closed the check can't judge, so it lets
-// requests through rather than lock everyone out; Settings says so.
+// Areas drawn on a map, for the rules on the Access page. An address is placed
+// with the location database on the server, never with anything the browser says
 
 const (
 	regionMaxShapes = 50
@@ -110,25 +95,43 @@ func canonicalRegions(shapes []regionShape) string {
 	return string(b)
 }
 
-type regionCache struct {
-	mu     sync.Mutex
-	conf   string
-	shapes []regionShape
+func inRegions(shapes []regionShape, lat, lon float64) bool {
+	return slices.ContainsFunc(shapes, func(sh regionShape) bool { return sh.contains(lat, lon) })
 }
 
-var regionCaches sync.Map // *Server -> *regionCache
+// regionMoved marks that the regions once drawn in Settings are an access rule.
+// The old value stays for replicas that still run an older version
+const regionMoved = "portal_regions_moved"
 
-func (s *Server) regionShapes() []regionShape {
-	v, _ := regionCaches.LoadOrStore(s, &regionCache{})
-	c := v.(*regionCache)
-	conf := s.conf("portal_regions")
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if conf != c.conf {
-		c.conf = conf
-		c.shapes, _ = parseRegions(conf) // a bad stored value limits nobody
+func (s *Server) moveRegions(ctx context.Context, conf map[string]string) error {
+	shapes, _ := parseRegions(conf["portal_regions"])
+	if len(shapes) == 0 || conf[regionMoved] != "" {
+		return nil
 	}
-	return c.shapes
+	if first, err := s.claimOnce(ctx, "access:regions", time.Minute); err != nil || !first {
+		return err
+	}
+	if err := s.loadAccess(ctx); err != nil {
+		return err
+	}
+	if !slices.ContainsFunc(s.accessRules(), func(r accessRule) bool { return r.Kind == accessVisionary }) {
+		if err := s.db.Exec(ctx, `INSERT INTO access_rules (created_at, updated_at, updated_by, kind, mode, areas, stay_open) VALUES (?, ?, ?, ?, 'only', ?, 1)`,
+			nowTS(), nowTS(), "Settings", accessVisionary, canonicalRegions(shapes)); err != nil {
+			return dbErr(err)
+		}
+	}
+	set := map[string]string{settingConfig + regionMoved: "true"}
+	if only := conf["portal_allow_ips"]; strings.TrimSpace(only) != "" {
+		both := strings.Trim(conf["access_allow_ips"]+", "+only, ", ")
+		conf["access_allow_ips"], conf["portal_allow_ips"] = both, ""
+		set[settingConfig+"access_allow_ips"], set[settingConfig+"portal_allow_ips"] = both, ""
+	}
+	if err := s.writeSettings(ctx, set); err != nil {
+		return err
+	}
+	conf[regionMoved] = "true"
+	s.logger.Info("the regions drawn in Settings are now a rule on the Access page")
+	return s.loadAccess(ctx)
 }
 
 // ownAddr reports whether a is one of this machine's addresses.
@@ -147,116 +150,4 @@ func ownAddr(a netip.Addr) bool {
 		}
 	}
 	return false
-}
-
-// regionVerdict is what the regions say about one address.
-type regionVerdict struct {
-	Allowed bool    `json:"allowed"`
-	Reason  string  `json:"reason"`
-	Place   string  `json:"place,omitempty"`
-	Lat     float64 `json:"lat,omitempty"`
-	Lon     float64 `json:"lon,omitempty"`
-	Radius  uint    `json:"accuracy_km,omitempty"`
-	Located bool    `json:"located"`
-}
-
-func (s *Server) regionCheck(a netip.Addr, shapes []regionShape) regionVerdict {
-	a = a.Unmap()
-	switch {
-	case len(shapes) == 0:
-		return regionVerdict{Allowed: true, Reason: "No regions are set."}
-	case ownAddr(a):
-		return regionVerdict{Allowed: true, Reason: "This server's own address is always allowed."}
-	case !publicAddr(a):
-		return regionVerdict{Allowed: true, Reason: "A private address has no place on a map, so it is always allowed."}
-	case !s.geoEnabled():
-		return regionVerdict{Allowed: true, Reason: "No location database is open, so places can't be judged and everything is let through."}
-	}
-	g := s.lookupIP(a.String())
-	v := regionVerdict{Place: g.place(), Lat: g.Lat, Lon: g.Lon, Radius: g.Accuracy, Located: g.HasLoc}
-	switch {
-	case !g.HasLoc:
-		v.Reason = "The location database doesn't know where this address is."
-	case g.Accuracy > regionMaxAccuracyKm:
-		v.Reason = fmt.Sprintf("The location database only places this address within %d km, too vague to trust.", g.Accuracy)
-	default:
-		for _, sh := range shapes {
-			if sh.contains(g.Lat, g.Lon) {
-				v.Allowed, v.Reason = true, "Inside a region."
-				return v
-			}
-		}
-		v.Reason = "Outside every region."
-	}
-	return v
-}
-
-// regionsAdmit is the portal guard's question: may this address in?
-func (s *Server) regionsAdmit(a netip.Addr) (bool, regionVerdict) {
-	v := s.regionCheck(a, s.regionShapes())
-	return v.Allowed, v
-}
-
-// checkRegionLockout refuses a regions value that would shut out the admin
-// saving it.
-func (s *Server) checkRegionLockout(r *http.Request, shapes []regionShape, allowConf string) error {
-	if len(shapes) == 0 {
-		return nil
-	}
-	if !s.geoEnabled() {
-		return fmt.Errorf("Regions need a location database: set one under Threat intelligence first, and save that before the regions.")
-	}
-	a, err := netip.ParseAddr(s.auth.clientIP(r))
-	if err != nil {
-		return nil
-	}
-	for _, v := range strings.Split(allowConf, ",") {
-		if p, err := parseIPOrPrefix(v); err == nil && strings.TrimSpace(v) != "" && p.Contains(a.Unmap()) {
-			return nil
-		}
-	}
-	if v := s.regionCheck(a, shapes); !v.Allowed {
-		who := a.String()
-		if v.Place != "" {
-			who += " (" + v.Place + ")"
-		}
-		return fmt.Errorf("Your own address %s would be locked out: %s Draw an area around where you are, or add your address to Allow Visionary only from.", who, strings.ToLower(v.Reason[:1])+v.Reason[1:])
-	}
-	return nil
-}
-
-// handleRegionCheck answers the map: where is this address (default: the
-// caller's) and would the drawn areas let it in?
-func (s *Server) handleRegionCheck(w http.ResponseWriter, r *http.Request) {
-	if !s.require(w, r, "admin") {
-		return
-	}
-	var body struct {
-		IP     string        `json:"ip"`
-		Shapes []regionShape `json:"shapes"`
-	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 256<<10)).Decode(&body); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid JSON body")
-		return
-	}
-	raw, _ := json.Marshal(body.Shapes)
-	shapes, err := parseRegions(string(raw))
-	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
-		return
-	}
-	ip, own := strings.TrimSpace(body.IP), false
-	if ip == "" {
-		ip, own = s.auth.clientIP(r), true
-	}
-	a, err := netip.ParseAddr(ip)
-	if err != nil {
-		writeError(w, http.StatusBadRequest, "not an IP address")
-		return
-	}
-	v := s.regionCheck(a, shapes)
-	if len(shapes) == 0 {
-		v.Reason = "Draw an area to see the verdict."
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"ip": a.Unmap().String(), "own": own, "enabled": s.geoEnabled(), "verdict": v})
 }

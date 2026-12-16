@@ -391,3 +391,11 @@
     grid-template-columns: 1fr;
   }
 }
+
+.tr-origin {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin: 0 0 12px;
+}

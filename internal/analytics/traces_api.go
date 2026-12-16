@@ -31,7 +31,7 @@ func (s *Server) handleTrace(w http.ResponseWriter, r *http.Request) {
 	g.Go(func() (err error) {
 		reqs, err = s.telemetryQuery(ctx, `
 SELECT id, request_id, created_at, service, version, method, route, path, status, duration_ms,
-  user_id, span_id, parent_span_id, db_count, http_count
+  user_id, span_id, parent_span_id, db_count, http_count, ip
 FROM api_logs WHERE trace_id = ?
 ORDER BY created_at, id
 LIMIT `+strconv.Itoa(maxTraceRequests), tr, tid)
@@ -82,7 +82,7 @@ LIMIT 100`, tr, anys(ids)...)
 		}
 		errs.Rows = append(errs.Rows, res.Rows...)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"trace_id": tid, "requests": reqs, "spans": spans, "logs": lines, "errors": errs})
+	writeJSON(w, http.StatusOK, map[string]any{"trace_id": tid, "requests": reqs, "spans": spans, "logs": lines, "errors": errs, "origin": s.traceOrigin(reqs)})
 }
 
 func (s *Server) handleTraceSearch(w http.ResponseWriter, r *http.Request) {
