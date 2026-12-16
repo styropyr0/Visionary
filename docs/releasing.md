@@ -19,8 +19,9 @@ Some packages need no upload:
 - **JitPack** (`com.github.styropyr0:Visionary:<tag>`) is triggered by
   [`android.yml`](../.github/workflows/android.yml).
 - **Swift Package Manager** resolves the tag through the root [`Package.swift`](../Package.swift).
-- **Go**: `sdks/go` is its own module. The workflow pushes a matching `sdks/go/v0.4.0` tag,
-  which is what `go get github.com/styropyr0/visionary/sdks/go@v0.4.0` resolves.
+- **Go**: `sdks/go` is its own module. The workflow pushes its own tag for it.
+  Go refuses v2+ tags unless the import path ends in `/v2`, so the SDK stays on v1: release
+  `v2.N.P` tags `sdks/go/v1.(N+9).P`, so `v2.0.0` is `sdks/go/v1.9.0`.
 - **Host agent**: the `visionary-agent-linux-amd64` and `-arm64` binaries (plus `SHA256SUMS`)
   are attached to the GitHub Release, where
   [`deploy/agent/install.sh`](../deploy/agent/install.sh) downloads them. The same tag also

@@ -9,7 +9,7 @@ name: SDK packages
 #   Maven Central io.github.styropyr0:visionary-spring-boot-starter (sdks/java)
 #                 io.github.styropyr0:visionary-android (sdks/android; JitPack is android.yml)
 # Swift Package Manager needs no upload: it resolves the tag through the root Package.swift.
-# The Go module (sdks/go, its own module) gets a matching sdks/go/vX.Y.Z tag, and the host
+# The Go module (sdks/go, its own module) gets its own sdks/go/v1.Y.Z tag (2.N.P -> 1.(N+9).P), and the host
 # agent's Linux binaries and the visionary-checks CLI are attached to the GitHub Release
 #
 # The version comes from the tag (v0.4.0 -> 0.4.0) and is written into each manifest at build
@@ -580,15 +580,26 @@ jobs:
       contents: write
     outputs:
       status: ${{ steps.tag.outputs.status }}
+      version: ${{ steps.tag.outputs.version }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
           ref: ${{ needs.version.outputs.tag }}
-      # sdks/go is its own module, so Go resolves it from tags named sdks/go/vX.Y.Z.
+      # sdks/go is its own module, so Go resolves it from tags named sdks/go/vX.Y.Z. Go refuses
+      # v2+ tags unless the import path ends in /v2, so the SDK stays on v1: release 2.N.P tags
+      # it 1.(N+9).P, following on from 1.8.
       - id: tag
         env:
-          TAG: sdks/go/${{ needs.version.outputs.tag }}
+          VERSION: ${{ needs.version.outputs.version }}
         run: |
+          if [[ "$VERSION" =~ ^2\.([0-9]+)\.(.+)$ ]]; then
+            VERSION="1.$((BASH_REMATCH[1] + 9)).${BASH_REMATCH[2]}"
+          elif [[ ! "$VERSION" =~ ^[01]\. ]]; then
+            echo "::error::no Go module version is defined for $VERSION"
+            exit 1
+          fi
+          TAG="sdks/go/v$VERSION"
+          echo "version=v$VERSION" >> "$GITHUB_OUTPUT"
           if git ls-remote --exit-code --tags origin "refs/tags/$TAG" > /dev/null; then
             echo "::notice::$TAG already exists"
             echo "status=already published" >> "$GITHUB_OUTPUT"
@@ -664,6 +675,7 @@ jobs:
           VERSION: ${{ needs.version.outputs.version }}
           PRERELEASE: ${{ needs.version.outputs.prerelease }}
           NEEDS: ${{ toJSON(needs) }}
+          GO_VERSION: ${{ needs.go-module.outputs.version }}
         run: |
           status() { # job id -> "published", "already published", "failed", ...
             jq -r --arg j "$1" '.[$j] | if .result == "success" then (.outputs.status // "done") else .result end' <<< "$NEEDS"
@@ -685,7 +697,7 @@ jobs:
             echo "| Maven Central | [\`io.github.styropyr0:visionary-android:$VERSION\`](https://central.sonatype.com/artifact/io.github.styropyr0/visionary-android/$VERSION) | $(status maven-central-android) |"
             echo "| JitPack | [\`com.github.styropyr0:Visionary:$TAG\`](https://jitpack.io/#styropyr0/Visionary/$TAG) | see the Android SDK workflow |"
             echo "| Swift Package Manager | \`.package(url: \"https://github.com/styropyr0/Visionary.git\", from: \"$VERSION\")\` | tag |"
-            echo "| Go | \`go get github.com/styropyr0/visionary/sdks/go@$TAG\` | $(status go-module) |"
+            echo "| Go | \`go get github.com/styropyr0/visionary/sdks/go@$GO_VERSION\` | $(status go-module) |"
             echo "| Host agent (watches a machine; not the Visionary server) | \`visionary-agent-linux-amd64\`, \`-arm64\` on this release ([what it is](https://github.com/styropyr0/Visionary/blob/$TAG/cmd/visionary-agent/README.md)) | $(status agent-binaries) |"
             echo "| Uptime checks CLI (runs checks from CI) | \`visionary-checks-<os>-<arch>\` on this release, used by [\`.github/actions/run-checks\`](https://github.com/styropyr0/Visionary/tree/$TAG/.github/actions/run-checks) | $(status agent-binaries) |"
             echo
