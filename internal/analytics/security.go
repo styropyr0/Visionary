@@ -210,6 +210,7 @@ func (s *Server) securityRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/security/audit", s.authed(s.handleSecurityAudit))
 	mux.Handle("GET /api/security/report.pdf", s.authed(s.handleSecurityReportPDF))
 	mux.Handle("GET /api/security/panels/{panel}", s.authed(s.handleSecurityPanel))
+	mux.Handle("GET /api/security/attacks", s.authed(s.handleAttacks))
 	s.securityTriageRoutes(mux)
 	s.securityRulesRoutes(mux)
 	s.securityBlocksRoutes(mux)

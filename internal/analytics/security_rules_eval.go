@@ -694,6 +694,12 @@ func (r *detectionRule) signalFinding(sig ruleSignal) finding {
 	if r.Technique != "" {
 		f.detail["technique"] = r.Technique
 	}
+	if r.OWASP != "" {
+		f.detail["owasp"] = r.OWASP
+	}
+	if r.CWE != "" {
+		f.detail["cwe"] = r.CWE
+	}
 	for k, v := range sig.extra {
 		f.detail[k] = v
 	}

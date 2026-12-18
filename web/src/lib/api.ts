@@ -1,7 +1,7 @@
 import { sentence } from "./format";
 /** bytes_per_s is a rate: shown as "12.4 MB/s". */
 export type Unit = "count" | "ms" | "percent" | "bytes" | "bytes_per_s" | "none";
-export type VizType = "timeseries" | "bar" | "pie" | "stat" | "table";
+export type VizType = "timeseries" | "bar" | "pie" | "sankey" | "stat" | "table";
 
 export interface Viz {
   type: VizType;
@@ -16,6 +16,10 @@ export interface Viz {
   connect?: boolean;
   fill?: "zero";
   orient?: "vertical";
+  /** sankey: the row's flow columns in order, source stage first. */
+  stages?: string[];
+  /** sankey: the row's column holding each link's weight. */
+  value?: string;
 }
 
 export interface Result {

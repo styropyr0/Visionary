@@ -466,6 +466,68 @@ function buildPie(res: Result, viz: Viz, t: ChartTokens): BuiltChart | null {
   };
 }
 
+/**
+ * A flow through viz.stages (e.g. source country -> OWASP category -> target
+ * route), one row per combination with its count in viz.value. Node names
+ * are prefixed by stage so the same label in two stages never merges into
+ * one node; the label is shown instead of the prefixed name.
+ */
+function buildSankey(res: Result, viz: Viz, t: ChartTokens): BuiltChart | null {
+  const stageCols = (viz.stages ?? []).map((name) => col(res, name));
+  const vi = col(res, viz.value);
+  if (stageCols.length < 2 || stageCols.some((i) => i < 0) || vi < 0) return null;
+  const unit = viz.unit ?? "none";
+  const key = (stage: number, v: unknown) => `${stage}\u0000${v === null || v === "" ? "(none)" : String(v)}`;
+  const label = (name: string) => name.slice(name.indexOf("\u0000") + 1);
+
+  const nodeTotal = new Map<string, number>();
+  const links = new Map<string, { source: string; target: string; value: number }>();
+  for (const r of res.rows) {
+    const v = toNumber(r[vi]) ?? 0;
+    if (v <= 0) continue;
+    const keys = stageCols.map((ci, si) => key(si, r[ci]));
+    for (const k of keys) nodeTotal.set(k, (nodeTotal.get(k) ?? 0) + v);
+    for (let i = 0; i < keys.length - 1; i++) {
+      const lk = `${keys[i]}->${keys[i + 1]}`;
+      links.set(lk, { source: keys[i], target: keys[i + 1], value: (links.get(lk)?.value ?? 0) + v });
+    }
+  }
+  if (nodeTotal.size === 0) return null;
+  const names = [...nodeTotal.keys()];
+  const colors = colorize(
+    names.map(label),
+    t,
+  );
+
+  return {
+    option: {
+      tooltip: {
+        ...tooltipBox(t),
+        trigger: "item",
+        formatter: (raw: unknown) => {
+          const p = raw as { dataType: "node" | "edge"; name?: string; data?: { source?: string; target?: string; value?: number } };
+          if (p.dataType === "edge" && p.data) return `<div class="tt">${row(colors.get(label(p.data.source ?? "")) ?? t.text3, formatValue(p.data.value, unit), `${label(p.data.source ?? "")} → ${label(p.data.target ?? "")}`, true)}</div>`;
+          const n = p.name ?? "";
+          return `<div class="tt">${row(colors.get(label(n)) ?? t.text3, formatValue(nodeTotal.get(n), unit), label(n), true)}</div>`;
+        },
+      },
+      series: [
+        {
+          type: "sankey",
+          nodeWidth: 14,
+          nodeGap: 10,
+          emphasis: { focus: "adjacency" },
+          lineStyle: { color: "gradient", opacity: 0.25, curveness: 0.5 },
+          label: { color: t.text2, fontSize: 11, formatter: (p: { name: string }) => label(p.name) },
+          itemStyle: { color: t.surface, borderWidth: 0 },
+          data: names.map((n) => ({ name: n, itemStyle: { color: colors.get(label(n)) } })),
+          links: [...links.values()],
+        },
+      ],
+    },
+  };
+}
+
 export function buildChart(res: Result, viz: Viz, t: ChartTokens): BuiltChart | null {
   if (res.rows.length === 0) return null;
   switch (viz.type) {
@@ -475,6 +537,8 @@ export function buildChart(res: Result, viz: Viz, t: ChartTokens): BuiltChart | 
       return buildBar(res, viz, t);
     case "pie":
       return buildPie(res, viz, t);
+    case "sankey":
+      return buildSankey(res, viz, t);
     default:
       return null;
   }

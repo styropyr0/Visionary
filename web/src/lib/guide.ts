@@ -284,7 +284,7 @@ export const GUIDE: GuideSection[] = [
     steps: [
       {
         title: "Find the statement to tune",
-        text: "**Catalogue** lists each distinct statement with its calls, latency and total time. Sort by total time; click a statement for its calls over time, distribution, the routes that run it and its slowest calls.",
+        text: "**Catalogue** lists each distinct statement with its calls, latency and total time. Sort by total time; **Load more statements** at the bottom of the list brings the next hundred. Click a statement for its calls over time, distribution, the routes that run it and its slowest calls.",
         shot: "queries-detail",
         caption: "One statement: its latency, the routes that run it and its slowest calls.",
       },
@@ -460,11 +460,11 @@ export const GUIDE: GuideSection[] = [
     steps: [
       {
         title: "Connect databases",
-        text: "Create a monitoring user (`GRANT pg_monitor` on PostgreSQL; `PROCESS` and `SELECT ON performance_schema.*` on MySQL), then choose **Add database**, pick the agent host and paste its URL, for example `postgres://visionary:…@localhost:5432/app`. Add as many as you like. The **agent** connects, from the machine it runs on, so the database needs no public address, but the URL must work from that machine: `localhost` or a unix socket (`?socket=…`) when the agent is on the database server, a private address from another machine, or a service name when the agent shares its Docker network. Inside a container `localhost` is the container itself. Passwords are stored encrypted and never shown again. You can also set `VISIONARY_AGENT_DATABASES` on the agent. **Help** has the full grants. Values in statements are replaced with `?` before they leave the agent.",
+        text: "Create a monitoring user (`GRANT pg_monitor` on PostgreSQL; `PROCESS` and `SELECT ON performance_schema.*` on MySQL), then choose **Add database**, pick the agent host and paste its URL, for example `postgres://visionary:…@localhost:5432/app`. Add as many as you like; **Connections** shows each one with whether the agent is reading it, its host, address and last report, and what is wrong when it can't. The **agent** connects, from the machine it runs on, so the database needs no public address, but the URL must work from that machine: `localhost` or a unix socket (`?socket=…`) when the agent is on the database server, a private address from another machine, or a service name when the agent shares its Docker network. Inside a container `localhost` is the container itself. Passwords are stored encrypted and never shown again. You can also set `VISIONARY_AGENT_DATABASES` on the agent. **Help** has the full grants. Values in statements are replaced with `?` before they leave the agent.",
       },
       {
         title: "Find and fix errors",
-        text: "**Errors** gathers failed queries from your apps, database errors in your app logs and the database server's own error log, and groups repeats into one row. Filter by kind (migration, missing table or column, type, constraint, syntax, permission, lock, timeout, connection) or source, and open a row for what usually fixes it, the failing statement and the latest occurrences. To include the server's own log, set its path under **Add database**; MySQL is found automatically.",
+        text: "**Errors** gathers failed queries from your apps, database errors in your app logs and the database server's own error log, and groups repeats into one row. Filter by kind (migration, missing table or column, type, constraint, syntax, permission, lock, timeout, connection) or source, and each row shows where it happened, when across the range, and how often. Open a row for what usually fixes it, when it happened, a split by service, database and source, the failing statement and the latest occurrences. To include the server's own log, set its path under **Add database**; MySQL is found automatically.",
       },
       {
         title: "Find what is stuck",
@@ -890,10 +890,14 @@ export const GUIDE: GuideSection[] = [
         text: "**Alert on this** opens a new alert rule for findings like it (same kind, at least its severity, its host), ready to point at your channels, so you hear about the next one without watching the page. **Don't flag this again** stops that kind of finding for the IP or the account, forever or for a while, and marks the finding a false positive. **Not flagged** lists these rules; add one there by hand or remove one to start flagging again.",
       },
       {
+        title: "See where attacks come from and what they hit",
+        text: "**Traffic** ends with **Attacks by OWASP category**: a flow from the country an attack came from, through its OWASP API Security Top 10 category, to the route it hit, and a map of where the attacks started. Pick a category above the flow to keep only its attacks in both. Findings from hosts and from Visionary's own audit log have no category and are left out. It needs a location database; the page offers to set one when there is none.",
+      },
+      {
         title: "Turn on detection rules",
-        text: "**Rules** has a library of ready-made rules, each tagged with its MITRE ATT&CK tactic and technique: brute force and credential stuffing, failed logins then a success, a sign-in from a new country, an admin from a new IP, spikes in 401 and 403, path traversal and SQL injection in paths, mass exports, secrets in logs, SSH failures then a login, sudo by a new user, new SSH keys, new API keys and more. **Turn on** runs one as it is; **Customize** opens it to change first.",
+        text: "**Rules** has a library of ready-made rules, each tagged with its MITRE ATT&CK tactic and technique and, for attacks on your API, its OWASP API Security Top 10 category: brute force and credential stuffing, failed logins then a success, a sign-in from a new country, an admin from a new IP, spikes in 401 and 403, path traversal and SQL injection in paths, mass exports, secrets in logs, SSH failures then a login, sudo by a new user, new SSH keys, new API keys and more. **Turn on** runs one as it is; **Customize** opens it to change first.",
         shot: "security-rules",
-        caption: "Detection rules and the library of templates, tagged with MITRE ATT&CK.",
+        caption: "Detection rules and the library of templates, tagged with MITRE ATT&CK and OWASP.",
       },
       {
         title: "Write your own rule",
@@ -901,7 +905,7 @@ export const GUIDE: GuideSection[] = [
       },
       {
         title: "Investigate a signal",
-        text: "**Signals** lists what the rules found, with the same filters and triage as findings. Open one for the rule, its MITRE tags, the group's values with links to their requests, logs and account timeline, and every matched event around it, each linked to its request's logs and trace. **Suppress** on a value adds it to the rule's suppressions, so that IP or user stops raising it for as long as you choose.",
+        text: "**Signals** lists what the rules found, with the same filters and triage as findings. Open one for the rule, its MITRE and OWASP tags (with the CWE), the group's values with links to their requests, logs and account timeline, and every matched event around it, each linked to its request's logs and trace. **Suppress** on a value adds it to the rule's suppressions, so that IP or user stops raising it for as long as you choose.",
         shot: "security-signals",
         caption: "Signals raised by the rules, newest first.",
       },

@@ -268,7 +268,7 @@ never let two environments share one name.
 | Frontend | Web Vitals, page loads, JS and mobile crashes, sessions, and session replay (opt-in, sampled, inputs masked). |
 | Uptime | HTTP checks with timing phases and certificate expiry, multi-step API checks with variables and assertions, [browser checks](#browser-checks), TCP, DNS, ping and TLS certificate checks, heartbeats for cron jobs, Playwright tests reported from your CI, runs from CI by tag ([checks in CI](#checks-in-ci)), and a public status page at `/status`. |
 | CI | GitHub Actions runs from a signed webhook, other CI and JUnit results: durations, failing and flaky tests, deploys. |
-| Security | Built-in detectors, your own detection rules with MITRE ATT&CK tags, and signals to triage; see [Security monitoring](#security-monitoring). |
+| Security | Built-in detectors, your own detection rules with MITRE ATT&CK and OWASP API Top 10 tags, attacks by country, category and route, and signals to triage; see [Security monitoring](#security-monitoring). |
 | Explore | Ask a question in plain words; the AI analyst answers with charts. |
 | Logs | Search with a query language, live tail, patterns, alerts; see [Logs](#logs). |
 | Requests | Every request with its waterfall of queries and outbound calls. |

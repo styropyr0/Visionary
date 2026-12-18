@@ -347,3 +347,44 @@ func TestRuleFilterArgsCapped(t *testing.T) {
 		t.Fatalf("%v %v", args, err)
 	}
 }
+
+func TestRuleSignalOWASPTag(t *testing.T) {
+	s := securityTestServer(t, nil)
+	ctx := context.Background()
+	now := time.Now().UTC()
+	at := now.Add(-2 * time.Minute)
+	addReqs(t, s,
+		req{at: at, path: "/api/items", query: "id=1 union select 1,2,3", ip: "203.0.113.90", status: 200},
+		req{at: at, path: "/api/items", query: "id=2 union select 1,2,3", ip: "203.0.113.90", status: 200},
+		req{at: at, path: "/api/items", query: "id=3 union select 1,2,3", ip: "203.0.113.90", status: 200},
+	)
+	r := addRule(t, s, fromTemplate(t, "sql_injection"))
+	s.runRules(ctx, now)
+	got := signalsOf(t, s, r.Kind)
+	if len(got) != 1 || got[0].ip != "203.0.113.90" {
+		t.Fatalf("signals = %+v", got)
+	}
+	d := got[0].detail
+	if d["owasp"] != "API8" || d["cwe"] != "CWE-89" {
+		t.Fatalf("detail = %v", d)
+	}
+}
+
+func TestTemplateOWASPTags(t *testing.T) {
+	cases := []struct {
+		id, owasp, cwe string
+	}{
+		{"sql_injection", "API8", "CWE-89"},
+		{"ssh_bruteforce_then_login", "", ""},
+		{"records_walk", "API1", "CWE-639"},
+	}
+	for _, c := range cases {
+		tpl, ok := templateByID(c.id)
+		if !ok {
+			t.Fatalf("template %s not found", c.id)
+		}
+		if tpl.OWASP != c.owasp || tpl.CWE != c.cwe {
+			t.Fatalf("%s: got OWASP=%q CWE=%q, want %q %q", c.id, tpl.OWASP, tpl.CWE, c.owasp, c.cwe)
+		}
+	}
+}

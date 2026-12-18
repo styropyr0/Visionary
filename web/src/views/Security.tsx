@@ -14,9 +14,11 @@ import {
   rulesApi,
   sourceLabel,
   KINDS,
+  OWASP_LABELS,
   rowObjects,
   securityApi,
   useSecurityPanel,
+  type AttacksView,
   type Block,
   type Finding,
   type FindingFilters,
@@ -31,12 +33,15 @@ import { Select } from "../components/Select";
 import { StatTile } from "../components/StatTile";
 import { RefreshControl, TimeRangePicker, TopBar } from "../components/Toolbar";
 import { VizView, useChartTokens, vizNote } from "../components/VizView";
+import { WorldView } from "../components/WorldView";
+import { rampColor, scaleOf } from "../lib/locations";
 import { linkify } from "../components/ErrorNotice";
+import { DatabaseSetup } from "./Locations";
 import { SecurityReport } from "./Security.report";
 import { AccountDrawer, AuditExport, FindingActions, IntelPanel, StatusPill, SuppressionsPanel, TriageBox } from "./Security.triage";
 import { ActivityTimeline, BlockModal, BlockState, BlockedPanel, HostEventsPanel, IPDrawer, ProbedPathDrawer } from "./Security.blocks";
 import { IncidentDrawer, IncidentsPanel, NeedsYou, PosturePanel, useIncidents, useNeeds, usePosture } from "./Security.incidents";
-import { RULE_DETAIL, RulesTab, SignalDetail } from "./Security.rules";
+import { OwaspTag, RULE_DETAIL, RulesTab, SignalDetail } from "./Security.rules";
 import { RateLimitsTab } from "./Security.ratelimits";
 import "./Security.css";
 import { AgentSteps, SetupCard, SetupOption } from "../components/SetupCard";
@@ -207,6 +212,134 @@ function FindingsTab({ onSelect }: { onSelect: (f: Finding) => void }) {
   );
 }
 
+const regionNames = new Intl.DisplayNames(["en"], { type: "region" });
+
+function countryLabel(code: string): string {
+  if (code === "Other") return code;
+  try {
+    return regionNames.of(code) ?? code;
+  } catch {
+    return code;
+  }
+}
+
+const owaspLabel = (code: string) => `${code} ${OWASP_LABELS[code] ?? ""}`.trim();
+
+const owaspOrder = (a: string, b: string) => Number(a.slice(3)) - Number(b.slice(3));
+
+/** Attacking country to OWASP category to the route it hit, and where the attacks come from on a map. */
+function AttacksPanel() {
+  const { resolved, tick } = useApp();
+  const tokens = useChartTokens();
+  const [owasp, setOwasp] = useState<string | null>(null);
+  const [again, setAgain] = useState(0);
+  const [seen, setSeen] = useState<string[]>([]);
+  const q = useQuery<AttacksView>(`sec-attacks?${resolved.from.toISOString()}-${resolved.to.toISOString()}&${owasp ?? ""}#${tick}.${again}`, (signal) =>
+    securityApi.attacks(resolved.from, resolved.to, owasp ?? undefined, signal),
+  );
+  const data = q.data;
+
+  // The filter chips are the categories of the unfiltered answer.
+  useEffect(() => {
+    if (!data?.enabled || owasp !== null) return;
+    setSeen([...new Set(data.sankey.map((r) => r.owasp))].sort(owaspOrder));
+  }, [data, owasp]);
+
+  const sankey = data?.enabled ? data.sankey : [];
+  const cities = data?.enabled ? data.cities : [];
+  const byCountry = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const c of cities) m.set(c.country, (m.get(c.country) ?? 0) + c.requests);
+    return m;
+  }, [cities]);
+  const scale = scaleOf([...byCountry.values()], "requests");
+  const colorOf = (code: string) => (byCountry.has(code) ? rampColor(tokens.seq, scale.at(byCountry.get(code)!)) : null);
+
+  const sankeyResult: Result = {
+    columns: ["source", "owasp", "target", "count"],
+    rows: sankey.map((r) => [countryLabel(r.source_country), owaspLabel(r.owasp), r.target_route, r.count]),
+    truncated: false,
+    rows_read: sankey.length,
+    duration_ms: 0,
+    sql: "",
+    bucket: 0,
+    from: "",
+    to: "",
+  };
+  const sankeyViz: Viz = { type: "sankey", stages: ["source", "owasp", "target"], value: "count", unit: "count" };
+
+  return (
+    <>
+      <Section
+        title="Attacks by OWASP category"
+        text="Findings with an address, by the country they came from, their OWASP API Security Top 10 category, and the route they hit. Host and Visionary findings have no category and are left out."
+      />
+      {q.error && !data && <div className="panel-state error span-12">{linkify(q.error.message)}</div>}
+      {!data && !q.error && <div className="panel-state span-12">Loading…</div>}
+      {data && !data.enabled && (
+        <div className="span-12">
+          <DatabaseSetup
+            canAdmin={data.can_admin}
+            title="Set a location database to see where attacks come from"
+            text="Visionary looks each address up in a GeoLite2 or DB-IP file on your own server, so addresses are never sent anywhere. Findings already stored get a place too."
+            onReady={() => setAgain((n) => n + 1)}
+          />
+        </div>
+      )}
+      {data?.enabled && (
+        <>
+          <section className="panel span-12" aria-busy={q.loading || undefined}>
+            <header className="panel-head">
+              <h3 className="panel-title">Where attacks come from, what they are, and what they hit</h3>
+              {seen.length > 0 && (
+                <div className="segmented" role="radiogroup" aria-label="OWASP category">
+                  <button type="button" role="radio" aria-checked={owasp === null} className={owasp === null ? "on" : ""} onClick={() => setOwasp(null)}>
+                    All
+                  </button>
+                  {seen.map((o) => (
+                    <button key={o} type="button" role="radio" aria-checked={owasp === o} className={owasp === o ? "on" : ""} title={OWASP_LABELS[o]} onClick={() => setOwasp(o)}>
+                      {o}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </header>
+            {sankey.length === 0 ? (
+              <div className="panel-state">No attacks with an OWASP category in this range.</div>
+            ) : (
+              <VizView result={sankeyResult} viz={sankeyViz} height={360} title="Attacks by OWASP category" />
+            )}
+          </section>
+          <section className="panel span-12" aria-busy={q.loading || undefined}>
+            <header className="panel-head">
+              <h3 className="panel-title">Attack origins on the map</h3>
+            </header>
+            <WorldView
+              mode="map"
+              tokens={tokens}
+              colorOf={colorOf}
+              cities={cities}
+              selected={null}
+              onPick={() => {}}
+              height={420}
+              tip={(hit) => {
+                const name = hit.kind === "city" ? [hit.city.city, hit.city.country_name].filter(Boolean).join(", ") : hit.name;
+                const n = hit.kind === "city" ? hit.city.requests : byCountry.get(hit.code);
+                return (
+                  <>
+                    <strong>{name}</strong>
+                    {n ? <div>{formatCount(n)} attack events</div> : <div className="dim">No attacks</div>}
+                  </>
+                );
+              }}
+            />
+          </section>
+        </>
+      )}
+    </>
+  );
+}
+
 function TrafficTab({ meta, onIP, onProbed }: { meta: SecurityMeta | undefined; onIP: (ip: string) => void; onProbed: (path: string) => void }) {
   const summary = useSecurityPanel("summary");
   const failed = useSecurityPanel("failed_logins");
@@ -371,6 +504,7 @@ function TrafficTab({ meta, onIP, onProbed }: { meta: SecurityMeta | undefined; 
         ]}
       />
 
+      <AttacksPanel />
       <AuditSection admin={meta?.is_admin ?? false} />
     </div>
   );
@@ -589,7 +723,7 @@ function FindingDrawer({ finding, onClose, onTimeline, onIP }: { finding: Findin
   const block = blocked === undefined ? q.data?.block : blocked;
   const f = triaged ?? q.data?.finding ?? finding;
   const isRule = f.source === "rule";
-  const extra = Object.entries(f.detail ?? {}).filter(([k]) => k !== "summary" && !(isRule && RULE_DETAIL.has(k)));
+  const extra = Object.entries(f.detail ?? {}).filter(([k]) => k !== "summary" && k !== "owasp" && k !== "cwe" && !(isRule && RULE_DETAIL.has(k)));
   const investigate = () => {
     window.location.hash = `#/explore?q=${encodeURIComponent(investigateQuestion(f))}`;
   };
@@ -711,6 +845,14 @@ function FindingDrawer({ finding, onClose, onTimeline, onIP }: { finding: Findin
           <>
             <dt>Service</dt>
             <dd>{f.service}</dd>
+          </>
+        )}
+        {!isRule && Boolean(f.detail?.owasp || f.detail?.cwe) && (
+          <>
+            <dt>OWASP</dt>
+            <dd>
+              <OwaspTag owasp={f.detail.owasp as string | undefined} cwe={f.detail.cwe as string | undefined} />
+            </dd>
           </>
         )}
         {extra.map(([k, v]) => (

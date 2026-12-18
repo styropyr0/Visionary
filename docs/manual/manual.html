@@ -426,8 +426,8 @@ OTEL_SERVICE_NAME=my-api</code></pre>
 
 <h3>Databases</h3>
 <p>The agent reports sessions, locks and statement statistics for PostgreSQL and MySQL, using a read-only monitoring user. Add databases in <span class="nav">System → Databases → Add database</span>, or set <code>VISIONARY_AGENT_DATABASES</code> to their <code>postgres://</code> or <code>mysql://</code> URLs.</p>
-<p>The agent opens the connection, not the server, so the address must work from the host you pick: <code>localhost</code> there, a private IP, a Docker service name on the agent's network, or a unix socket (<code>?socket=</code>). Passwords are stored encrypted and never shown again.</p>
-<p>The <b>Errors</b> section on the Databases page gathers failed queries from your apps, database errors in your app logs and the server's own error log, and groups repeats by what went wrong (migration, missing table or column, type, constraint, syntax, access, lock, connection). Open a group in the side panel for what usually fixes it, the failing statement and the latest occurrences. Set the error log path when adding a database; MySQL's is found automatically. Click any session in <b>Running now</b> or <b>Long-running</b> to see its full statement, waits and blockers.</p>
+<p>The agent opens the connection, not the server, so the address must work from the host you pick: <code>localhost</code> there, a private IP, a Docker service name on the agent's network, or a unix socket (<code>?socket=</code>). Passwords are stored encrypted and never shown again. <b>Connections</b> at the top of the page shows each database with whether the agent is reading it, its host, address and last report.</p>
+<p>The <b>Errors</b> section on the Databases page gathers failed queries from your apps, database errors in your app logs and the server's own error log, and groups repeats by what went wrong (migration, missing table or column, type, constraint, syntax, access, lock, connection). Each group shows where it happened, when across the range and how often. Open a group in the side panel for what usually fixes it, when it happened, a split by service, database and source, the failing statement and the latest occurrences. Set the error log path when adding a database; MySQL's is found automatically. Click any session in <b>Running now</b> or <b>Long-running</b> to see its full statement, waits and blockers.</p>
 
 <h3>Message brokers</h3>
 <p>The agent reads your brokers' own statistics for the <b>Queues</b> page: each queue's waiting, in-progress, scheduled and dead messages, consumers, rates in and out, its oldest message, and each broker's health.</p>
@@ -697,7 +697,10 @@ visionary.init({ explain: [visionary.explainWith(pool)] });         <span class=
 </ul>
 
 <h2>Detectors and rules</h2>
-<p>Built-in detectors catch brute force, credential stuffing, account takeover signs (new location or device, impossible travel), enumeration, injection attempts, scanners, rate abuse, SSH brute force and changes to Visionary itself. Add your own detection rules (threshold, new value, sequence, anomaly) over requests, logs and events, tagged with MITRE ATT&amp;CK techniques. Thresholds live in <span class="nav">Settings → Server → Security detectors</span>.</p>
+<p>Built-in detectors catch brute force, credential stuffing, account takeover signs (new location or device, impossible travel), enumeration, injection attempts, scanners, rate abuse, SSH brute force and changes to Visionary itself. Add your own detection rules (threshold, new value, sequence, anomaly) over requests, logs and events, tagged with MITRE ATT&amp;CK techniques. Rules and detectors that catch attacks on your API also carry an OWASP API Security Top 10 (2023) category and a CWE, shown beside the MITRE tags on rules, signals and findings. Thresholds live in <span class="nav">Settings → Server → Security detectors</span>.</p>
+
+<h2>Attacks by OWASP category</h2>
+<p><span class="nav">Security → Traffic</span> ends with a flow from the country an attack came from, through its OWASP category, to the route it hit, and a map of where the attacks started. Pick a category to keep only its attacks in both. A finding that names only an address is given the route that address called most in the range. Host and Visionary findings have no category and are left out. It needs a location database (see Responding).</p>
 
 <h2>Responding</h2>
 <ul>

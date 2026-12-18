@@ -377,6 +377,17 @@ func (s *Server) prepareFindings(ctx context.Context, found []finding) ([]findin
 				f.severity = raiseSeverity(f.severity)
 			}
 		}
+		if tag, ok := hardcodedKindTags[f.kind]; ok {
+			if f.detail == nil {
+				f.detail = map[string]any{}
+			}
+			if tag.OWASP != "" {
+				f.detail["owasp"] = tag.OWASP
+			}
+			if tag.CWE != "" {
+				f.detail["cwe"] = tag.CWE
+			}
+		}
 		out = append(out, f)
 	}
 	return out, nil

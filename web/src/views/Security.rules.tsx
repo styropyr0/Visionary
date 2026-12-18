@@ -10,6 +10,7 @@ import { useSession } from "../lib/team";
 import { formatLogTime } from "../lib/time";
 import {
   LOGIC_LABELS,
+  OWASP_LABELS,
   RULE_CATEGORIES,
   SOURCE_LABELS,
   mitreHref,
@@ -223,7 +224,20 @@ export function RulesTab({ openRule }: { openRule?: number }) {
         );
       },
     },
-    { key: "mitre", label: "MITRE ATT&CK", width: 150, render: (_, row) => <MitreTags rule={byId.get(Number(row[0]))!} list={data} /> },
+    {
+      key: "mitre",
+      label: "MITRE · OWASP",
+      width: 170,
+      render: (_, row) => {
+        const r = byId.get(Number(row[0]))!;
+        return (
+          <span className="sec-mitre">
+            <MitreTags rule={r} list={data} />
+            <OwaspTag owasp={r.owasp} cwe={r.cwe} short />
+          </span>
+        );
+      },
+    },
     { key: "severity", width: 90, render: (v) => <span className={`sec-sev ${String(v)}`}>{titleCase(String(v))}</span> },
     { key: "signals", label: "Signals (7d)", align: "right", width: 100, render: (v) => formatCount(Number(v) || 0) },
     {
@@ -303,6 +317,7 @@ export function RulesTab({ openRule }: { openRule?: number }) {
               <a className="pill" href={mitreHref(t.technique)} target="_blank" rel="noreferrer" title={mitreLabel(t.technique, data?.techniques)}>
                 {t.technique}
               </a>
+              <OwaspTag owasp={t.owasp} cwe={t.cwe} short />
             </div>
             {t.needs && <p className="dim sec-template-needs">Needs {t.needs}.</p>}
             <div className="sec-template-foot">
@@ -363,6 +378,25 @@ export function MitreTags({ rule, list }: { rule: Pick<DetectionRule, "tactic" |
         </a>
       )}
     </span>
+  );
+}
+
+/** A rule's or finding's OWASP API Top 10 category and CWE; short keeps the names in the tooltip. */
+export function OwaspTag({ owasp, cwe, short }: { owasp?: string; cwe?: string; short?: boolean }) {
+  if (!owasp && !cwe) return null;
+  const name = owasp ? `${owasp} ${OWASP_LABELS[owasp] ?? ""}`.trim() : "";
+  if (short) {
+    return (
+      <span className="pill" title={[name, cwe].filter(Boolean).join(" · ")}>
+        {owasp || cwe}
+      </span>
+    );
+  }
+  return (
+    <>
+      {name && <span className="pill">{name}</span>}
+      {cwe && <span className="pill mono">{cwe}</span>}
+    </>
   );
 }
 
@@ -753,7 +787,7 @@ function RuleEditor({ rule, list, onClose, onSaved }: { rule: Partial<DetectionR
   );
 }
 
-export const RULE_DETAIL = new Set(["samples", "group", "rule", "rule_id", "tactic", "technique", "logic", "first", "last", "new_value", "field"]);
+export const RULE_DETAIL = new Set(["samples", "group", "rule", "rule_id", "tactic", "technique", "owasp", "cwe", "logic", "first", "last", "new_value", "field"]);
 
 export function SignalDetail({ finding, detail, onTimeline }: { finding: Finding; detail: FindingDetail | undefined; onTimeline: (account: string) => void }) {
   const { can } = useSession();
@@ -832,7 +866,10 @@ export function SignalDetail({ finding, detail, onTimeline }: { finding: Finding
             <span className="dim">The rule was deleted.</span>
           )}
         </div>
-        <MitreTags rule={{ tactic: d.tactic as string | undefined, technique: d.technique as string | undefined }} />
+        <span className="sec-mitre">
+          <MitreTags rule={{ tactic: d.tactic as string | undefined, technique: d.technique as string | undefined }} />
+          <OwaspTag owasp={d.owasp as string | undefined} cwe={d.cwe as string | undefined} />
+        </span>
         {values.length > 0 && (
           <ul className="sec-signal-group">
             {values.map(([k, v]) => (

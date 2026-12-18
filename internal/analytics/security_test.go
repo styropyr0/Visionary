@@ -318,6 +318,32 @@ func TestSuppressionsAndSSH(t *testing.T) {
 	}
 }
 
+func TestBruteforceOWASPTag(t *testing.T) {
+	s := securityTestServer(t, nil)
+	ctx := context.Background()
+	now := time.Now().UTC()
+	at := now.Add(-2 * time.Minute)
+	var rows []req
+	for i := 0; i < 12; i++ {
+		rows = append(rows, req{at: at, method: "POST", path: "/api/login", status: 401, ip: "203.0.113.22"})
+	}
+	addReqs(t, s, rows...)
+	for kind, n := range map[string]int{"ssh_failed": 12, "ssh_login": 1} {
+		if err := s.db.Exec(ctx, `INSERT INTO security_events (created_at, source, kind, severity, host, actor, ip, count) VALUES (?, 'host', ?, 'info', 'web-1', 'root', '203.0.113.31', ?)`,
+			at.Format(tsLayout), kind, n); err != nil {
+			t.Fatal(err)
+		}
+	}
+	runOK(t, s, now)
+	got := findingsOf(t, s)
+	if f := one(t, got, "auth_bruteforce"); f.detail["owasp"] != "API2" || f.detail["cwe"] != "CWE-307" {
+		t.Fatalf("auth_bruteforce detail = %v", f.detail)
+	}
+	if f := one(t, got, "ssh_bruteforce"); f.detail["owasp"] != nil || f.detail["cwe"] != nil {
+		t.Fatalf("ssh_bruteforce (a host-agent kind) should carry no OWASP tag: %v", f.detail)
+	}
+}
+
 func TestTOTP(t *testing.T) {
 	// RFC 6238 appendix B, SHA-1, cut to six digits.
 	secret := []byte("12345678901234567890")

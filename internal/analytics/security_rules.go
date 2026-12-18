@@ -22,6 +22,8 @@ type detectionRule struct {
 	Severity    string            `json:"severity"`
 	Tactic      string            `json:"tactic,omitempty"`
 	Technique   string            `json:"technique,omitempty"`
+	OWASP       string            `json:"owasp,omitempty"`
+	CWE         string            `json:"cwe,omitempty"`
 	Source      string            `json:"source"`
 	Filter      map[string]string `json:"filter,omitempty"`
 	// Logic is threshold, new_value, sequence or anomaly

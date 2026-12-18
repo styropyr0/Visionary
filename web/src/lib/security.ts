@@ -3,6 +3,7 @@ import { useApp } from "./state";
 import { useQuery } from "./useQuery";
 import { dateFormat } from "./time";
 import { titleCase } from "./format";
+import type { CityStats } from "./locations";
 
 export type FindingSeverity = "info" | "warning" | "critical";
 
@@ -294,8 +295,33 @@ export interface Posture {
   headers_checked: string;
 }
 
+/** OWASP API Security Top 10 (2023) category names, by the short code findings and rules carry. */
+export const OWASP_LABELS: Record<string, string> = {
+  API1: "Broken Object Level Authorization",
+  API2: "Broken Authentication",
+  API3: "Broken Object Property Level Authorization",
+  API4: "Unrestricted Resource Consumption",
+  API5: "Broken Function Level Authorization",
+  API6: "Unrestricted Access to Sensitive Business Flows",
+  API7: "Server Side Request Forgery",
+  API8: "Security Misconfiguration",
+  API9: "Improper Inventory Management",
+  API10: "Unsafe Consumption of APIs",
+};
+
+export type AttacksView =
+  | { enabled: false; can_admin: boolean }
+  | {
+      enabled: true;
+      can_admin: boolean;
+      source: string;
+      sankey: { source_country: string; owasp: string; target_route: string; count: number }[];
+      cities: CityStats[];
+    };
+
 export const securityApi = {
   meta: (signal?: AbortSignal) => api<SecurityMeta>("/api/security/meta", { signal }),
+  attacks: (from: Date, to: Date, owasp?: string, signal?: AbortSignal) => api<AttacksView>(`/api/security/attacks?${rangeQuery(from, to, owasp ? { owasp } : {})}`, { signal }),
   panel: (name: string, from: Date, to: Date, signal?: AbortSignal) => api<Result>(`/api/security/panels/${name}?${rangeQuery(from, to)}`, { signal }),
   findings: (from: Date, to: Date, filters: Partial<FindingFilters> & { before?: string }, signal?: AbortSignal) =>
     api<{ findings: Finding[]; more: boolean }>(`/api/security/findings?${rangeQuery(from, to, filters as Record<string, string>)}`, { signal }),
@@ -497,6 +523,8 @@ export interface DetectionRule {
   severity: FindingSeverity;
   tactic?: string;
   technique?: string;
+  owasp?: string;
+  cwe?: string;
   source: RuleSource;
   filter?: Record<string, string>;
   logic: RuleLogic;
@@ -543,6 +571,8 @@ export interface RuleTemplate {
   severity: FindingSeverity;
   tactic: string;
   technique: string;
+  owasp?: string;
+  cwe?: string;
   source: RuleSource;
   filter?: Record<string, string>;
   logic: RuleLogic;
