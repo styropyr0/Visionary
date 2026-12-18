@@ -34,7 +34,8 @@ func pctOf(col, frac string) string {
 // the range: its rate, latency spread, total time, rows, the routes that run
 // it, when it was first and last seen, and whether it is new since the
 // previous period. Sorted by total time: a 5 ms query run 10,000 times costs
-// more than one slow query.
+// more than one slow query. limit asks for more than the first 100, up to
+// catalogueMax; truncated says there are more still.
 func (s *Server) handleQueryCatalogue(w http.ResponseWriter, r *http.Request) {
 	tr, ok := s.rangeOf(w, r)
 	if !ok {
@@ -43,6 +44,10 @@ func (s *Server) handleQueryCatalogue(w http.ResponseWriter, r *http.Request) {
 	kind, ok := spanKind(w, r, "db")
 	if !ok {
 		return
+	}
+	limit := 100
+	if n, err := strconv.Atoi(r.URL.Query().Get("limit")); err == nil && n > 0 {
+		limit = min(n, catalogueMax)
 	}
 	minutes := tr.To.Sub(tr.From).Minutes()
 	if minutes < 1 {
@@ -74,7 +79,11 @@ SELECT detail, MAX(name) AS name, MAX(target) AS target,
 FROM sp
 GROUP BY detail
 ORDER BY total_ms DESC
-LIMIT 100`, tr, kind)
+LIMIT `+strconv.Itoa(limit+1), tr, kind)
+		if err == nil && len(list.Rows) > limit {
+			list.Rows = list.Rows[:limit]
+			list.Truncated = true
+		}
 		return
 	})
 	g.Go(func() (err error) {
@@ -137,6 +146,9 @@ WHERE created_at >= {{from}} AND created_at < {{to}} AND kind = ? AND COALESCE(d
 	}
 	writeJSON(w, http.StatusOK, list)
 }
+
+// catalogueMax is the most statements the catalogue lists.
+const catalogueMax = 500
 
 func marks(n int) string {
 	if n <= 0 {

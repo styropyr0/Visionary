@@ -6,6 +6,7 @@ import type { Result } from "../lib/api";
 import { formatCount, formatMs, formatPercent, titleCase, toNumber } from "../lib/format";
 import { useInsights, type RegressionsResponse } from "../lib/insights";
 import { load, save } from "../lib/state";
+import { useFillHeight } from "../lib/useFillHeight";
 import { records } from "../lib/telemetry";
 import { formatLogTime, formatRelative } from "../lib/time";
 import { DataTable, type Column } from "../components/DataTable";
@@ -130,9 +131,16 @@ export function Queries() {
 
 // ---------------------------------------------------------------- catalogue
 
+const CATALOGUE_PAGE = 100;
+/** The most statements the server lists. */
+const CATALOGUE_MAX = 500;
+
 function Catalogue({ onOpen }: { onOpen: (o: Open) => void }) {
-  const q = useInsights("queries", { kind: "db" });
+  const [limit, setLimit] = useState(CATALOGUE_PAGE);
+  const q = useInsights("queries", limit > CATALOGUE_PAGE ? { kind: "db", limit: String(limit) } : { kind: "db" });
   const columns = useMemo(() => (q.data ? catalogueColumns(q.data) : []), [q.data]);
+  const more = Boolean(q.data?.truncated) && limit < CATALOGUE_MAX;
+  const [wrap, height] = useFillHeight<HTMLDivElement>();
   return (
     <Panel
       className="span-12"
@@ -150,13 +158,24 @@ function Catalogue({ onOpen }: { onOpen: (o: Open) => void }) {
             <HelpLink topic="db">How to record queries</HelpLink>
           </div>
         ) : (
-          <DataTable
-            result={q.data}
-            columns={columns}
-            maxHeight={640}
-            onRowClick={(row) => onOpen({ kind: "db", name: String(row[1]), detail: String(row[0]) })}
-            rowKey={(row) => row[0]}
-          />
+          <>
+            <div ref={wrap}>
+              <DataTable
+                result={q.data}
+                columns={columns}
+                maxHeight={height}
+                onRowClick={(row) => onOpen({ kind: "db", name: String(row[1]), detail: String(row[0]) })}
+                rowKey={(row) => row[0]}
+              />
+            </div>
+            {more && (
+              <div className="load-more">
+                <button type="button" className="btn" onClick={() => setLimit((n) => n + CATALOGUE_PAGE)} disabled={q.loading}>
+                  {q.loading ? "Loading…" : "Load more statements"}
+                </button>
+              </div>
+            )}
+          </>
         ))
       }
     />
@@ -247,6 +266,7 @@ function catalogueColumns(res: Result): Column[] {
 
 function Depth() {
   const q = useInsights("depth");
+  const [wrap, height] = useFillHeight<HTMLDivElement>();
   return (
     <Panel
       className="span-12"
@@ -261,7 +281,9 @@ function Depth() {
         (q.data.rows.length === 0 ? (
           <div className="panel-state empty-why">No requests with database calls in this range.</div>
         ) : (
-          <DataTable result={q.data} columns={depthColumns(q.data)} maxHeight={640} />
+          <div ref={wrap}>
+            <DataTable result={q.data} columns={depthColumns(q.data)} maxHeight={height} />
+          </div>
         ))
       }
     />
@@ -351,6 +373,7 @@ const HOURS = [
 function Regressions({ onOpen }: { onOpen: (o: Open) => void }) {
   const [pick, setPick] = useState("");
   const [hours, setHours] = useState("24");
+  const [wrap, height] = useFillHeight<HTMLDivElement>();
   const [service, version] = pick ? (JSON.parse(pick) as [string, string]) : ["", ""];
   const q = useInsights<RegressionsResponse>("regressions", { kind: "db", hours, ...(pick ? { service, version } : {}) });
   const d = q.data;
@@ -391,14 +414,16 @@ function Regressions({ onOpen }: { onOpen: (o: Open) => void }) {
                 Before {formatLogTime(d.before.from)} – {formatLogTime(d.before.to)} <ArrowRight size={12} /> after {formatLogTime(d.after.from)} – {formatLogTime(d.after.to)}
               </div>
             )}
-            <DataTable
-              result={d.statements}
-              columns={regressionColumns}
-              maxHeight={600}
-              sortable={false}
-              onRowClick={(row) => onOpen({ kind: "db", name: String(row[0]) })}
-              rowKey={(row) => row[0]}
-            />
+            <div ref={wrap}>
+              <DataTable
+                result={d.statements}
+                columns={regressionColumns}
+                maxHeight={height}
+                sortable={false}
+                onRowClick={(row) => onOpen({ kind: "db", name: String(row[0]) })}
+                rowKey={(row) => row[0]}
+              />
+            </div>
           </>
         ))
       }
@@ -471,6 +496,7 @@ interface Statement {
 
 function GraphQL({ onOpen }: { onOpen: (o: Open) => void }) {
   const q = useInsights("graphql");
+  const [wrap, height] = useFillHeight<HTMLDivElement>();
   const [open, setOpen] = useState<Set<string>>(new Set());
   const rows = useMemo(() => records(q.data), [q.data]);
   const toggle = (k: string) =>
@@ -498,7 +524,7 @@ function GraphQL({ onOpen }: { onOpen: (o: Open) => void }) {
             <HelpLink topic="graphql">How to record GraphQL operations</HelpLink>
           </div>
         ) : (
-          <div className="table-wrap" style={{ maxHeight: 640 }}>
+          <div className="table-wrap" ref={wrap} style={{ maxHeight: height }}>
             <table className="data q-gql">
               <thead>
                 <tr>
