@@ -97,6 +97,35 @@ capture was considered and explicitly dropped by the user.
 - Custom (non-template) rules in `security_rules` get the same two columns,
   nullable, blank by default. A picker UI for setting them by hand can come
   later; not required for this project.
+- **Tagging a `security_events` row with OWASP/CWE** (builder-check found
+  this underspecified; resolved and confirmed against a mock-data spike):
+  `security_events.kind` is not a template ID. Two source families need two
+  lookups, both done once per query, not per row:
+  - Rule-sourced findings have `kind = "rule:" + security_rules.id`. Join
+    `security_events` → `security_rules` (strip the `"rule:"` prefix to get
+    the id) → read `security_rules.template`, then look that template up in
+    the in-memory `ruleTemplates` table for its `OWASP`/`CWE`.
+  - Hardcoded-detector findings (`security_detect.go`/`security_more.go`:
+    `credential_stuffing`, `auth_bruteforce`, `scanner`, and the rest) have
+    no template at all — their `kind` literal *is* the identity. Add a
+    small static `map[string]struct{ OWASP, CWE string }` keyed by these
+    kinds, next to the detectors that emit them, and fall back to it when
+    the row's kind doesn't resolve via the rule-template path.
+  - A kind that resolves through neither path (host-agent or audit-log
+    kinds, which aren't API findings) gets no OWASP tag and is excluded
+    from the Sankey/map, not shown as "Other OWASP".
+- **Target route column** (the other builder-check gap): `target` on
+  `security_events` is the rule's `GroupBy` value, which for IP-keyed rules
+  (most web-attack templates) is the IP address itself, not a path —
+  `security_events` has no route/path column. Recover the route the same
+  way `handleLocationCountry` already resolves city from IP: join to
+  `api_logs` on `ip` within a window around the event's `created_at` (reuse
+  that function's existing window constant), take the most-hit `route` in
+  that window, and fall back to the literal `"Other"` node when no
+  `api_logs` row matches (expected for host-agent-only setups, or when the
+  SDK isn't logging bodies/routes). Hardcoded detectors that already set
+  `target` to a real route (`auth_bruteforce`, `credential_stuffing`) skip
+  the join and use `target` directly.
 - New endpoint, e.g. `GET /api/security/attacks`, taking the usual time
   range plus an optional `owasp` filter, returning:
   - Sankey triples `{source_country, owasp, target_route, count}` — source
@@ -106,8 +135,8 @@ capture was considered and explicitly dropped by the user.
   - City-level dots `{city, country, lat, lon, count}` for the map, built
     the same way `requestsByIP` → `groupPlaces` → `cityKey` → `cityList`
     already build Locations' city list, but querying `security_events`
-    (filtered to rows with a non-empty `ip` and, when the filter is set,
-    `owasp = ?`) instead of `api_logs`.
+    (filtered to rows with a non-empty `ip`, resolving to an OWASP tag as
+    above, and, when the filter is set, matching it) instead of `api_logs`.
 - No geo database configured: the endpoint reports that the same way
   `handleLocations` already does, so the frontend can show the exact
   `DatabaseSetup` component Locations uses.
@@ -160,3 +189,15 @@ Host-agent and Visionary-audit rules (`ssh_*`, `sudo_new_user`,
   real data if the diagram looks off.
 - Whether "Other" Sankey nodes get a distinct color or plain gray.
 - Exact wording for the tag shown next to ATT&CK tags in the UI.
+
+## Spike (throwaway, superseded by this doc)
+
+A mock-data spike validated the Sankey/map rendering and the two decisions
+above visually: `web/src/charts/option.ts` (`buildSankey`), a `"sankey"`
+`VizType` in `web/src/lib/api.ts`, the `SankeyChart` registration in
+`web/src/components/Chart.tsx`, and a hardcoded-mock "Attacks (spike)" tab
+in `web/src/views/Security.tsx`. The chart-builder and `VizType` pieces are
+real infrastructure and should be kept (with the hardcoded mock rows
+removed) when wiring up the real `/api/security/attacks` endpoint; the
+"Attacks (spike)" tab itself should be replaced by the real placement
+decided above (Security → Traffic), not kept as a separate tab.
