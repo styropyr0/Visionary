@@ -192,6 +192,11 @@ export function WorldView({ mode, tokens, colorOf, cities, selected, onPick, pic
   useEffect(() => {
     const el = box.current;
     if (!el) return;
+    // Set the real size right away: waiting for the observer's first async
+    // callback can leave the canvas at width 0 for a frame once the map data
+    // (often already cached) arrives first, blanking the globe briefly.
+    size.current = { w: el.clientWidth, h: height };
+    move(cam.current);
     const ro = new ResizeObserver(() => {
       size.current = { w: el.clientWidth, h: height };
       move(cam.current);
