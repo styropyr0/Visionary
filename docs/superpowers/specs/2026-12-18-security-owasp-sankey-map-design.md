@@ -117,15 +117,19 @@ capture was considered and explicitly dropped by the user.
 - **Target route column** (the other builder-check gap): `target` on
   `security_events` is the rule's `GroupBy` value, which for IP-keyed rules
   (most web-attack templates) is the IP address itself, not a path —
-  `security_events` has no route/path column. Recover the route the same
-  way `handleLocationCountry` already resolves city from IP: join to
-  `api_logs` on `ip` within a window around the event's `created_at` (reuse
-  that function's existing window constant), take the most-hit `route` in
-  that window, and fall back to the literal `"Other"` node when no
-  `api_logs` row matches (expected for host-agent-only setups, or when the
-  SDK isn't logging bodies/routes). Hardcoded detectors that already set
-  `target` to a real route (`auth_bruteforce`, `credential_stuffing`) skip
-  the join and use `target` directly.
+  `security_events` has no route/path column, and `target == ip` is exactly
+  how to tell those rows apart from ones that already carry a real route
+  (`auth_bruteforce`, `credential_stuffing`, `idor_probe`, and others
+  already set `target` to a route or label, not the IP — those are used
+  directly, no lookup needed). For the `target == ip` rows, recover the
+  route the same way `handleLocationCountry` already resolves per-IP detail
+  from `api_logs`: build the `IN (...)` IP list with the existing `ipLists`
+  helper (`internal/analytics/locations.go`) scoped to the same time range
+  as the Sankey/map query (no separate per-event window), query
+  `api_logs` grouped by `ip, COALESCE(route, path)` for those IPs, and take
+  each IP's top route by count. An IP with no matching `api_logs` row
+  (host-agent-only setups, or the SDK not logging routes) falls back to the
+  literal `"Other"` node.
 - New endpoint, e.g. `GET /api/security/attacks`, taking the usual time
   range plus an optional `owasp` filter, returning:
   - Sankey triples `{source_country, owasp, target_route, count}` — source
