@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { AlertTriangle, CheckCircle2, Clock, Pencil, Plus, Trash2, XCircle } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Clock, Database, Pencil, Plus, PowerOff, Trash2 } from "lucide-react";
 import { api, changed } from "../lib/api";
 import { useApp } from "../lib/state";
 import { formatRelative } from "../lib/time";
@@ -57,12 +57,20 @@ export function Frame({ title, note, loading, error, actions, children }: { titl
 }
 
 const STATE: Record<DBConn["status"], { label: string; tone: string; icon: typeof Clock; hint: string }> = {
-  off: { label: "Off", tone: "offline", icon: XCircle, hint: "Switched off, so the agent leaves it alone." },
+  off: { label: "Off", tone: "off", icon: PowerOff, hint: "Switched off, so the agent leaves it alone." },
   waiting: { label: "Waiting for the agent", tone: "stale", icon: Clock, hint: "No agent on that host has asked for it yet. Check the agent is running there and up to date." },
   starting: { label: "Connecting", tone: "stale", icon: Clock, hint: "The agent has it and hasn't reported yet." },
   connected: { label: "Reading", tone: "online", icon: CheckCircle2, hint: "" },
-  problem: { label: "Can't read", tone: "stale", icon: AlertTriangle, hint: "" },
+  problem: { label: "Can't read", tone: "offline", icon: AlertTriangle, hint: "" },
 };
+
+/** The order and wording of the summary beside the title. */
+const SUMMARY: { status: DBConn["status"][]; tone: string; label: string }[] = [
+  { status: ["connected"], tone: "online", label: "reading" },
+  { status: ["problem"], tone: "offline", label: "can't read" },
+  { status: ["waiting", "starting"], tone: "stale", label: "starting" },
+  { status: ["off"], tone: "off", label: "off" },
+];
 
 /** Databases added here, read by the agent on the chosen host from that machine. */
 export function ConnectionsSection() {
@@ -99,6 +107,18 @@ export function ConnectionsSection() {
         note={q.data ? `${list.length} of ${q.data.max} used` : undefined}
         loading={q.loading}
         error={q.error}
+        actions={
+          <div className="db-conn-summary">
+            {SUMMARY.map((g) => {
+              const n = list.filter((c) => g.status.includes(c.status)).length;
+              return n > 0 ? (
+                <span key={g.label} className={`db-status ${g.tone}`}>
+                  {n} {g.label}
+                </span>
+              ) : null;
+            })}
+          </div>
+        }
       >
         {q.data &&
           (list.length === 0 ? (
@@ -110,30 +130,49 @@ export function ConnectionsSection() {
               {list.map((c) => {
                 const s = STATE[c.status];
                 const Icon = s.icon;
+                const detail = c.detail || s.hint;
                 return (
-                  <li key={c.id} className="db-conn">
-                    <div className="db-conn-main">
-                      <div className="db-conn-name">
-                        <span className="db-server-name">{c.name}</span>
-                        <span className="pill">{c.engine === "mysql" ? "MySQL / MariaDB" : "PostgreSQL"}</span>
+                  <li key={c.id} className={`db-conn ${c.enabled ? "" : "is-off"}`}>
+                    <div className="db-conn-top">
+                      <span className={`db-conn-icon ${s.tone}`}>
+                        <Database size={16} aria-hidden />
+                      </span>
+                      <div className="db-conn-id">
+                        <span className="db-server-name" title={c.name}>
+                          {c.name}
+                        </span>
+                        <span className="dim">{c.version || (c.engine === "mysql" ? "MySQL / MariaDB" : "PostgreSQL")}</span>
                       </div>
-                      <div className="mono dim db-conn-url" title={c.url}>
-                        {c.url}
-                      </div>
-                      <div className="dim db-conn-sub">
-                        Read by the agent on <strong>{c.host}</strong>
-                        {c.error_log ? <> · error log <span className="mono">{c.error_log}</span></> : null}
-                        {c.version ? <> · {c.version}</> : null}
-                      </div>
-                      {(c.detail || s.hint) && <div className={`db-conn-detail ${c.status === "problem" ? "host-bad" : "dim"}`}>{c.detail || s.hint}</div>}
+                      <span className={`db-status ${s.tone}`}>
+                        <Icon size={13} aria-hidden />
+                        {s.label}
+                      </span>
                     </div>
-                    <span className={`host-status ${s.tone}`} title={c.last_seen ? `Last report ${formatRelative(c.last_seen)}` : undefined}>
-                      <Icon size={14} aria-hidden />
-                      {s.label}
-                    </span>
+                    <dl className="db-conn-facts">
+                      <dt>Agent host</dt>
+                      <dd>{c.host}</dd>
+                      <dt>Address</dt>
+                      <dd className="mono" title={c.url}>
+                        {c.url}
+                      </dd>
+                      <dt>Error log</dt>
+                      <dd className={c.error_log ? "mono" : "dim"} title={c.error_log || undefined}>
+                        {c.error_log || "Asked from the server"}
+                      </dd>
+                      <dt>Last report</dt>
+                      <dd className={c.last_seen ? "" : "dim"}>{c.last_seen ? formatRelative(c.last_seen) : "None yet"}</dd>
+                    </dl>
+                    {detail && (
+                      <div className={`db-conn-detail ${c.status === "problem" ? "offline" : ""}`}>
+                        {detail.split("\n").map((line) => (
+                          <div key={line}>{line}</div>
+                        ))}
+                      </div>
+                    )}
                     {admin && (
-                      <div className="db-conn-actions">
+                      <div className="db-conn-foot">
                         <Switch on={c.enabled} label={`Read ${c.name}`} onChange={(on) => toggle(c, on)} />
+                        <span className="dim">{c.enabled ? "Reading is on" : "Reading is off"}</span>
                         <button type="button" className="icon-btn" aria-label={`Edit ${c.name}`} title="Edit" onClick={() => setEditing(c)}>
                           <Pencil size={14} />
                         </button>

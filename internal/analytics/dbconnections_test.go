@@ -163,6 +163,9 @@ func TestDBErrorsEndpoint(t *testing.T) {
 	if g := by["missing_object:orders"]; g.Count != 2 || g.Statement == "" || len(g.Services) != 1 || g.Services[0] != "shop" {
 		t.Fatalf("the repeated missing table is one group of two: %+v", out.Groups)
 	}
+	if g := by["missing_object:orders"]; len(g.Timeline) != dbErrBuckets || g.Timeline[13] != 2 || len(g.ByService) != 1 || g.ByService[0] != (dbErrCount{"shop", 2}) {
+		t.Fatalf("when and where the group happened: %+v", g)
+	}
 	if g, ok := by["migration:orders"]; !ok || !strings.Contains(g.Statement, "ALTER TABLE") {
 		t.Fatalf("a failed ALTER is a migration problem: %+v", out.Groups)
 	}

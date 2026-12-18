@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Database errors, found in three places and grouped by what went wrong:
@@ -218,14 +219,27 @@ type dbErrGroup struct {
 	Databases []string       `json:"databases"`
 	Statement string         `json:"statement,omitempty"`
 	Examples  []dbErrExample `json:"examples"`
+	// Timeline counts the group's errors in dbErrBuckets equal slices of the range.
+	Timeline  []int        `json:"timeline"`
+	BySource  []dbErrCount `json:"by_source"`
+	ByService []dbErrCount `json:"by_service"`
+	ByServer  []dbErrCount `json:"by_server"`
 
-	src, svc, srv, dbn map[string]bool
+	src, svc, srv map[string]int
+	dbn           map[string]bool
+}
+
+// dbErrCount is how many of a group's errors one service, server or source had.
+type dbErrCount struct {
+	Name  string `json:"name"`
+	Count int    `json:"count"`
 }
 
 const (
 	dbErrScan      = 4000
 	dbErrGroupsMax = 200
 	dbErrExamples  = 5
+	dbErrBuckets   = 30
 )
 
 var dbErrLogLike = []string{"sqlstate", "does not exist", "doesn't exist", "violates", "syntax error", "duplicate key", "duplicate entry", "deadlock",
@@ -233,12 +247,22 @@ var dbErrLogLike = []string{"sqlstate", "does not exist", "doesn't exist", "viol
 	"programmingerror", "pq:", "pgx", "mysql", "postgres", "sqlite", "migration", "relation \"", "already exists", "too many connections", "lock wait timeout",
 	"data truncated", "value too long", "out of range", "cannot be null", "database error", "sql error", "query failed"}
 
-func dbSortedKeys(m map[string]bool) []string {
+func dbSortedKeys[V any](m map[string]V) []string {
 	out := make([]string, 0, len(m))
 	for k := range m {
 		out = append(out, k)
 	}
 	sort.Strings(out)
+	return out
+}
+
+// dbErrCounts lists m with the largest count first.
+func dbErrCounts(m map[string]int) []dbErrCount {
+	out := make([]dbErrCount, 0, len(m))
+	for _, k := range dbSortedKeys(m) {
+		out = append(out, dbErrCount{k, m[k]})
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Count > out[j].Count })
 	return out
 }
 
@@ -328,6 +352,14 @@ WHERE created_at >= ? AND created_at < ?`+filter+` ORDER BY id DESC LIMIT `+strc
 	wantKind := r.URL.Query().Get("kind")
 	groups := map[string]*dbErrGroup{}
 	kindCounts := map[string]int{}
+	span := tr.To.Sub(tr.From)
+	bucketOf := func(at string) int {
+		t, err := time.Parse(tsLayout, at)
+		if err != nil || span <= 0 {
+			return -1
+		}
+		return min(max(int(t.Sub(tr.From)*dbErrBuckets/span), 0), dbErrBuckets-1)
+	}
 	for _, it := range items {
 		msg := strings.TrimSpace(it.message)
 		kind := dbErrClassify(msg, it.statement)
@@ -345,7 +377,7 @@ WHERE created_at >= ? AND created_at < ?`+filter+` ORDER BY id DESC LIMIT `+strc
 		if g == nil {
 			k := dbErrKindOf(kind)
 			g = &dbErrGroup{ID: id, Kind: kind, Label: k.Label, Hint: k.Hint, Title: clip(norm, 300), Object: dbErrObject(msg), Code: it.code,
-				First: it.at, Last: it.at, src: map[string]bool{}, svc: map[string]bool{}, srv: map[string]bool{}, dbn: map[string]bool{}}
+				First: it.at, Last: it.at, Timeline: make([]int, dbErrBuckets), src: map[string]int{}, svc: map[string]int{}, srv: map[string]int{}, dbn: map[string]bool{}}
 			if g.Code == "" {
 				g.Code = dbErrCode(msg)
 			}
@@ -358,12 +390,15 @@ WHERE created_at >= ? AND created_at < ?`+filter+` ORDER BY id DESC LIMIT `+strc
 		if it.at > g.Last {
 			g.Last = it.at
 		}
-		g.src[it.source] = true
+		if b := bucketOf(it.at); b >= 0 {
+			g.Timeline[b]++
+		}
+		g.src[it.source]++
 		if it.service != "" {
-			g.svc[it.service] = true
+			g.svc[it.service]++
 		}
 		if it.server != "" {
-			g.srv[it.server] = true
+			g.srv[it.server]++
 		}
 		if it.database != "" {
 			g.dbn[it.database] = true
@@ -380,6 +415,7 @@ WHERE created_at >= ? AND created_at < ?`+filter+` ORDER BY id DESC LIMIT `+strc
 	out := make([]*dbErrGroup, 0, len(groups))
 	for _, g := range groups {
 		g.Sources, g.Services, g.Servers, g.Databases = dbSortedKeys(g.src), dbSortedKeys(g.svc), dbSortedKeys(g.srv), dbSortedKeys(g.dbn)
+		g.BySource, g.ByService, g.ByServer = dbErrCounts(g.src), dbErrCounts(g.svc), dbErrCounts(g.srv)
 		out = append(out, g)
 	}
 	sort.Slice(out, func(i, j int) bool {
@@ -399,5 +435,6 @@ WHERE created_at >= ? AND created_at < ?`+filter+` ORDER BY id DESC LIMIT `+strc
 	for _, n := range kindCounts {
 		total += n
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"groups": out, "kinds": kinds, "sources": counts, "total": total, "scanned": len(items)})
+	writeJSON(w, http.StatusOK, map[string]any{"groups": out, "kinds": kinds, "sources": counts, "total": total, "scanned": len(items),
+		"from": tr.From.Format(time.RFC3339), "to": tr.To.Format(time.RFC3339)})
 }
