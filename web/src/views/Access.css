@@ -278,12 +278,121 @@
   min-width: 0;
 }
 
-.acc-check-place {
+.acc-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent-text, var(--accent));
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.acc-link:hover:not(:disabled) {
+  text-decoration: underline;
+}
+
+.acc-link:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.acc-result {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius);
+}
+
+.acc-result.ok {
+  background: color-mix(in srgb, var(--good) 10%, transparent);
+}
+
+.acc-result.bad {
+  background: color-mix(in srgb, var(--critical) 10%, transparent);
+}
+
+.acc-result-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  color: #fff;
+}
+
+.acc-result.ok .acc-result-icon {
+  background: var(--good);
+}
+
+.acc-result.bad .acc-result-icon {
+  background: var(--critical);
+}
+
+.acc-result-text {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+  line-height: 20px;
+}
+
+.acc-result-text strong {
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.acc-result-text span:last-child {
+  color: var(--text-2);
+}
+
+.acc-allow {
+  display: grid;
+  max-height: 172px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.acc-allow li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+  padding: 2px 4px 2px 10px;
+}
+
+.acc-allow li + li {
+  border-top: 1px solid var(--border);
+}
+
+.acc-allow li .mono {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.acc-allow .icon-btn {
+  width: 26px;
+  height: 26px;
+}
+
+.acc-auto {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 10px;
-  font-size: 13px;
+  align-items: center;
+  gap: 8px 14px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.acc-auto p {
+  flex: 1 1 260px;
 }
 
 .acc-check-rows {
@@ -323,12 +432,6 @@
 
 .acc-check-rows .acc-status {
   margin-left: auto;
-}
-
-.acc-allowed-foot {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
 }
 
 .acc-peers {
@@ -743,4 +846,10 @@
   .acc-map {
     position: static;
   }
+}
+
+.acc-count {
+  margin-left: auto;
+  padding-right: 6px;
+  font-size: 12px;
 }

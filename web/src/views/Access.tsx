@@ -792,75 +792,115 @@ function CheckAddress({ view }: { view: AccessView }) {
   const [busy, setBusy] = useState(false);
   const [out, setOut] = useState<{ ip: string; rows: { rule: AccessRule; check: AccessCheck }[] } | { error: string } | null>(null);
   const typed = ip.trim();
-  const check = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!looksLikeAddress(typed)) return setOut({ error: "That doesn't look like an IPv4 or IPv6 address." });
+  const run = async (addr: string) => {
+    if (!looksLikeAddress(addr)) return setOut({ error: "That doesn't look like an IPv4 or IPv6 address." });
     setBusy(true);
     try {
-      const rows = await Promise.all(rules.map(async (rule) => ({ rule, check: await accessApi.check(typed, inForce(rule)!) })));
-      setOut({ ip: typed, rows });
+      const rows = await Promise.all(rules.map(async (rule) => ({ rule, check: await accessApi.check(addr, inForce(rule)!) })));
+      setOut({ ip: addr, rows });
     } catch (err) {
       setOut({ error: sentence((err as Error).message) });
     } finally {
       setBusy(false);
     }
   };
-  const first = out && "rows" in out ? out.rows[0]?.check : undefined;
+  const mine = view.you.ip && !view.you.hidden ? view.you.ip : "";
+  const result = out && "rows" in out ? out : null;
+  const refusing = result?.rows.filter((r) => r.check.refused) ?? [];
+  const first = result?.rows[0]?.check;
+  // One rule says it all in the summary; several get a line each
+  const reasons = result && result.rows.length === 1 && first?.why ? sentence(first.why) : "";
   return (
     <section className="panel span-6 acc-panel">
       <header className="panel-head">
         <h3 className="panel-title">Check an address</h3>
       </header>
       <div className="acc-panel-body">
-        <p className="acc-hint">See what the rules in force do with an address: someone who says they can't get in, or one you saw in the logs.</p>
-        <form className="acc-check" onSubmit={check}>
+        <p className="acc-hint">For someone who says they can't get in, or an address you saw in the logs.</p>
+        <form
+          className="acc-check"
+          onSubmit={(e: FormEvent) => {
+            e.preventDefault();
+            void run(typed);
+          }}
+        >
           <input className="input mono" value={ip} onChange={(e) => setIp(e.target.value)} placeholder="203.0.113.9" aria-label="Address to check" spellCheck={false} disabled={rules.length === 0} />
-          {view.you.ip && !view.you.hidden && (
-            <button type="button" className="btn" disabled={rules.length === 0} onClick={() => setIp(view.you.ip)}>
-              Use mine
-            </button>
-          )}
           <button type="submit" className="btn primary" disabled={busy || rules.length === 0 || !typed}>
             {busy ? "Checking…" : "Check"}
           </button>
         </form>
-        {rules.length === 0 && <p className="acc-hint">No rule is in force, so every address gets in.</p>}
-        {out && "error" in out && <p className="flag bad">{out.error}</p>}
-        {out && "rows" in out && (
-          <>
-            <p className="acc-check-place">
-              <span className="mono">{out.ip}</span>
-              <span className="dim">{first?.place || "Not in the location database"}</span>
+        {rules.length === 0 ? (
+          <p className="acc-hint">No rule is in force, so every address gets in.</p>
+        ) : (
+          mine &&
+          mine !== result?.ip && (
+            <p className="acc-hint">
+              You are on <span className="mono">{mine}</span>.{" "}
+              <button
+                type="button"
+                className="acc-link"
+                disabled={busy}
+                onClick={() => {
+                  setIp(mine);
+                  void run(mine);
+                }}
+              >
+                Check it
+              </button>
             </p>
-            <ul className="acc-check-rows">
-              {out.rows.map(({ rule, check: c }) => (
-                <li key={rule.id}>
-                  <span title={targetName(rule)}>{targetName(rule)}</span>
-                  {c.why && <span className="dim">{sentence(c.why)}</span>}
-                  <Verdict v={c} />
-                </li>
-              ))}
-            </ul>
-            {view.paused && <p className="acc-hint">The rules are paused, so this address gets in until they are resumed.</p>}
-          </>
+          )
         )}
+        {out && "error" in out && <p className="flag bad">{out.error}</p>}
+        {result && (
+          <div className={`acc-result ${refusing.length ? "bad" : "ok"}`} role="status">
+            <span className="acc-result-icon">{refusing.length ? <X size={16} /> : <Check size={16} />}</span>
+            <div className="acc-result-text">
+              <strong>
+                <span className="mono">{result.ip}</span>{" "}
+                {refusing.length === 0
+                  ? "gets in"
+                  : result.rows.length === 1
+                    ? "is refused"
+                    : refusing.length === result.rows.length
+                      ? "is refused everywhere"
+                      : `is refused by ${refusing.length} of ${result.rows.length} rules`}
+              </strong>
+              <span>{[first?.place, reasons].filter(Boolean).join(" · ") || "Not in the location database"}</span>
+            </div>
+          </div>
+        )}
+        {result && result.rows.length > 1 && (
+          <ul className="acc-check-rows">
+            {result.rows.map(({ rule, check: c }) => (
+              <li key={rule.id}>
+                <span title={targetName(rule)}>{targetName(rule)}</span>
+                {c.why && <span className="dim">{sentence(c.why)}</span>}
+                <Verdict v={c} />
+              </li>
+            ))}
+          </ul>
+        )}
+        {result && view.paused && <p className="acc-hint">The rules are paused, so this address gets in until they are resumed.</p>}
       </div>
     </section>
   );
 }
 
+const allowList = (s: string) => [...new Set(s.split(/[\s,]+/).map((v) => v.trim()).filter(Boolean))];
+
 function Allowed({ view, onSaved }: { view: AccessView; onSaved: () => void }) {
   const toast = useToast();
-  const [value, setValue] = useState(view.allow);
+  const [entry, setEntry] = useState("");
   const [busy, setBusy] = useState(false);
   const [listing, setListing] = useState(false);
   const close = useCallback(() => setListing(false), []);
-  useEffect(() => setValue(view.allow), [view.allow]);
-  const store = async () => {
+  const saved = allowList(view.allow);
+  const store = async (list: string[], done: string) => {
     setBusy(true);
     try {
-      await accessApi.setAllowed(value.trim());
-      toast("ok", "Saved.");
+      await accessApi.setAllowed(list.join(", "));
+      toast("ok", done);
+      setEntry("");
       onSaved();
     } catch (e) {
       toast("err", (e as Error).message);
@@ -868,25 +908,58 @@ function Allowed({ view, onSaved }: { view: AccessView; onSaved: () => void }) {
       setBusy(false);
     }
   };
-  const saved = [...new Set(view.allow.split(",").map((v) => v.trim()).filter(Boolean))];
+  const adding = allowList(entry).filter((v) => !saved.includes(v));
+  const add = (e: FormEvent) => {
+    e.preventDefault();
+    if (adding.length === 0) return setEntry("");
+    const wrong = adding.find((v) => !looksLikeAddress(v.split("/")[0]) || !/^[^/]+(\/\d{1,3})?$/.test(v));
+    if (wrong) return toast("err", `${wrong} is not an address or a range such as 198.51.100.0/24.`);
+    void store([...saved, ...adding], adding.length === 1 ? `${adding[0]} is always allowed now.` : `${adding.length} addresses are always allowed now.`);
+  };
+  const mine = view.you.ip && !view.you.hidden && !view.you.private && !saved.includes(view.you.ip) ? view.you.ip : "";
   return (
     <section className="panel span-6 acc-panel">
       <header className="panel-head">
         <h3 className="panel-title">Always allowed</h3>
+        <span className="dim acc-count">{saved.length === 0 ? "None added" : `${formatCount(saved.length)} added`}</span>
       </header>
       <div className="acc-panel-body">
-        <p className="acc-hint">No rule ever refuses these. Add your office, your VPN, and servers of yours in a country you block.</p>
-        <textarea className="input mono" rows={2} spellCheck={false} aria-label="Addresses always allowed" placeholder="203.0.113.7, 198.51.100.0/24" value={value} onChange={(e) => setValue(e.target.value)} />
-        <div className="acc-allowed-foot">
-          <button type="button" className="btn primary" disabled={busy || value.trim() === view.allow.trim()} onClick={store}>
-            {busy ? "Saving…" : "Save"}
+        <p className="acc-hint">No rule ever refuses these. Add your office, your VPN and servers of yours in a country you block.</p>
+        {saved.length > 0 && (
+          <ul className="acc-allow">
+            {saved.map((ip) => (
+              <li key={ip}>
+                <span className="mono">{ip}</span>
+                <span className="dim">{ip.includes("/") ? "range" : "address"}</span>
+                <button type="button" className="icon-btn" aria-label={`Stop always allowing ${ip}`} title="Remove" disabled={busy} onClick={() => void store(saved.filter((v) => v !== ip), `${ip} follows the rules again.`)}>
+                  <X size={14} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <form className="acc-check" onSubmit={add}>
+          <input className="input mono" value={entry} onChange={(e) => setEntry(e.target.value)} placeholder="203.0.113.7 or 198.51.100.0/24" aria-label="Address or range to always allow" spellCheck={false} />
+          <button type="submit" className="btn primary" disabled={busy || !entry.trim()}>
+            <Plus size={14} />
+            Add
           </button>
-          <button type="button" className="btn" onClick={() => setListing(true)}>
+        </form>
+        {mine && (
+          <p className="acc-hint">
+            You are on <span className="mono">{mine}</span>.{" "}
+            <button type="button" className="acc-link" disabled={busy} onClick={() => void store([...saved, mine], `${mine} is always allowed now.`)}>
+              Add it
+            </button>
+          </p>
+        )}
+        <div className="acc-auto">
+          <p className="acc-hint">Never refused without being added: private addresses, the Visionary server, and the recent addresses of admins and agents.</p>
+          <button type="button" className="btn sm" onClick={() => setListing(true)}>
             <List size={14} />
             See whitelisted IPs ({formatCount(saved.length + view.peers.length)})
           </button>
         </div>
-        <p className="acc-hint">Added by itself: private addresses, the Visionary server, and the recent addresses of admins and agents.</p>
       </div>
       {listing && (
         <Modal title="Whitelisted IPs" narrow onClose={close}>
