@@ -230,3 +230,19 @@ func closeIntel(in *intelState) {
 	in.city.open("")
 	in.asn.open("")
 }
+
+func TestTravelPoint(t *testing.T) {
+	city := geoInfo{Country: "IN", CountryName: "India", City: "Thrissur", Lat: 10.5, Lon: 76.2, HasLoc: true, Accuracy: 50}
+	if !travelPoint(city) {
+		t.Fatal("a city-level place should count for travel")
+	}
+	country := geoInfo{Country: "IN", CountryName: "India", Lat: 21.9, Lon: 77.9, HasLoc: true, Accuracy: 1000}
+	if travelPoint(country) {
+		t.Fatal("a country's centre must not count for travel")
+	}
+	wide := city
+	wide.Accuracy = 500
+	if travelPoint(wide) {
+		t.Fatal("a place that may be 500 km off must not count for travel")
+	}
+}

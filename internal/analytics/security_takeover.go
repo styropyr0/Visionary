@@ -15,7 +15,9 @@ import (
 //     location database) or a browser and system the account never used
 //     before. An account's first sign-ins only build its history.
 //   - impossible_travel: two sign-ins farther apart than anyone could travel
-//     in the time between them (needs a city database).
+//     in the time between them (needs a city database). Only sign-ins placed
+//     in a city count: an address known by its country alone is given the
+//     country's centre, which can be far from where the person is.
 //   - listed_ip_login: a sign-in from an address a blocklist names.
 //   - session_spread: one account used from many addresses at once, in
 //     different countries or on different devices: a stolen session.
@@ -28,7 +30,14 @@ import (
 const (
 	travelMinKm  = 500.0
 	travelMaxKmh = 1000.0
+	// The widest the database may say a place is off by and still count
+	travelMaxOffKm = 200
 )
+
+// travelPoint reports whether g is exact enough to measure travel from.
+func travelPoint(g geoInfo) bool {
+	return g.HasLoc && g.City != "" && g.Accuracy <= travelMaxOffKm
+}
 
 // riskyKinds are findings after which an account's sensitive changes are
 // flagged.
@@ -103,8 +112,9 @@ ORDER BY created_at LIMIT 2000`, cursor.Format(tsLayout), to.Format(tsLayout))
 					return nil, err
 				}
 			}
-			if g.HasLoc {
-				if prev, ok := k.last(); ok {
+			if travelPoint(g) {
+				// A place stored before only cities were kept has no city in it
+				if prev, ok := k.last(); ok && strings.Contains(prev.place, ", ") {
 					km := distanceKm(prev.lat, prev.lon, g.Lat, g.Lon)
 					hours := l.at.Sub(prev.at).Hours()
 					if km >= travelMinKm && (hours <= 0 || km/hours > travelMaxKmh) {
