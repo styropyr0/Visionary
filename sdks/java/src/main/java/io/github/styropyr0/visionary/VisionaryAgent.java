@@ -98,6 +98,7 @@ final class VisionaryAgent implements SmartLifecycle, DisposableBean {
         }
         this.summary = "writing to " + store.describe()
                 + "; service " + (origin.service() == null ? "(none)" : origin.service())
+                + ", environment " + origin.environment()
                 + ", version " + (origin.version() == null ? "(none)" : origin.version())
                 + "; requests " + (logRequests ? "on (prefix '" + cfg.pathPrefix() + "', bodies "
                         + cfg.logBodies() + (cfg.logRetentionDays() > 0 ? ", retention " + cfg.logRetentionDays() + "d" : "")

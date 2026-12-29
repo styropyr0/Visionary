@@ -34,7 +34,7 @@ final class Table {
             .text("error_code", "error_key")
             // Added after the first release; older tables gain them at startup (sdks/go/migrate.go).
             .added()
-            .text("service", "version")
+            .text("service", "environment", "version")
             .integer("db_count").real("db_ms")
             .integer("http_count").real("http_ms")
             .text("login_account")
@@ -70,7 +70,7 @@ final class Table {
                     "procs_running", "procs_blocked")
             .real("ctx_switches_ps", "proc_read_kbps", "proc_write_kbps")
             .integer("proc_max_fds")
-            .text("service", "version", "sdk", "runtime")
+            .text("service", "environment", "version", "sdk", "runtime")
             .real("container_cpu_cores", "container_cpu_limit", "container_cpu_throttled_percent",
                     "container_mem_used_mb", "container_mem_limit_mb")
             .integer("container_oom_kills")
@@ -94,27 +94,31 @@ final class Table {
             .text("status", "error")
             .integer("row_count")
             .added()
-            .text("trace_id", "span_id", "parent_span_id")
+            .text("environment", "trace_id", "span_id", "parent_span_id")
             .traceIndex()
             .build();
 
     static final Table ERRORS = builder("errors", "telemetry")
-            .text("created_at", "service", "instance", "version", "request_id", "method", "route", "path",
+            .text("created_at", "service").late("environment")
+            .text("instance", "version", "request_id", "method", "route", "path",
                     "user_id", "type", "message", "stack", "fingerprint")
             .integer("handled")
             .text("runtime")
             .build();
 
     static final Table RELEASES = builder("releases", "telemetry")
-            .text("created_at", "service", "instance", "version", "sdk", "sdk_version", "runtime")
+            .text("created_at", "service").late("environment")
+            .text("instance", "version", "sdk", "sdk_version", "runtime")
             .build();
 
     static final Table APP_PACKAGES = builder("app_packages", "telemetry")
-            .text("created_at", "service", "instance", "version", "ecosystem", "name", "pkg_version")
+            .text("created_at", "service").late("environment")
+            .text("instance", "version", "ecosystem", "name", "pkg_version")
             .build();
 
     static final Table APP_LOGS = builder("app_logs", "logs")
-            .text("created_at", "service", "instance", "version", "source", "host", "container", "level")
+            .text("created_at", "service").late("environment")
+            .text("instance", "version", "source", "host", "container", "level")
             .integer("severity")
             .text("logger", "message", "attrs", "request_id", "trace_id", "span_id", "user_id", "session_id",
                     "code_file")
@@ -124,30 +128,33 @@ final class Table {
             .build();
 
     static final Table METRICS = builder("metrics", "metrics")
-            .text("created_at", "service", "instance", "name", "kind", "unit", "labels", "series")
+            .text("created_at", "service").late("environment")
+            .text("instance", "name", "kind", "unit", "labels", "series")
             .real("value")
             .integer("count")
             .real("sum", "min", "max")
             .text("buckets")
             .build();
 
-    /** Created by the Visionary server, never by the SDK; written only while profiling. */
+    /** Created by the Visionary server; the SDK only adds its late columns once the table exists. */
     static final Table PROFILES = builder("profiles", null)
-            .text("created_at", "service", "instance", "version", "sdk")
+            .text("created_at", "service").late("environment")
+            .text("instance", "version", "sdk")
             .real("duration_ms")
             .integer("samples")
             .text("routes", "folded")
             .build();
 
-    /** Created by the Visionary server, never by the SDK. */
+    /** Created by the Visionary server, as profiles is. */
     static final Table RATE_LIMIT_EVENTS = builder("rate_limit_events", null)
-            .text("created_at", "service", "instance", "rule_id", "rule_name", "outcome", "key_value", "ip",
+            .text("created_at", "service").late("environment")
+            .text("instance", "rule_id", "rule_name", "outcome", "key_value", "ip",
                     "country", "method", "path", "user_id")
             .integer("hits")
             .build();
 
     final String name;
-    /** Base name of the schema file, {@code schema/<dialect>/<schemaName>.sql}. */
+    /** Base name of the schema file, {@code schema/<dialect>/<schemaName>.sql}; null for the server's tables. */
     final String schemaName;
     final List<String> columns;
     final List<Type> types;
@@ -234,6 +241,13 @@ final class Table {
         /** Marks the columns that follow as added to an existing table. */
         Builder added() {
             adding = true;
+            return this;
+        }
+
+        /** A text column added to an existing table, at its place in the insert. */
+        Builder late(String name) {
+            cols.put(name, Type.TEXT);
+            added.add(name);
             return this;
         }
 

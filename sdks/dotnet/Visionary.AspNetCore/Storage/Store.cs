@@ -45,7 +45,29 @@ internal static class StoreExtensions
         {
             return;
         }
+        await store.AddColumnsAsync(table, added, ct).ConfigureAwait(false);
+        if (added.Any(c => c.Name == "trace_id"))
+        {
+            await store.ExecScriptAsync(Schema.TraceIndex(store.Dialect, table), ct).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Adds the <see cref="Schema.AddedColumns"/> of each table that exists.</summary>
+    public static async Task AddColumnsAsync(this IStore store, string[] tables, CancellationToken ct)
+    {
+        foreach (var table in tables)
+        {
+            await store.AddColumnsAsync(table, Schema.AddedColumns[table], ct).ConfigureAwait(false);
+        }
+    }
+
+    private static async Task AddColumnsAsync(this IStore store, string table, IReadOnlyList<AddedColumn> added, CancellationToken ct)
+    {
         var existing = await store.ColumnsAsync(Schema.ColumnsQuery(store.Dialect, table), ct).ConfigureAwait(false);
+        if (existing.Count == 0)
+        {
+            return; // no such table yet
+        }
         foreach (var alter in Schema.MissingColumns(store.Dialect, table, added, existing))
         {
             try
@@ -56,10 +78,6 @@ internal static class StoreExtensions
             {
                 // another instance added it first
             }
-        }
-        if (added.Any(c => c.Name == "trace_id"))
-        {
-            await store.ExecScriptAsync(Schema.TraceIndex(store.Dialect, table), ct).ConfigureAwait(false);
         }
     }
 

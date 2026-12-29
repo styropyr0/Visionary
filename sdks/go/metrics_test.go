@@ -111,7 +111,7 @@ func TestMetricsNilSafe(t *testing.T) {
 func TestMetricsRecorderWrites(t *testing.T) {
 	freshRegistry(t)
 	st := &fakeStore{}
-	ident := identity{service: "api", instance: "i-1"}
+	ident := identity{service: "api", environment: "stage", instance: "i-1"}
 	w := newWriter(RequestsConfig{QueueSize: 100}, false, ident, st, slog.Default())
 	w.metricsOnly = true
 	m := newMetricsRecorder(MetricsConfig{Interval: time.Hour}, w, st, slog.Default())
@@ -122,10 +122,10 @@ func TestMetricsRecorderWrites(t *testing.T) {
 		t.Fatalf("want one insert, got %d", len(st.written))
 	}
 	s := st.written[0]
-	if !strings.HasPrefix(s.sql, "INSERT INTO metrics (created_at, service, instance, name, kind") {
+	if !strings.HasPrefix(s.sql, "INSERT INTO metrics (created_at, service, environment, instance, name, kind") {
 		t.Fatalf("sql %s", s.sql)
 	}
-	if s.args[1] != "api" || s.args[3] != "jobs_done" || s.args[4] != "counter" || s.args[8] != 4.0 || s.args[9] != nil {
+	if s.args[1] != "api" || s.args[2] != "stage" || s.args[4] != "jobs_done" || s.args[5] != "counter" || s.args[9] != 4.0 || s.args[10] != nil {
 		t.Fatalf("args %v", s.args)
 	}
 	if st.scripts != 1 {

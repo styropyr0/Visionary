@@ -91,6 +91,8 @@ export function requestValues(e: Entry, cfg: Config, redact: Redactor, users: Ma
     orNull(code),
     orNull(key),
     orNull(e.service),
+    cfg.environment,
+
     orNull(e.version),
     e.dbCount,
     e.dbMs === null ? null : Math.round(e.dbMs * 1000) / 1000,

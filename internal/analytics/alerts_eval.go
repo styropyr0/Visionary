@@ -594,22 +594,22 @@ func (e *alertEngine) recoverLog(what string) {
 // every ten minutes.
 func (e *alertEngine) knownInstances(ctx context.Context, now time.Time) ([]instanceSeen, error) {
 	e.mu.Lock()
-	scoped := scopeFrom(ctx) != nil
+	scoped := filtered(ctx)
 	if !scoped && time.Since(e.instancesAt) < 10*time.Minute && e.instances != nil {
 		in := e.instances
 		e.mu.Unlock()
 		return in, nil
 	}
 	e.mu.Unlock()
-	res, err := e.s.db.Query(ctx, `SELECT instance, MAX(service) FROM system_metrics WHERE created_at >= ? GROUP BY instance`,
+	res, err := e.s.db.Query(ctx, `SELECT instance, MAX(service), COALESCE(environment, '') FROM system_metrics WHERE created_at >= ? GROUP BY instance, COALESCE(environment, '')`,
 		now.Add(-24*time.Hour).Format(tsLayout))
 	if err != nil {
 		return nil, err
 	}
 	out := make([]instanceSeen, 0, len(res.Rows))
 	for _, row := range res.Rows {
-		if len(row) == 2 {
-			out = append(out, instanceSeen{Instance: toString(row[0]), Service: toString(row[1])})
+		if len(row) == 3 {
+			out = append(out, instanceSeen{Instance: toString(row[0]), Service: toString(row[1]), Environment: toString(row[2])})
 		}
 	}
 	// An empty list is not cached, so the first instance is seen at once.
@@ -623,7 +623,7 @@ func (e *alertEngine) knownInstances(ctx context.Context, now time.Time) ([]inst
 
 // sloBudget returns the 30-day totals for an SLO scope, cached five minutes.
 func (e *alertEngine) sloBudget(ctx context.Context, r alertRule, now time.Time, scope string, sargs []any) (cachedBudget, error) {
-	key := fmt.Sprint(r.Spec.Scope, e.s.sloBad(), scopeFrom(ctx).key())
+	key := fmt.Sprint(r.Spec.Scope, e.s.sloBad(), filterKey(ctx))
 	e.mu.Lock()
 	c, ok := e.budgets[key]
 	e.mu.Unlock()

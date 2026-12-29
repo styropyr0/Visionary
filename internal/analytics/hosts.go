@@ -107,7 +107,7 @@ func (s *Server) hostsPrompt() string {
 }
 
 const hostsPromptText = `Hosts: machines watched by the standalone host agent (cmd/visionary-agent). Their samples are system_metrics rows with sdk = 'agent', instance = the host name and runtime = the OS (e.g. 'Ubuntu 24.04 (linux 6.8.0)'); process, runtime, database and HTTP columns are NULL there, and uptime_s is the host's uptime.
-Table host_inventory: one row per host. host (= system_metrics.instance), service, os, kernel, arch, cpu_count, mem_total_mb, boot_time, agent_version, ip, first_seen, last_seen (the last report).
+Table host_inventory: one row per host. host (= system_metrics.instance), service, environment, os, kernel, arch, cpu_count, mem_total_mb, boot_time, agent_version, ip, first_seen, last_seen (the last report).
 Snapshot tables, one set of rows per host per report (about a minute); for the current state use each host's latest created_at:
 - host_processes: created_at, host, pid, name, username, cpu_percent (percent of one core), rss_mb, cmdline. The top processes by CPU and by memory.
 - host_mounts: created_at, host, mount, device, fstype, used_percent, free_gb, total_gb, inodes_percent.

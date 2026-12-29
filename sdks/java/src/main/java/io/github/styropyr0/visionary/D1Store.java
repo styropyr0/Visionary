@@ -45,11 +45,13 @@ final class D1Store implements Store {
 
     @Override
     public void createSchema(Table table) throws IOException, InterruptedException {
-        List<Map<String, Object>> stmts = new ArrayList<>();
-        for (String sql : Dialect.D1.schema(table.schemaName)) {
-            stmts.add(Map.of("sql", sql, "params", List.of()));
+        if (table.schemaName != null) {
+            List<Map<String, Object>> stmts = new ArrayList<>();
+            for (String sql : Dialect.D1.schema(table.schemaName)) {
+                stmts.add(Map.of("sql", sql, "params", List.of()));
+            }
+            post(queryUri, Map.of("batch", stmts));
         }
-        post(queryUri, Map.of("batch", stmts));
         if (!table.addedColumns.isEmpty()) {
             addMissingColumns(table);
         }

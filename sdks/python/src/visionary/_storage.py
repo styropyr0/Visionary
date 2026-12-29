@@ -21,7 +21,7 @@ REQUEST_COLUMNS = [
 # api_logs columns added after the first release, in insert order after the
 # ones above (Go: AddedRequestColumns).
 ADDED_REQUEST_COLUMNS = [
-    ("service", "text"), ("version", "text"),
+    ("service", "text"), ("environment", "text"), ("version", "text"),
     ("db_count", "int"), ("db_ms", "real"), ("http_count", "int"), ("http_ms", "real"),
     ("login_account", "text"),
     ("trace_id", "text"), ("span_id", "text"), ("parent_span_id", "text"),
@@ -56,8 +56,8 @@ ADDED_SYSTEM_COLUMNS = [
     ("tcp_established", "int"), ("tcp_retrans", "int"),
     ("host_procs", "int"), ("procs_running", "int"), ("procs_blocked", "int"),
     ("ctx_switches_ps", "real"), ("proc_read_kbps", "real"), ("proc_write_kbps", "real"),
-    ("proc_max_fds", "int"), ("service", "text"), ("version", "text"),
-    ("sdk", "text"), ("runtime", "text"),
+    ("proc_max_fds", "int"), ("service", "text"), ("environment", "text"),
+    ("version", "text"), ("sdk", "text"), ("runtime", "text"),
     ("container_cpu_cores", "real"), ("container_cpu_limit", "real"),
     ("container_cpu_throttled_percent", "real"), ("container_mem_used_mb", "real"),
     ("container_mem_limit_mb", "real"), ("container_oom_kills", "int"),
@@ -79,29 +79,31 @@ SPAN_COLUMNS = [
     "created_at", "request_id", "service", "instance", "kind", "name", "target", "detail",
     "offset_ms", "duration_ms", "status", "error", "row_count",
 ]
-ADDED_SPAN_COLUMNS = [("trace_id", "text"), ("span_id", "text"), ("parent_span_id", "text")]
+ADDED_SPAN_COLUMNS = [("environment", "text"), ("trace_id", "text"), ("span_id", "text"), ("parent_span_id", "text")]
 SPAN_COLUMNS = SPAN_COLUMNS + [name for name, _ in ADDED_SPAN_COLUMNS]
 ERROR_COLUMNS = [
-    "created_at", "service", "instance", "version", "request_id", "method", "route", "path", "user_id",
-    "type", "message", "stack", "fingerprint", "handled", "runtime",
+    "created_at", "service", "environment", "instance", "version", "request_id", "method", "route", "path",
+    "user_id", "type", "message", "stack", "fingerprint", "handled", "runtime",
 ]
 LOG_COLUMNS = [
-    "created_at", "service", "instance", "version", "source", "host", "container", "level", "severity", "logger",
-    "message", "attrs", "request_id", "trace_id", "span_id", "user_id", "session_id", "code_file", "code_line",
-    "code_func", "size",
+    "created_at", "service", "environment", "instance", "version", "source", "host", "container", "level", "severity",
+    "logger", "message", "attrs", "request_id", "trace_id", "span_id", "user_id", "session_id", "code_file",
+    "code_line", "code_func", "size",
 ]
-RELEASE_COLUMNS = ["created_at", "service", "instance", "version", "sdk", "sdk_version", "runtime"]
-PACKAGE_COLUMNS = ["created_at", "service", "instance", "version", "ecosystem", "name", "pkg_version"]
+RELEASE_COLUMNS = ["created_at", "service", "environment", "instance", "version", "sdk", "sdk_version", "runtime"]
+PACKAGE_COLUMNS = ["created_at", "service", "environment", "instance", "version", "ecosystem", "name", "pkg_version"]
 # CPU profiles; the Visionary server creates the table, never the SDK.
-PROFILE_COLUMNS = ["created_at", "service", "instance", "version", "sdk", "duration_ms", "samples", "routes", "folded"]
+PROFILE_COLUMNS = [
+    "created_at", "service", "environment", "instance", "version", "sdk", "duration_ms", "samples", "routes", "folded",
+]
 METRIC_COLUMNS = [
-    "created_at", "service", "instance", "name", "kind", "unit", "labels", "series", "value", "count", "sum", "min",
-    "max", "buckets",
+    "created_at", "service", "environment", "instance", "name", "kind", "unit", "labels", "series", "value", "count",
+    "sum", "min", "max", "buckets",
 ]
 # Rate-limit outcomes; the Visionary server creates the table, never the SDK.
 RATE_LIMIT_COLUMNS = [
-    "created_at", "service", "instance", "rule_id", "rule_name", "outcome", "key_value", "ip", "country", "method",
-    "path", "user_id", "hits",
+    "created_at", "service", "environment", "instance", "rule_id", "rule_name", "outcome", "key_value", "ip", "country",
+    "method", "path", "user_id", "hits",
 ]
 SETTINGS_SQL = "SELECT name, value FROM visionary_settings WHERE name LIKE '%s.%%'"
 SETTING_SQL = "SELECT value FROM visionary_settings WHERE name = '%s'"
@@ -120,10 +122,21 @@ TABLES = {
 }
 
 # Schema file per group, and the columns older tables of that group may lack.
+# profiles and ratelimit have no file: the Visionary server creates those
+# tables, and the SDK only adds to them once they exist.
 _SCHEMA_FILES = {"requests": "requests.sql", "system": "system.sql", "telemetry": "telemetry.sql", "logs": "logs.sql",
                  "metrics": "metrics.sql"}
-_MIGRATIONS = {"requests": ("api_logs", ADDED_REQUEST_COLUMNS), "system": ("system_metrics", ADDED_SYSTEM_COLUMNS),
-               "telemetry": ("spans", ADDED_SPAN_COLUMNS)}
+_ENVIRONMENT = [("environment", "text")]
+_MIGRATIONS = {
+    "requests": [("api_logs", ADDED_REQUEST_COLUMNS)],
+    "system": [("system_metrics", ADDED_SYSTEM_COLUMNS)],
+    "telemetry": [("spans", ADDED_SPAN_COLUMNS), ("errors", _ENVIRONMENT), ("releases", _ENVIRONMENT),
+                  ("app_packages", _ENVIRONMENT)],
+    "logs": [("app_logs", _ENVIRONMENT)],
+    "metrics": [("metrics", _ENVIRONMENT)],
+    "profiles": [("profiles", _ENVIRONMENT)],
+    "ratelimit": [("rate_limit_events", _ENVIRONMENT)],
+}
 _TRACE_INDEX = {"requests": "api_logs", "telemetry": "spans"}
 
 # Bound as-is on D1, like the Go SDK, so an empty log message doesn't become NULL.
@@ -167,6 +180,8 @@ class StorageError(Exception):
 
 
 def schema_statements(dialect: str, table: str) -> List[str]:
+    if table not in _SCHEMA_FILES:
+        return []
     folder = "sqlite" if dialect == "d1" else dialect
     name = _SCHEMA_FILES[table]
     text = resources.files("visionary").joinpath("schema", folder, name).read_text(encoding="utf-8")
@@ -183,7 +198,9 @@ def _columns_query(dialect: str, table: str) -> str:
     return "SELECT name FROM pragma_table_info('%s')" % table
 
 
-def _sql_type(dialect: str, kind: str) -> str:
+def _sql_type(dialect: str, kind: str, name: str = "") -> str:
+    if name == "environment" and dialect == "mysql":
+        return "VARCHAR(64)"  # as in the schema files
     if kind == "text":
         return "VARCHAR(255)" if dialect == "mysql" else "TEXT"
     if kind == "int":
@@ -194,7 +211,7 @@ def _sql_type(dialect: str, kind: str) -> str:
 def missing_column_statements(dialect: str, table: str, added: Sequence[Tuple[str, str]],
                               existing: Sequence[str]) -> List[str]:
     have = {str(c).lower() for c in existing}
-    return ["ALTER TABLE %s ADD COLUMN %s %s" % (table, name, _sql_type(dialect, kind))
+    return ["ALTER TABLE %s ADD COLUMN %s %s" % (table, name, _sql_type(dialect, kind, name))
             for name, kind in added if name not in have]
 
 
@@ -247,7 +264,8 @@ class Backend:
 
     def create_schema(self, table: str) -> None:
         """Create a schema group ("requests", "system", "telemetry", "logs" or "metrics"): its
-        tables and indexes, then the columns an older table is missing."""
+        tables and indexes, then the columns an older table is missing. "profiles" and
+        "ratelimit" only add the columns, and only when the server has made the table."""
         raise NotImplementedError
 
     def _column_names(self, query: str) -> List[str]:
@@ -257,16 +275,16 @@ class Backend:
         raise NotImplementedError
 
     def _migrate(self, group: str) -> None:
-        if group not in _MIGRATIONS:
-            return
-        table, added = _MIGRATIONS[group]
-        existing = self._column_names(_columns_query(self.dialect, table))
-        for stmt in missing_column_statements(self.dialect, table, added, existing):
-            try:
-                self._alter(stmt)
-            except Exception as e:
-                if not is_duplicate_column(e):
-                    raise
+        for table, added in _MIGRATIONS.get(group, ()):
+            existing = self._column_names(_columns_query(self.dialect, table))
+            if not existing:
+                continue  # no such table yet
+            for stmt in missing_column_statements(self.dialect, table, added, existing):
+                try:
+                    self._alter(stmt)
+                except Exception as e:
+                    if not is_duplicate_column(e):
+                        raise
         if group in _TRACE_INDEX:
             try:
                 self._alter(trace_index_sql(self.dialect, _TRACE_INDEX[group]))

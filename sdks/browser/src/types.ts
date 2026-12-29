@@ -22,6 +22,8 @@ export interface InitOptions {
   endpoint: string;
   /** A public client key (Settings → API keys, scope Client ingest). */
   key: string;
+  /** Where this build runs, e.g. "production" or "stage". Required: without it nothing is sent. */
+  environment: string;
   /** Your app's version name, e.g. "2.4.1". */
   app_version?: string;
   /** Build or commit, e.g. "a1b2c3d4e5f6". */

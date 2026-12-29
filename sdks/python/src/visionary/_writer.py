@@ -81,6 +81,7 @@ class RequestWriter:
         self._logger = logger
         self._instance = instance
         self._service = cfg.service or None
+        self._environment = cfg.environment
         self._version = cfg.version or None
         self._runtime = runtime or None
         self._redact = Redactor(cfg.redact_headers, cfg.redact_fields, cfg.redact_request_fields)
@@ -95,6 +96,7 @@ class RequestWriter:
         self._code_field = cfg.error_code_field or "error.code"
         self._key_field = cfg.error_key_field or "error.key"
         self._schemas = [Schema(backend, "telemetry", logger)]
+        self._profiles_ready = False
         if cfg.log_requests:
             self._schemas.insert(0, Schema(backend, "requests", logger))
         self._init_state()
@@ -267,12 +269,15 @@ class RequestWriter:
 
     def _write_profiles(self, profiles: List[Profile]) -> None:
         try:
+            if not self._profiles_ready:
+                self._backend.create_schema("profiles")  # an older table gains environment
             self._backend.insert("profiles", [self._profile_row(p) for p in profiles])
+            self._profiles_ready = True
         except Exception as e:
             self._logger.warning("visionary: writing %d CPU profile(s) failed: %s", len(profiles), e)
 
     def _profile_row(self, p: Profile) -> Tuple[Any, ...]:
-        return (format_ts(p.created_at), self._service, self._instance, self._version, "python",
+        return (format_ts(p.created_at), self._service, self._environment, self._instance, self._version, "python",
                 p.duration_ms, p.samples, p.routes, p.folded)
 
     def _rows(self, batch: List[Any]) -> List[Tuple[str, List[Tuple[Any, ...]]]]:
@@ -296,18 +301,18 @@ class RequestWriter:
             format_ts(sp.started_at), request_id or None, self._service, self._instance,
             sp.kind, sp.name, sp.target, sp.detail, sp.offset_ms, sp.duration_ms,
             sp.status, sp.error, sp.row_count,
-            sp.trace_id or None, sp.span_id or None, sp.parent_span_id or None,
+            self._environment, sp.trace_id or None, sp.span_id or None, sp.parent_span_id or None,
         )
 
     def _error_row(self, ev: ErrorEvent) -> Tuple[Any, ...]:
         return (
-            format_ts(ev.created_at), self._service, self._instance, self._version,
+            format_ts(ev.created_at), self._service, self._environment, self._instance, self._version,
             ev.request_id, ev.method, ev.route, ev.path, ev.user_id,
             ev.type, ev.message or None, ev.stack or None, ev.fingerprint, ev.handled, self._runtime,
         )
 
     def _release_row(self, r: Release) -> Tuple[Any, ...]:
-        return (format_ts(r.created_at), self._service, self._instance, self._version,
+        return (format_ts(r.created_at), self._service, self._environment, self._instance, self._version,
                 "python", r.sdk_version, r.runtime or None)
 
     def _lookup_users(self, batch: List[Entry]) -> Dict[str, Tuple[str, str]]:
@@ -370,6 +375,7 @@ class RequestWriter:
             code or None,
             key or None,
             self._service,
+            self._environment,
             self._version,
             e.db_count,
             None if e.db_ms is None else round(e.db_ms, 3),

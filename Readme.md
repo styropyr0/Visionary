@@ -127,11 +127,12 @@ restart (a few are marked *After restart*).
 
 ### 4. Connect your first service
 
-A server SDK needs two variables in the service's environment:
+A server SDK needs three variables in the service's environment:
 
 ```sh
 VISIONARY_DATABASE_URL=postgres://user:pass@host:5432/visionary   # the same database as the server
 VISIONARY_SERVICE=my-api                                          # any name you like
+VISIONARY_ENVIRONMENT=production                                  # or stage, dev...
 ```
 
 You can leave out `VISIONARY_DATABASE_URL` if your code passes its own
@@ -175,13 +176,13 @@ puts `visionary.integrations.django.VisionaryMiddleware` first in
 `MIDDLEWARE`; Rails and Spring Boot pick the SDK up on their own; ASP.NET Core
 `builder.Services.AddVisionary()` and `app.UseVisionary()`.
 
-**Browser and mobile apps** use no environment variables. Pass the server URL
-and the client key to `init()`, and add the site's origin under Settings →
+**Browser and mobile apps** use no environment variables. Pass the server URL,
+the client key and the environment to `init()`, and add the site's origin under Settings →
 Server → Ingest → Allowed web origins:
 
 ```js
 import Visionary from "visionary-browser";
-Visionary.init({ endpoint: "https://visionary.example.com", key: "pk_…", app_version: "1.0.0" });
+Visionary.init({ endpoint: "https://visionary.example.com", key: "pk_…", environment: "production", app_version: "1.0.0" });
 ```
 
 **OpenTelemetry** needs no Visionary SDK. Use the standard variables:
@@ -244,13 +245,20 @@ Logs, but does not show in Requests, Performance or Queries. Those pages need
 the SDK or OpenTelemetry inside the app. Logs from the agent or a shipper are
 the catch-all for everything else.
 
-**Environments.** There is no environment field. We recommend one database and
-one Visionary server per environment, so staging can't slow production, page
-anyone or show production data to testers. Keep alert rules, dashboards,
-checks and keys in sync with Settings → Configuration (export and import) or
-the Terraform provider in [`terraform/`](terraform). If you'd rather share one
-install, put the environment in the service name (`shop-api-staging`) and
-never let two environments share one name.
+**Environment.** Every row also carries where its sender runs: `production`,
+`stage` or any name of up to 63 lowercase letters, digits, dots, dashes and
+underscores. Server SDKs and the host agent take it from
+`VISIONARY_ENVIRONMENT`: without it an SDK logs one warning and collects
+nothing, and the agent does not start. OpenTelemetry sends
+`deployment.environment.name`, browser and mobile SDKs take it in their
+options. A sender that can't name one (a log shipper, Prometheus, CI) gets
+the environment of its API key, set when the key is made, or else *Default
+environment* in Settings → Server → Ingest; `?environment=` on the ingest URL
+overrides both. The switcher at the top of the dashboard shows one
+environment or all of them, and alert rules, SLOs, security rules, dashboard
+variables, PromQL (`environment="stage"`) and data deletion can each name
+one. One install can so hold every environment; run a second server only when
+testers must not be able to see production at all.
 
 ## What you get
 
@@ -378,7 +386,7 @@ a systemd service running as root:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/styropyr0/Visionary/main/deploy/agent/install.sh \
-  | sudo VISIONARY_URL=https://visionary.example.com VISIONARY_KEY=<server key> sh
+  | sudo VISIONARY_URL=https://visionary.example.com VISIONARY_KEY=<server key> VISIONARY_ENVIRONMENT=production sh
 ```
 
 It can also run in a container from `ghcr.io/styropyr0/visionary-agent`, given
@@ -579,6 +587,9 @@ incidents that got through and anything badly exposed.
   the server looks them up on osv.dev), missing security headers and expiring
   certificates on the sites your uptime checks watch, privileged containers,
   new ports and pending updates.
+- **Findings** is every single thing a detector raised, filtered by status,
+  source, kind, severity, host or address. **Tuning** below it holds what the
+  detectors skip and the location, network and blocklist sources.
 - **Block an address** in the host firewall through the agent, in every server
   SDK, or both, for a while or until you lift it. Click any address for one
   timeline of what it did: requests, SSH logins, sudo by whoever logged in from
@@ -715,6 +726,7 @@ default, and most behaviour is set in the dashboard instead.
 | `VISIONARY_DATABASE_URL` | — | Always, unless your code passes its own connection or you use D1. |
 | `D1_ACCOUNT_ID`, `D1_DATABASE_ID`, `D1_API_TOKEN` | — | For D1. |
 | `VISIONARY_SERVICE` | none | Always; it names the service. |
+| `VISIONARY_ENVIRONMENT` | none | Always: `production`, `stage`... Without it the SDK warns once and collects nothing. |
 | `VISIONARY_RELEASE` | the platform's commit | Your platform isn't detected, or you want a version name. |
 | `VISIONARY_INSTANCE` | hostname, or the service name in a container | Hostnames are not meaningful, or replicas should show apart. |
 | `VISIONARY_LOG_REQUESTS` | `true` | `false` to stop recording requests. |
@@ -757,6 +769,7 @@ writes them to `/etc/visionary-agent.env`.
 | `VISIONARY_KEY` | — | Always: a server key. |
 | `VISIONARY_HOST` | host name | Show the machine under another name. |
 | `VISIONARY_SERVICE` | none | Tie the machine to a service. |
+| `VISIONARY_ENVIRONMENT` | — | Always: where the machine runs, `production`, `stage`... |
 | `VISIONARY_AGENT_LOGS` | none | Ship logs: `journald`, `docker`, file globs like `/var/log/nginx/*.log`. |
 | `VISIONARY_AGENT_STATE` | `/var/lib/visionary-agent` | Where log positions are kept. |
 | `VISIONARY_AGENT_INTERVAL`, `VISIONARY_AGENT_REPORT` | `15s`, `1m` | Sample and report less or more often. |

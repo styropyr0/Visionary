@@ -48,7 +48,8 @@ type finding struct {
 	kind, severity    string
 	ip, actor, target string
 	service           string
-	n, nNew           int64 // occurrences in the window, and since the previous run
+	environment       string // set by rules grouped by it; the built-in detectors leave it empty
+	n, nNew           int64  // occurrences in the window, and since the previous run
 	detail            map[string]any
 	// each findings are one row per occurrence (an audit entry), never merged.
 	each bool

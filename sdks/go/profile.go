@@ -31,7 +31,7 @@ const (
 	defaultProfileFor   = 10 * time.Second
 )
 
-var profileColumns = []string{"created_at", "service", "instance", "version", "sdk", "duration_ms", "samples", "routes", "folded"}
+var profileColumns = []string{"created_at", "service", "environment", "instance", "version", "sdk", "duration_ms", "samples", "routes", "folded"}
 
 // profileSettings is what the dashboard asked for.
 type profileSettings struct {
@@ -303,7 +303,7 @@ func (p *profiler) capture(ctx context.Context, minSamples int) {
 	wctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	err = p.db.batch(wctx, []stmt{{sql: p.insert, args: []any{
-		began.UTC().Format(tsLayout), nullable(p.ident.service), p.ident.instance, nullable(p.ident.version), "go",
+		began.UTC().Format(tsLayout), nullable(p.ident.service), nullable(p.ident.environment), p.ident.instance, nullable(p.ident.version), "go",
 		millis(elapsed), int64(samples), string(routesJSON), folded,
 	}}})
 	if err != nil {

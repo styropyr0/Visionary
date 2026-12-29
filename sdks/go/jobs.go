@@ -10,7 +10,7 @@ import (
 )
 
 var jobColumns = []string{
-	"created_at", "ended_at", "service", "instance", "version", "name", "queue", "run_id", "attempt", "status",
+	"created_at", "ended_at", "service", "environment", "instance", "version", "name", "queue", "run_id", "attempt", "status",
 	"duration_ms", "wait_ms", "error", "error_type", "request_id", "trace_id", "parent_request_id", "args",
 }
 
@@ -227,6 +227,9 @@ func (a *Agent) ensureJobsTable() {
 		if err := a.db.execScript(ctx, a.db.dialect().JobsSchema()); err != nil {
 			a.cfg.Logger.Error("visionary: create job_runs failed", "err", err)
 		}
+		if err := migrateAdded(ctx, a.db, "job_runs"); err != nil {
+			a.cfg.Logger.Error("visionary: add job_runs columns failed", "err", err)
+		}
 	})
 }
 
@@ -243,6 +246,7 @@ func (w *writer) jobParams(j *jobRecord) []any {
 		j.start.UTC().Format(tsLayout),
 		j.end.UTC().Format(tsLayout),
 		nullable(w.ident.service),
+		nullable(w.ident.environment),
 		w.ident.instance,
 		nullable(w.ident.version),
 		j.name,

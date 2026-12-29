@@ -264,17 +264,17 @@ func encodeBuckets(bounds []float64, counts []uint64) string {
 }
 
 var metricColumns = []string{
-	"created_at", "service", "instance", "name", "kind", "unit", "labels", "series", "value", "count", "sum", "min", "max", "buckets",
+	"created_at", "service", "environment", "instance", "name", "kind", "unit", "labels", "series", "value", "count", "sum", "min", "max", "buckets",
 }
 
 func (w *writer) metricParams(r *metricRecord) []any {
 	row := []any{
-		r.at.UTC().Format(tsLayout), nullable(w.ident.service), nullable(w.ident.instance),
+		r.at.UTC().Format(tsLayout), nullable(w.ident.service), nullable(w.ident.environment), nullable(w.ident.instance),
 		r.name, r.kind, nullable(r.unit), r.labels, r.series, r.value,
 		nil, nil, nil, nil, nil,
 	}
 	if r.histogram {
-		row[9], row[10], row[11], row[12], row[13] = r.count, r.sum, r.min, r.max, r.buckets
+		row[10], row[11], row[12], row[13], row[14] = r.count, r.sum, r.min, r.max, r.buckets
 	}
 	return row
 }
@@ -331,6 +331,9 @@ func (m *metricsRecorder) flush(ctx context.Context) {
 	if !m.schemaOK {
 		sctx, cancel := context.WithTimeout(quiet(ctx), 20*time.Second)
 		err := m.db.execScript(sctx, m.db.dialect().MetricsSchema())
+		if err == nil {
+			err = migrateAdded(sctx, m.db, "metrics")
+		}
 		cancel()
 		if err != nil {
 			m.logger.Error("visionary: create metrics failed", "err", err)

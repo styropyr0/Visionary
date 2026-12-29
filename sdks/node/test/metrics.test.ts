@@ -51,7 +51,7 @@ test("counters, gauges and histograms collect one row per series per interval", 
   assert.deepEqual(byName.queue!.slice(2, 7), ["gauge", null, '{"q":"mail"}', metricSeries("queue", { q: "mail" })[1], 7]);
   assert.deepEqual(byName.took!.slice(2, 4), ["histogram", "ms"]);
   assert.deepEqual(byName.took!.slice(6), [131.5, 4, 526, 5, 500, '{"bounds":[10,100],"counts":[2,1,1]}']);
-  assert.equal(byName.orders!.length + 2, METRIC_COLUMNS.length);
+  assert.equal(byName.orders!.length + 3, METRIC_COLUMNS.length);
 
   const next = collectMetrics(Date.UTC(2026, 0, 1, 0, 0, 15)).rows;
   assert.deepEqual(next.map((r) => r[1]), ["queue"]);
@@ -77,11 +77,12 @@ test("VISIONARY_METRICS off makes every call a no-op", () => {
 const nodeSqlite = createRequire(import.meta.url)("node:sqlite") as { DatabaseSync?: new (path: string) => any } | undefined;
 
 test("the agent writes the last interval on close", { skip: !nodeSqlite?.DatabaseSync && "needs node:sqlite" }, async () => {
-  assert.equal(insertSQL("metrics", false).split("?").length - 1, 14);
+  assert.equal(insertSQL("metrics", false).split("?").length - 1, 15);
   const db = new nodeSqlite!.DatabaseSync!(":memory:");
   const agent = new Agent({
     db,
     service: "shop",
+    environment: "production",
     instance: "i-1",
     logRequests: false,
     spans: false,
@@ -95,9 +96,9 @@ test("the agent writes the last interval on close", { skip: !nodeSqlite?.Databas
   }).start();
   counter("orders_placed", { region: "eu" }).add(3);
   await agent.close(5000);
-  const rows = db.prepare("SELECT service, instance, name, kind, labels, series, value, count FROM metrics").all();
+  const rows = db.prepare("SELECT service, environment, instance, name, kind, labels, series, value, count FROM metrics").all();
   assert.deepEqual(
     rows.map((r: Record<string, unknown>) => ({ ...r })),
-    [{ service: "shop", instance: "i-1", name: "orders_placed", kind: "counter", labels: '{"region":"eu"}', series: "da4f5c6244c4f3e4", value: 3, count: null }],
+    [{ service: "shop", environment: "production", instance: "i-1", name: "orders_placed", kind: "counter", labels: '{"region":"eu"}', series: "da4f5c6244c4f3e4", value: 3, count: null }],
   );
 });

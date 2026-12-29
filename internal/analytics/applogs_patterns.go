@@ -85,18 +85,22 @@ func reduceTemplate(msg string, quoted bool) string {
 	return strings.TrimSpace(tplSpace.ReplaceAllString(t, " "))
 }
 
-func patternID(service, template string) string {
+// Lines without an environment keep the id they had before environments.
+func patternID(service, env, template string) string {
+	if env != "" {
+		service += "\x00" + env
+	}
 	h := sha1.Sum([]byte(service + "\n" + template))
 	return hex.EncodeToString(h[:8])
 }
 
 type patternAgg struct {
-	id, service, template, sample, version, file string
-	line                                         int64
-	severity                                     int64
-	first, last                                  string
-	lines, bytes                                 int64
-	ids                                          []int64
+	id, service, env, template, sample, version, file string
+	line                                              int64
+	severity                                          int64
+	first, last                                       string
+	lines, bytes                                      int64
+	ids                                               []int64
 }
 
 func (s *Server) applogsPatternsStart() {
@@ -132,7 +136,7 @@ func (s *Server) patternPass(ctx context.Context) (int, error) {
 	mu := v.(*sync.Mutex)
 	mu.Lock()
 	defer mu.Unlock()
-	rows, err := s.db.Query(ctx, `SELECT id, created_at, service, version, message, attrs, severity, code_file, code_line, size, logger, host FROM app_logs WHERE pattern IS NULL ORDER BY id LIMIT `+strconv.Itoa(patternBatch))
+	rows, err := s.db.Query(ctx, `SELECT id, created_at, service, version, message, attrs, severity, code_file, code_line, size, logger, host, environment FROM app_logs WHERE pattern IS NULL ORDER BY id LIMIT `+strconv.Itoa(patternBatch))
 	if err != nil {
 		return 0, err
 	}
@@ -147,10 +151,11 @@ func (s *Server) patternPass(ctx context.Context) (int, error) {
 		service := toString(r[2])
 		msg := toString(r[4])
 		tpl := templateOf(msg)
-		id := patternID(service, tpl)
+		env := toString(r[12])
+		id := patternID(service, env, tpl)
 		a := aggs[id]
 		if a == nil {
-			a = &patternAgg{id: id, service: service, template: tpl, sample: clip(msg, 1000), version: toString(r[3]),
+			a = &patternAgg{id: id, service: service, env: env, template: tpl, sample: clip(msg, 1000), version: toString(r[3]),
 				file: toString(r[7]), line: toInt(r[8]), first: toString(r[1]), last: toString(r[1])}
 			aggs[id] = a
 			order = append(order, id)
@@ -189,13 +194,13 @@ func (s *Server) patternPass(ctx context.Context) (int, error) {
 
 func (s *Server) upsertPattern(ctx context.Context, a *patternAgg) error {
 	lines := s.q.ident("lines")
-	cols := `(id, service, template, sample, level, severity, first_seen, last_seen, first_version, code_file, code_line, ` + lines + `, bytes)`
-	vals := `VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+	cols := `(id, service, environment, template, sample, level, severity, first_seen, last_seen, first_version, code_file, code_line, ` + lines + `, bytes)`
+	vals := `VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 	var line any
 	if a.line > 0 {
 		line = a.line
 	}
-	args := []any{a.id, otlpNullStr(a.service), a.template, a.sample, levelNameOf(a.severity), a.severity, a.first, a.last,
+	args := []any{a.id, otlpNullStr(a.service), otlpNullStr(a.env), a.template, a.sample, levelNameOf(a.severity), a.severity, a.first, a.last,
 		otlpNullStr(a.version), otlpNullStr(a.file), line, a.lines, a.bytes}
 	var q string
 	switch s.q.d {

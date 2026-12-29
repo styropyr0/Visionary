@@ -112,6 +112,7 @@ module Visionary
         node_deltas(v, counters, @prev, secs)
         @prev = counters
         v["service"] = @cfg.service
+        v["environment"] = @cfg.environment
         v["version"] = @cfg.version
         v["sdk"] = "ruby"
         v["runtime"] = Telemetry.runtime

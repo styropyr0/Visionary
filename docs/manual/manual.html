@@ -194,8 +194,15 @@ td { font-variant-numeric: tabular-nums; }
 <p>Background work that is its own unit, not part of a request, is a job run: a queued job, a cron task or one pass of a worker loop. Each run is one row with its name, queue, duration, outcome and the spans inside it. A run that found nothing to do can be skipped so idle polls are not stored.</p>
 
 <h2>Environments</h2>
-<p>There is no environment field. The recommended setup is one database and one Visionary server per environment, so staging can't slow production, page anyone or show production data to testers. Keep alert rules, dashboards, checks and keys in sync with <span class="nav">Settings → Configuration</span> (export and import) or the Terraform provider in <code>terraform/</code>.</p>
-<div class="tip"><b class="t">Sharing one install</b>If you'd rather share one server, put the environment in the service name (<code>shop-api-staging</code>) and never let two environments share one name.</div>
+<p>The environment is where a sender runs: <code>production</code>, <code>stage</code>, <code>dev</code> or any name of up to 63 lowercase letters, digits, dots, dashes and underscores. It is stamped on every row beside the service, so one install holds all your environments and <code>shop-api</code> keeps one name in each.</p>
+<ul>
+  <li><b>Server SDKs and the host agent</b> take it from <code>VISIONARY_ENVIRONMENT</code>. It is required: without it an SDK logs one warning and collects nothing, and the agent does not start.</li>
+  <li><b>Browser and mobile SDKs</b> take it in their options.</li>
+  <li><b>OpenTelemetry</b> sends the resource attribute <code>deployment.environment.name</code>.</li>
+  <li><b>Senders that can't name one</b> (log shippers, syslog, Prometheus, CI) get the environment of their API key, or else <b>Default environment</b> in <span class="nav">Settings → Server → Ingest</span>. <code>?environment=</code> on the ingest URL overrides both.</li>
+</ul>
+<p>The switcher at the top of the sidebar shows one environment or all of them, on every page. Alert rules, SLOs, security rules, dashboard variables, PromQL (<code>environment="stage"</code>), log search (<code>environment:stage</code>) and data deletion can each name one.</p>
+<div class="tip"><b class="t">When to run two servers</b>Run a second server and database only when testers must not be able to see production at all, or staging load must never touch the production database.</div>
 
 <h1>Installation</h1>
 <p class="lead">Five steps, about 15 minutes. This chapter covers the first two: choosing a database and running the server.</p>
@@ -255,9 +262,10 @@ go build -o visionary ./cmd/visionary   <span class="c"># or one binary with eve
 <p>Settings apply within about 10 seconds without a restart. A few are marked <i>After restart</i>.</p>
 
 <h2>Connect your first service</h2>
-<p>A server SDK needs two variables in the service's environment:</p>
+<p>A server SDK needs three variables in the service's environment:</p>
 <pre><code>VISIONARY_DATABASE_URL=postgres://user:pass@host:5432/visionary   <span class="c"># the same database as the server</span>
-VISIONARY_SERVICE=my-api                                          <span class="c"># any name you like</span></code></pre>
+VISIONARY_SERVICE=my-api                                          <span class="c"># any name you like</span>
+VISIONARY_ENVIRONMENT=production                                  <span class="c"># or stage, dev...</span></code></pre>
 <p>Then add the middleware. Chapter 5 has the code for every language. In Go:</p>
 <pre><code>agent, err := visionary.New(visionary.FromEnv())
 if err != nil {
@@ -351,11 +359,11 @@ app.UseVisionary();   <span class="c">// first, before exception handlers, auth 
 app.Run();</code></pre>
 
 <h2>Browser and mobile SDKs</h2>
-<p>Browser and mobile apps use no environment variables. Pass the server URL and a <b>client</b> key to <code>init()</code>, and add the site's origin under <span class="nav">Settings → Server → Ingest → Allowed web origins</span>. They record page loads and Web Vitals, crashes and JS errors, sessions, network calls and, if you opt in, session replay.</p>
+<p>Browser and mobile apps use no environment variables. Pass the server URL, a <b>client</b> key and the environment to <code>init()</code>, and add the site's origin under <span class="nav">Settings → Server → Ingest → Allowed web origins</span>. They record page loads and Web Vitals, crashes and JS errors, sessions, network calls and, if you opt in, session replay.</p>
 
 <div class="label">Browser</div>
 <pre><code>import Visionary from "visionary-browser";
-Visionary.init({ endpoint: "https://visionary.example.com", key: "pk_...", app_version: "1.0.0" });
+Visionary.init({ endpoint: "https://visionary.example.com", key: "pk_...", environment: "production", app_version: "1.0.0" });
 Visionary.setUser("customer-42");</code></pre>
 <p>The browser SDK sends <code>traceparent</code> only to its own origin unless you list others in <code>traceOrigins</code>, so cross-origin APIs need no CORS change until you opt in.</p>
 
@@ -363,7 +371,7 @@ Visionary.setUser("customer-42");</code></pre>
 <pre><code>class App : Application() {
     override fun onCreate() {
         super.onCreate()
-        Visionary.init(this, VisionaryConfig(endpoint = "https://visionary.example.com", key = "pk_..."))
+        Visionary.init(this, VisionaryConfig(endpoint = "https://visionary.example.com", key = "pk_...", environment = "production"))
     }
 }
 <span class="c">// trace OkHttp calls end to end with the backend</span>
@@ -377,7 +385,8 @@ struct MyApp: App {
     init() {
         Visionary.start(config: VisionaryConfig(
             endpoint: URL(string: "https://visionary.example.com")!,
-            key: "pk_..."))
+            key: "pk_...",
+            environment: "production"))
     }
     var body: some Scene { WindowGroup { ContentView() } }
 }</code></pre>
@@ -399,7 +408,7 @@ OTEL_SERVICE_NAME=my-api</code></pre>
 </ul>
 
 <h2>Log shippers and syslog</h2>
-<p>Send a server key in <code>Authorization</code> (Bearer, ApiKey, or Basic with the key as password), in <code>x-visionary-key</code> or as <code>?key=</code>.</p>
+<p>Send a server key in <code>Authorization</code> (Bearer, ApiKey, or Basic with the key as password), in <code>x-visionary-key</code> or as <code>?key=</code>. A line's own <code>environment</code> or <code>env</code> field sets its environment; otherwise it gets the key's, or add <code>?environment=stage</code> to the URL.</p>
 <table>
 <thead><tr><th style="width:45%">Sender</th><th>Where</th></tr></thead>
 <tbody>
@@ -415,7 +424,7 @@ OTEL_SERVICE_NAME=my-api</code></pre>
 <h2>Host agent</h2>
 <p>The agent is a small helper for a whole Linux machine, with or without an app on it. It posts to the server with a server key and never needs database credentials. It installs as a systemd service running as root:</p>
 <pre><code>curl -fsSL https://raw.githubusercontent.com/styropyr0/Visionary/main/deploy/agent/install.sh \
-  | sudo VISIONARY_URL=https://visionary.example.com VISIONARY_KEY=&lt;server key&gt; sh</code></pre>
+  | sudo VISIONARY_URL=https://visionary.example.com VISIONARY_KEY=&lt;server key&gt; VISIONARY_ENVIRONMENT=production sh</code></pre>
 <p>It can also run from <code>ghcr.io/styropyr0/visionary-agent</code> with <code>--pid=host --net=host -v /:/host:ro</code> and <code>HOST_ROOT=/host</code> (plus <code>--cap-add NET_ADMIN</code> to block addresses and countries). The host install is still recommended. It reports to:</p>
 <ul>
   <li><b>System:</b> CPU, memory, swap, disks, network and load every 15 seconds; on Linux also pressure stalls, virtual memory, kernel limits, temperatures, clock speeds and each NVIDIA or AMD GPU; machine details, mounts, top processes and failed systemd services every minute.</li>
@@ -680,6 +689,7 @@ visionary.init({ explain: [visionary.explainWith(pool)] });         <span class=
   <li><b>Seasonal anomalies:</b> unusual for this hour of this weekday, so a nightly batch doesn't page anyone.</li>
   <li><b>SLO burn rates:</b> the error budget is burning faster than the SLO allows, on short and long windows.</li>
 </ul>
+<p>Give a rule an <b>Environment</b> and it only looks at that environment's data, whichever one you are viewing. Pick production so stage can't page anyone.</p>
 
 <h2>Channels</h2>
 <p>Slack, Discord, Microsoft Teams, Google Chat, webhooks, email, PagerDuty, Opsgenie, Telegram and SMS. Email needs SMTP in <span class="nav">Settings → Server → Email</span>. Add a channel first, then point rules at it.</p>
@@ -690,17 +700,19 @@ visionary.init({ explain: [visionary.explainWith(pool)] });         <span class=
 <h1>Security monitoring</h1>
 <p class="lead">The Security page works from data Visionary already has: the request log, the host agent's events and its own audit log. It opens on what needs you.</p>
 
-<h2>Incidents and posture</h2>
+<h2>Overview, posture and findings</h2>
+<p><b>Overview</b> starts with <b>What needs you</b>: attacks that got through and weak spots that are badly exposed, each with what to do about it. Below are the incidents of the selected range, with a filter by outcome, and the addresses blocked now.</p>
 <ul>
   <li><b>Incidents</b> group findings by the address, account or host behind them and say whether the attack worked (a probe answered 2xx, a sign-in after the failed ones, an SSH login after a brute force), was blocked, or only tried. Internet scanners that never got anywhere fold into one line.</li>
-  <li><b>Posture</b> lists weak spots until they're fixed: paths only scanners ask for that answered 2xx, debug routes reachable from outside, admin changes with no signed-in user, packages with known vulnerabilities, missing security headers and expiring certificates, privileged containers, new ports and pending updates.</li>
+  <li><b>Posture</b> lists weak spots until they're fixed: paths only scanners ask for that answered 2xx, debug routes reachable from outside, admin changes with no signed-in user, packages with known vulnerabilities, missing security headers and expiring certificates, privileged containers, new ports and pending updates. They are grouped by area, each row shows the fix, and a row opens the full detail in the side panel.</li>
+  <li><b>Findings</b> is every single thing a detector raised, one row each, filtered by status, source, kind, severity, host or address. <b>Tuning</b> below it holds <b>Not flagged</b>, the addresses and accounts the detectors skip, and the state of the location, network and blocklist sources.</li>
 </ul>
 
 <h2>Detectors and rules</h2>
-<p>Built-in detectors catch brute force, credential stuffing, account takeover signs (new location or device, impossible travel), enumeration, injection attempts, scanners, rate abuse, SSH brute force and changes to Visionary itself. Add your own detection rules (threshold, new value, sequence, anomaly) over requests, logs and events, tagged with MITRE ATT&amp;CK techniques. Rules and detectors that catch attacks on your API also carry an OWASP API Security Top 10 (2023) category and a CWE, shown beside the MITRE tags on rules, signals and findings. Thresholds live in <span class="nav">Settings → Server → Security detectors</span>.</p>
+<p>Built-in detectors catch brute force, credential stuffing, account takeover signs (new location or device, impossible travel between two sign-ins placed to a city), enumeration, injection attempts, scanners, rate abuse, SSH brute force and changes to Visionary itself. Add your own detection rules (threshold, new value, sequence, anomaly) over requests, logs and events, tagged with MITRE ATT&amp;CK techniques. Rules and detectors that catch attacks on your API also carry an OWASP API Security Top 10 (2023) category and a CWE, shown beside the MITRE tags on rules, signals and findings. Thresholds live in <span class="nav">Settings → Server → Security detectors</span>.</p>
 
 <h2>Attacks by OWASP category</h2>
-<p><span class="nav">Security → Traffic</span> ends with a flow from the country an attack came from, through its OWASP category, to the route it hit, and a map of where the attacks started. Pick a category to keep only its attacks in both. A finding that names only an address is given the route that address called most in the range. Host and Visionary findings have no category and are left out. It needs a location database (see Responding).</p>
+<p><span class="nav">Security → Attacks</span> shows a flow from the country an attack came from, through its OWASP category, to the route it hit, and a map of where the attacks started. Pick a category to keep only its attacks in both. A finding that names only an address is given the route that address called most in the range. Host and Visionary findings have no category and are left out. It needs a location database (see Responding).</p>
 
 <h2>Responding</h2>
 <ul>
@@ -713,12 +725,13 @@ visionary.init({ explain: [visionary.explainWith(pool)] });         <span class=
 </ul>
 
 <h2>Access by country or area</h2>
-<p><span class="nav">Access</span> keeps countries out, or lets only some in. Only an admin can use it, and it needs a location database. Pick countries on the globe, the map or the list, or switch to <b>Draw areas</b> in the top bar for circles and areas of your own. Then choose <b>Block these</b> or <b>Allow only these</b>. A rule has countries or areas, not both.</p>
-<p>Countries are more reliable. Cities are often placed wrongly, so draw areas generously. <b>Try an address</b> shows what the rule would do before you start it.</p>
+<p><span class="nav">Access</span> keeps countries out, or lets only some in. Only an admin can use it, and it needs a location database. The page lists one card per rule: what it restricts, the countries, whether it is in force, on trial or paused, and who changed it last. <b>New rule</b> or <b>Change</b> opens the editor in a side panel.</p>
+<p>In the editor, pick countries on the globe, the map or the list, add a whole continent with one button, or switch to <b>Draw areas</b> above the map for circles and areas of your own. Then choose <b>Block these</b> or <b>Allow only these</b>. A rule has countries or areas, not both.</p>
+<p>Countries are more reliable. Cities are often placed wrongly, so draw areas generously. <b>Try an address</b> shows what the rule would do before you start it. On the page itself, <b>Check an address</b> tells you what every rule does with one address, and <b>History</b> lists every rule tried, kept, undone or removed, with who did it.</p>
 <table>
 <thead><tr><th style="width:20%">Restrict</th><th>What a refused visitor can't reach</th></tr></thead>
 <tbody>
-<tr><td>Visionary itself</td><td>The dashboard, API, status page and health check. The connection is cut without an answer, so a browser says the site can't be reached. Data sent with a valid key still gets in. <b>Keep the status page and data collection open</b> restricts only the dashboard.</td></tr>
+<tr><td>Visionary itself</td><td>The dashboard, API, status page and health check. The connection is cut without an answer, so a browser says the site can't be reached. Data sent with a valid key still gets in. The <b>Status page and data collection</b> switch, set to open to everyone, restricts only the dashboard.</td></tr>
 <tr><td>A machine</td><td>Every port, SSH included, for every account including root. Open connections and the machine's own outgoing ones keep working.</td></tr>
 <tr><td>A container</td><td>The ports it publishes. Containers behind one reverse proxy share its ports and can't be told apart.</td></tr>
 </tbody>
@@ -726,7 +739,7 @@ visionary.init({ explain: [visionary.explainWith(pool)] });         <span class=
 <p>Machines and containers need the host agent on Linux with nftables, or ipset and iptables.</p>
 <ol class="steps">
   <li>Add offices, VPNs and your own servers in those places to <b>Always allowed</b>.</li>
-  <li>Choose what to restrict and the places, then <b>Try it for 5 minutes</b>.</li>
+  <li>Press <b>New rule</b>, choose what to restrict and the places, then <b>Try it for 5 minutes</b>.</li>
   <li>For a machine, open a <b>new</b> SSH session. Sessions already open stay open anyway.</li>
   <li>Press <b>Keep it</b>. If you don't, the rule is undone by itself.</li>
 </ol>
@@ -764,7 +777,7 @@ visionary.init({ explain: [visionary.explainWith(pool)] });         <span class=
 </table>
 
 <h2>API keys</h2>
-<p>Keys are made in <span class="nav">Settings → API keys</span>, shown once and stored as a hash.</p>
+<p>Keys are made in <span class="nav">Settings → API keys</span>, shown once and stored as a hash. A server or client key can carry an <b>environment</b>: data sent with it that names none is filed under that one.</p>
 <table>
 <thead><tr><th style="width:22%">Scope</th><th>For</th></tr></thead>
 <tbody>
@@ -837,6 +850,9 @@ visionary.init({ explain: [visionary.explainWith(pool)] });         <span class=
 <thead><tr><th style="width:36%">Symptom</th><th>Cause and fix</th></tr></thead>
 <tbody>
 <tr><td><code>no database configured ... collection is off</code> in the service's log</td><td>The service has no <code>VISIONARY_DATABASE_URL</code> (or <code>D1_*</code>).</td></tr>
+<tr><td><code>no environment set ... collection is off</code> in the service's log</td><td>The service has no <code>VISIONARY_ENVIRONMENT</code>, or its value is not a valid name: lowercase letters, digits, dots, dashes and underscores, starting with a letter or digit.</td></tr>
+<tr><td>The host agent exits at start</td><td>It has no <code>VISIONARY_ENVIRONMENT</code>. Add it to <code>/etc/visionary-agent.env</code> and restart the service.</td></tr>
+<tr><td>Data is there but a page is empty</td><td>The environment switcher is on another environment. Choose <b>All environments</b>.</td></tr>
 <tr><td>A connection error</td><td>The URL is wrong or unreachable from the service. Go also needs the driver imported.</td></tr>
 <tr><td>No error and no data</td><td>The service and server use different databases. Check host, database name, schema and, for SQLite, the exact file path. Try the 15m range with all services.</td></tr>
 <tr><td>Browser or mobile events missing</td><td><code>401</code> is a wrong key, <code>429</code> the rate limit; check the site's origin is allowed.</td></tr>
@@ -877,6 +893,7 @@ visionary.init({ explain: [visionary.explainWith(pool)] });         <span class=
 <tbody>
 <tr><td><code>VISIONARY_DATABASE_URL</code></td><td>none</td><td>Always, unless your code passes its own connection or you use D1.</td></tr>
 <tr><td><code>VISIONARY_SERVICE</code></td><td>none</td><td>Always; it names the service.</td></tr>
+<tr><td><code>VISIONARY_ENVIRONMENT</code></td><td>none</td><td>Always: <code>production</code>, <code>stage</code>... Without it nothing is collected.</td></tr>
 <tr><td><code>VISIONARY_RELEASE</code></td><td>platform commit</td><td>Your platform isn't detected, or you want a version name.</td></tr>
 <tr><td><code>VISIONARY_INSTANCE</code></td><td>hostname</td><td>Hostnames are not meaningful.</td></tr>
 <tr><td><code>VISIONARY_LOG_REQUESTS</code></td><td><code>true</code></td><td><code>false</code> to stop recording requests.</td></tr>
@@ -907,6 +924,7 @@ visionary.init({ explain: [visionary.explainWith(pool)] });         <span class=
 <thead><tr><th style="width:38%">Variable</th><th style="width:20%">Default</th><th>When you'd set it</th></tr></thead>
 <tbody>
 <tr><td><code>VISIONARY_URL</code>, <code>VISIONARY_KEY</code></td><td>none</td><td>Always: the server and a server key.</td></tr>
+<tr><td><code>VISIONARY_ENVIRONMENT</code></td><td>none</td><td>Always: where the machine runs. The agent does not start without it.</td></tr>
 <tr><td><code>VISIONARY_HOST</code></td><td>host name</td><td>Show the machine under another name.</td></tr>
 <tr><td><code>VISIONARY_SERVICE</code></td><td>none</td><td>Tie the machine to a service.</td></tr>
 <tr><td><code>VISIONARY_AGENT_LOGS</code></td><td>none</td><td><code>journald</code>, <code>docker</code>, file globs.</td></tr>
@@ -924,7 +942,7 @@ visionary.init({ explain: [visionary.explainWith(pool)] });         <span class=
 <tr><td><code>HOST_ROOT</code>, <code>HOST_PROC</code>, <code>HOST_SYS</code>, <code>HOST_ETC</code></td><td>unset</td><td>In a container: where the host's paths are mounted.</td></tr>
 </tbody>
 </table>
-<p>Browser and mobile SDKs use no variables. OpenTelemetry uses the standard <code>OTEL_*</code> variables.</p>
+<p>Browser and mobile SDKs use no variables; the environment is an option of <code>init()</code>. OpenTelemetry uses the standard <code>OTEL_*</code> variables.</p>
 
 <h1 class="appendix">B. Ports and endpoints</h1>
 <table>

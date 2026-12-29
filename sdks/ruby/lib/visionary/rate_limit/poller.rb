@@ -11,15 +11,16 @@ module Visionary
       SQL_ROWS = 500
       VERSION_SQL = "SELECT value FROM visionary_settings WHERE name = '#{SETTING_VERSION}'".freeze
       CONFIG_SQL = "SELECT value FROM visionary_settings WHERE name = '#{SETTING_CONFIG}'".freeze
-      COLUMNS = %w[created_at service instance rule_id rule_name outcome key_value ip country method path user_id
-                   hits].freeze
+      COLUMNS = Schema::RATE_LIMIT_COLUMNS
 
       attr_reader :limiter
 
-      def initialize(limiter, store, cfg, instance, logger)
+      def initialize(limiter, store, cfg, instance, logger, schemas: nil)
         @limiter = limiter
         @store = store
         @service = cfg.service
+        @environment = cfg.environment
+        @schemas = schemas
         @instance = instance
         @logger = logger
         @version = ""
@@ -67,9 +68,10 @@ module Visionary
         return if events.empty?
 
         rows = events.map do |e|
-          [Visionary.timestamp(e.created_at), @service, @instance, e.rule_id, e.rule_name, e.outcome, nz(e.key_value),
-           nz(e.ip), nz(e.country), nz(e.http_method), nz(e.path), nz(e.user_id), e.hits]
+          [Visionary.timestamp(e.created_at), @service, @environment, @instance, e.rule_id, e.rule_name, e.outcome,
+           nz(e.key_value), nz(e.ip), nz(e.country), nz(e.http_method), nz(e.path), nz(e.user_id), e.hits]
         end
+        @schemas&.upgrade("rate_limit_events")
         statements(rows).each_slice(D1_BATCH) { |chunk| @store.batch(chunk) }
       rescue StandardError => e
         unless @write_failed

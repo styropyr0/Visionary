@@ -51,7 +51,8 @@ func (s *Server) ciSchema() []string {
     finished_at    {ts},
     queue_ms       BIGINT,
     duration_ms    BIGINT,
-    service        TEXT
+    service        TEXT,
+    environment    {env}
 ){tail};
 {unique} idx_ci_pipelines_key ON ci_pipelines (run_key);
 {index} idx_ci_pipelines_created ON ci_pipelines (created_at);
@@ -69,6 +70,7 @@ CREATE TABLE IF NOT EXISTS ci_jobs (
     branch      TEXT,
     commit_sha  TEXT,
     service     TEXT,
+    environment {env},
     status      TEXT,
     conclusion  TEXT,
     runner      TEXT,
@@ -89,6 +91,7 @@ CREATE TABLE IF NOT EXISTS ci_tests (
     provider    TEXT,
     repo        TEXT,
     service     TEXT,
+    environment {env},
     branch      TEXT,
     commit_sha  TEXT,
     job         TEXT,
@@ -109,13 +112,14 @@ CREATE TABLE IF NOT EXISTS ci_flaky_tests (
     test_hash  {key} NOT NULL,
     test       TEXT NOT NULL,
     service    TEXT,
+    environment {env},
     repo       TEXT,
     reason     TEXT,
     commit_sha TEXT
 ){tail};
 {unique} idx_ci_flaky_hash ON ci_flaky_tests (test_hash);
 {index} idx_ci_flaky_created ON ci_flaky_tests (created_at)`
-	return []string{strings.NewReplacer("{id}", id, "{key}", key, "{ts}", ts, "{num}", num, "{tail}", tail, "{index}", index, "{unique}", unique).Replace(ddl)}
+	return []string{strings.NewReplacer("{id}", id, "{env}", envType(s.q.d), "{key}", key, "{ts}", ts, "{num}", num, "{tail}", tail, "{index}", index, "{unique}", unique).Replace(ddl)}
 }
 
 func (s *Server) ciRoutes(mux *http.ServeMux) {

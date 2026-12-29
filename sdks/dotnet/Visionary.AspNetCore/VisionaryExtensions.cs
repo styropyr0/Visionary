@@ -81,7 +81,7 @@ namespace Microsoft.AspNetCore.Builder
         /// <summary>
         /// Logs every request and records unhandled exceptions. Call it first, before exception
         /// handlers, authentication and routing, so the log has the status the client got.
-        /// With no database configured it adds nothing.
+        /// With no database or no environment configured it adds nothing.
         /// </summary>
         public static IApplicationBuilder UseVisionary(this IApplicationBuilder app)
         {

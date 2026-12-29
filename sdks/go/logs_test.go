@@ -241,7 +241,7 @@ func TestLogParamsMatchColumns(t *testing.T) {
 	if len(p) != len(logColumns) {
 		t.Fatalf("%d params for %d columns", len(p), len(logColumns))
 	}
-	if p[7] != "warn" || p[8] != sevWarn || p[10] != "hi" || p[18] != 3 {
+	if p[8] != "warn" || p[9] != sevWarn || p[11] != "hi" || p[19] != 3 {
 		t.Fatalf("params %v", p)
 	}
 }

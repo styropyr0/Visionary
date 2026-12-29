@@ -364,11 +364,24 @@ type fakeStore struct {
 	err     error
 	written []stmt
 	scripts int
+	// tables are the columns of the tables that exist, ddl what execScript ran
+	tables map[string][]string
+	ddl    []string
 }
 
-func (f *fakeStore) execScript(context.Context, string) error {
+func (f *fakeStore) execScript(_ context.Context, script string) error {
 	f.scripts++
+	f.ddl = append(f.ddl, script)
 	return nil
+}
+
+func (f *fakeStore) columns(_ context.Context, query string) ([]string, error) {
+	for table, cols := range f.tables {
+		if strings.Contains(query, "'"+table+"'") {
+			return cols, nil
+		}
+	}
+	return nil, nil
 }
 
 func (f *fakeStore) batch(_ context.Context, stmts []stmt) error {
@@ -444,6 +457,7 @@ func TestProfileOffEnv(t *testing.T) {
 	t.Setenv("D1_ACCOUNT_ID", "a")
 	t.Setenv("D1_DATABASE_ID", "d")
 	t.Setenv("D1_API_TOKEN", "t")
+	t.Setenv("VISIONARY_ENVIRONMENT", "stage")
 	cfg := FromEnv()
 	cfg.Logger = slog.New(slog.NewTextHandler(io.Discard, nil))
 	if !cfg.ProfileOff {
@@ -481,7 +495,7 @@ func TestProfilerTally(t *testing.T) {
 // and background workers are worth profiling too.
 func TestProfileWithoutRequests(t *testing.T) {
 	st := &fakeStore{}
-	p := newProfiler(identity{service: "api", instance: "i"}, st, slog.New(slog.NewTextHandler(io.Discard, nil)), 0)
+	p := newProfiler(identity{service: "api", environment: "stage", instance: "i"}, st, slog.New(slog.NewTextHandler(io.Discard, nil)), 0)
 	p.settings.duration = 300 * time.Millisecond
 	// Keep a CPU busy on a goroutine that starts outside the SDK's package,
 	// which foldProfile would leave out.
@@ -492,7 +506,11 @@ func TestProfileWithoutRequests(t *testing.T) {
 	if len(st.written) != 1 {
 		t.Fatalf("want one profile row, got %d", len(st.written))
 	}
-	if routes := st.written[0].args[7]; routes != "{}" {
+	args := st.written[0].args
+	if len(args) != len(profileColumns) || args[2] != "stage" {
+		t.Fatalf("row %v", args[:5])
+	}
+	if routes := args[8]; routes != "{}" {
 		t.Fatalf("routes = %v, want {}", routes)
 	}
 }

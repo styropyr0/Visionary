@@ -78,6 +78,7 @@ class RateLimitMiddlewareTest < Minitest::Test
   def setup
     @cfg = Visionary::Config.new.tap do |c|
       c.service = "api"
+      c.environment = "production"
       c.capture_bodies = true
     end
     @store = FakeStore.new(RULES)
@@ -168,11 +169,12 @@ class RateLimitMiddlewareTest < Minitest::Test
     @poller.flush
     assert_equal 1, @store.batches.size
     sql, args = @store.batches[0][0]
-    assert_equal "INSERT INTO rate_limit_events (created_at, service, instance, rule_id, rule_name, outcome, " \
-                 "key_value, ip, country, method, path, user_id, hits) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", sql
+    assert_equal "INSERT INTO rate_limit_events (created_at, service, environment, instance, rule_id, rule_name, " \
+                 "outcome, key_value, ip, country, method, path, user_id, hits) " \
+                 "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", sql
     assert_match(/\A\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z\z/, args[0])
-    assert_equal ["api", "i-1", "ip1", "API", "limited", "198.51.100.7", "198.51.100.7", nil, "GET", "/api/x", nil, 2],
-                 args[1..]
+    assert_equal ["api", "production", "i-1", "ip1", "API", "limited", "198.51.100.7", "198.51.100.7", nil, "GET",
+                  "/api/x", nil, 2], args[1..]
     @poller.flush
     assert_equal 1, @store.batches.size, "nothing new to write"
   end
@@ -185,9 +187,9 @@ class RateLimitMiddlewareTest < Minitest::Test
     poller.flush
     assert_equal [50, 50, 20], store.batches.map(&:size)
     sql, args = store.batches[0][0]
-    assert_equal 13, sql.scan("NULLIF(?, '')").size
-    assert_equal 13, args.size
-    assert_equal ["would_block", nil], [args[5], args[6]]
+    assert_equal 14, sql.scan("NULLIF(?, '')").size
+    assert_equal 14, args.size
+    assert_equal ["would_block", nil], [args[6], args[7]]
   end
 
   def test_config_read_only_when_the_version_changes
@@ -242,6 +244,7 @@ class RateLimitMiddlewareTest < Minitest::Test
     Dir.mktmpdir do |dir|
       cfg = Visionary::Config.new.tap do |c|
         c.database_url = "sqlite://#{dir}/v.db"
+        c.environment = "production"
         c.logger = QuietLogger.new
       end
       on = Visionary::Agent.new(cfg)

@@ -266,7 +266,7 @@ class ProfilingTest {
 
     private VisionaryProfiler profiler(FakeStore store, FakeSampler sampler, List<ProfileEntry> out, String service,
             boolean allowed) {
-        Origin origin = new Origin(service, null, "host-1", "Java 17", null);
+        Origin origin = new Origin(service, "production", null, "host-1", "Java 17", null);
         return new VisionaryProfiler(store, origin, out::add, allowed, json, new CpuSampler[] {sampler});
     }
 
@@ -318,11 +318,13 @@ class ProfilingTest {
         assertEquals(1, out.size());
         Object[] row = out.get(0).row();
         assertEquals("api", row[1]);
-        assertEquals("host-1", row[2]);
-        assertEquals("java", row[4]);
-        assertEquals(30L, row[6]);
-        assertEquals("{\"GET /hot\":12}", row[7]);
-        assertEquals("main;com.example.demo.Hot.spin com/example/demo/Hot.java:5 30\n", row[8]);
+        assertEquals("production", row[2]);
+        assertEquals("host-1", row[3]);
+        assertEquals("java", row[5]);
+        assertEquals(30L, row[7]);
+        assertEquals("{\"GET /hot\":12}", row[8]);
+        assertEquals("main;com.example.demo.Hot.spin com/example/demo/Hot.java:5 30\n", row[9]);
+        assertEquals(Table.PROFILES.columns.size(), row.length);
 
         store.rows = rows("profile.enabled", "false");
         p.tick(t += 30 * SECOND, Instant.now());
@@ -391,8 +393,8 @@ class ProfilingTest {
         List<ProfileEntry> out = new ArrayList<>();
         scheduled(new FakeStore(), sampler, out);
         assertEquals(1, out.size());
-        assertEquals(30L, out.get(0).row()[6]);
-        assertEquals("{}", out.get(0).row()[7]);
+        assertEquals(30L, out.get(0).row()[7]);
+        assertEquals("{}", out.get(0).row()[8]);
     }
 
     @Test
@@ -408,8 +410,8 @@ class ProfilingTest {
         p.tick(30 * SECOND, Instant.now().plusSeconds(2));
         assertEquals(1, sampler.runs.get());
         assertEquals(1, out.size());
-        assertEquals(1L, out.get(0).row()[6]);
-        assertEquals("{}", out.get(0).row()[7]);
+        assertEquals(1L, out.get(0).row()[7]);
+        assertEquals("{}", out.get(0).row()[8]);
     }
 
     @Test

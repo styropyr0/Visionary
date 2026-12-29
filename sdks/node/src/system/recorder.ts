@@ -65,6 +65,7 @@ export interface RecorderOptions {
   intervalS: number;
   instance: string;
   service: string;
+  environment: string;
   version: string;
   diskPath: string;
   dbStats?: () => DbStats | undefined;
@@ -234,6 +235,8 @@ export class Recorder {
       instance: this.opts.instance,
       interval_s: round(secs, 2),
       service: this.opts.service || null,
+      environment: this.opts.environment,
+
       version: this.opts.version || null,
       sdk: "node",
       runtime: RUNTIME,

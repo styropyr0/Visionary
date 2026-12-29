@@ -38,7 +38,11 @@ server:
 ```sh
 export VISIONARY_DATABASE_URL=postgres://user:pass@db.internal:5432/visionary
 export VISIONARY_SERVICE=my-api   # any name; lets several services share one database
+export VISIONARY_ENVIRONMENT=production   # required: production, stage, ...
 ```
+
+Without `VISIONARY_ENVIRONMENT` (or `VisionaryOptions.Environment`) nothing is
+collected: the app logs one warning and runs as before.
 
 For D1, set `D1_ACCOUNT_ID`, `D1_DATABASE_ID` and `D1_API_TOKEN` instead. Every
 setting can also go in `appsettings.json` under the same key. See
@@ -63,7 +67,7 @@ app.Run();
 **4. Start the app.** The log shows one line like:
 
 ```
-visionary: writing to postgres://user@db.internal:5432/visionary (postgres); requests on (path prefix "", bodies True), spans True, errors True, service my-api, version -
+visionary: writing to postgres://user@db.internal:5432/visionary (postgres); requests on (path prefix "", bodies True), spans True, errors True, service my-api, environment production, version -
 ```
 
 The tables are created on first start, and older tables gain new columns. On
@@ -613,7 +617,8 @@ accept `true/false/1/0/yes/no/on/off`.
 ```json
 {
   "VISIONARY_DATABASE_URL": "postgres://user:pass@db.internal:5432/visionary",
-  "VISIONARY_SERVICE": "my-api"
+  "VISIONARY_SERVICE": "my-api",
+  "VISIONARY_ENVIRONMENT": "production"
 }
 ```
 
@@ -624,6 +629,7 @@ accept `true/false/1/0/yes/no/on/off`.
 | `D1_API_BASE` | `D1ApiBase` | Cloudflare's API | D1 API URL, for a proxy |
 | `VISIONARY_INSTANCE` | `Instance` | hostname, or the service (else `dotnet-app`) when the hostname is a container ID | Labels this server's rows |
 | `VISIONARY_SERVICE` | `Service` | empty | Service name; lets several services share a database |
+| `VISIONARY_ENVIRONMENT` | `Environment` | none, required | Where this copy runs: `production`, `stage`, ... Lowercased; letters, digits, `.`, `_` and `-`, 63 at most. Without it collection is off. `ASPNETCORE_ENVIRONMENT` is not used |
 | `VISIONARY_RELEASE` | `Release` | the platform's commit variable | Release for the deploy marker; hashes are cut to 12 characters |
 | `VISIONARY_LOG_REQUESTS` | `LogRequests` | `true` | Write one `api_logs` row per request |
 | `VISIONARY_LOG_PATH_PREFIX` | `PathPrefix` | empty (everything) | Log only paths starting with this, e.g. `/api` |
@@ -679,9 +685,10 @@ Options only available in code:
 | Symptom | Cause | Fix |
 |---|---|---|
 | Nothing shows up, and the log says `visionary: no database configured (...); collection is off` | No URL, D1 settings or `DataSource` reached the app | Set `VISIONARY_DATABASE_URL` (or all three `D1_*`) in the environment or `appsettings.json` of the running app, then restart |
+| Nothing shows up, and the log says `visionary: no environment set (...); collection is off` | `VISIONARY_ENVIRONMENT` is unset or not a valid name | Set it to `production`, `stage` or another name of lowercase letters, digits, `.`, `_` and `-`, then restart |
 | Startup logs `visionary: ...; collection is off` with a driver or scheme message | The driver package isn't referenced, or the URL scheme is wrong | Add the driver package from [Choosing the database](#choosing-the-database) and check the URL |
 | `call builder.Services.AddVisionary() before app.UseVisionary()` | `UseVisionary()` without `AddVisionary()` | Add `builder.Services.AddVisionary()` before `builder.Build()` |
-| Rows are written but the dashboard is empty | The app and the server use different databases, or the dashboard filters another service | Point both at the same database. Check `VISIONARY_SERVICE` and the service filter |
+| Rows are written but the dashboard is empty | The app and the server use different databases, or the dashboard filters another service or environment | Point both at the same database. Check `VISIONARY_SERVICE`, `VISIONARY_ENVIRONMENT` and the dashboard's service filter and environment switcher |
 | Some requests are missing | `VISIONARY_LOG_PATH_PREFIX` excludes them, or `UseVisionary()` comes after middleware that answers them (static files, short-circuits) | Clear or widen the prefix. Move `UseVisionary()` first |
 | The logged status differs from the one the client got | `UseVisionary()` comes after `UseExceptionHandler` or other middleware that rewrites the response | Put `UseVisionary()` first |
 | Requests have no route | Terminal middleware or a handler without an endpoint | Call `Visionary.SetRoute` or set `o.Route` |

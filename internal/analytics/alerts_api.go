@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -62,7 +63,11 @@ func (s *Server) handleAlertsMeta(w http.ResponseWriter, r *http.Request) {
 	instances, _ := s.alertEngine().knownInstances(r.Context(), time.Now().UTC())
 	names, services := []string{}, []string{}
 	seen := map[string]bool{}
+	environments, _ := s.knownEnvironments(r.Context())
 	for _, in := range instances {
+		if slices.Contains(names, in.Instance) {
+			continue
+		}
 		names = append(names, in.Instance)
 		if in.Service != "" && !seen[in.Service] {
 			seen[in.Service] = true
@@ -84,6 +89,7 @@ func (s *Server) handleAlertsMeta(w http.ResponseWriter, r *http.Request) {
 		"routes":            s.knownRoutes(r.Context()),
 		"instances":         names,
 		"services":          services,
+		"environments":      environments,
 		"can_edit":          s.can(r, "edit"),
 	})
 }
@@ -425,6 +431,9 @@ func checkScope(sc alertScope) error {
 	}
 	if sc.DBServer != "" && !dbServerName.MatchString(sc.DBServer) {
 		return badInput("invalid database server name")
+	}
+	if sc.Environment != "" && normEnvironment(sc.Environment) != sc.Environment {
+		return badInput("environment must be a name like production or stage: lowercase letters, digits, dots, dashes or underscores")
 	}
 	if len(sc.Route) > 512 || len(sc.Service) > 128 || len(sc.Check) > 128 || len(sc.App) > 64 {
 		return badInput("scope value is too long")

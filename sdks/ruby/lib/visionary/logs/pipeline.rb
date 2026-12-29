@@ -138,7 +138,7 @@ module Visionary
         msg = Logs.truncate(Logs.scrub(Visionary.utf8(rec.message)), MAX_MESSAGE)
         attrs = rec.attrs && !rec.attrs.empty? ? Logs.encode_attrs(rec.attrs, @secrets) : nil
         [
-          Visionary.timestamp(rec.at), @cfg.service, @instance, @cfg.version, "ruby", @host, nil,
+          Visionary.timestamp(rec.at), @cfg.service, @cfg.environment, @instance, @cfg.version, "ruby", @host, nil,
           Logs.name(rec.sev), rec.sev, blank(rec.logger), msg, attrs, blank(rec.request_id), blank(rec.trace_id),
           blank(rec.span_id), blank(rec.user_id), blank(rec.session_id), blank(rec.file),
           rec.line.to_i.positive? ? rec.line : nil, blank(rec.func), msg.bytesize + attrs.to_s.bytesize

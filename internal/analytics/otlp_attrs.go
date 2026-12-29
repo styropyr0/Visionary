@@ -91,15 +91,18 @@ func (a otlpAttrs) boolean(key string) bool {
 // otlpResource is what Visionary reads from a resource.
 type otlpResource struct {
 	service, version, instance, runtime, sdkVersion string
-	language                                       string // telemetry.sdk.language
+	environment                                     string
+	language                                        string // telemetry.sdk.language
 }
 
-func otlpResourceOf(attrs []*commonpb.KeyValue) *otlpResource {
+// fallback is the environment of a resource that names none.
+func otlpResourceOf(attrs []*commonpb.KeyValue, fallback string) *otlpResource {
 	a := otlpAttrMap(attrs)
 	r := &otlpResource{
-		service:  otlpClip(a.str("service.name"), 255),
-		version:  otlpClip(a.str("service.version"), 255),
-		instance: otlpClip(a.str("service.instance.id", "host.name", "host.id"), 255),
+		environment: firstEnvironment(a.str("deployment.environment.name"), a.str("deployment.environment"), fallback),
+		service:     otlpClip(a.str("service.name"), 255),
+		version:     otlpClip(a.str("service.version"), 255),
+		instance:    otlpClip(a.str("service.instance.id", "host.name", "host.id"), 255),
 	}
 	if r.instance == "" {
 		r.instance = r.service

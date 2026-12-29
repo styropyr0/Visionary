@@ -46,7 +46,7 @@ func (sc *wsScope) key() string {
 }
 
 func unscoped(ctx context.Context) context.Context {
-	return context.WithValue(ctx, scopeKey{}, (*wsScope)(nil))
+	return withEnvironment(context.WithValue(ctx, scopeKey{}, (*wsScope)(nil)), "")
 }
 
 type scopeBy int
@@ -218,8 +218,42 @@ func (sc *wsScope) affectedMatch() string {
 	return "(" + strings.Join(parts, " OR ") + ")"
 }
 
-// untrusted SQL may name only scoped tables, the shared ones and its own CTEs
 func (sc *wsScope) rewrite(sql string, untrusted bool) (string, error) {
+	return rowFilter{sc: sc}.rewrite(sql, untrusted)
+}
+
+// rowFilter is what a request reads through: its workspace's services, its
+// environment, or both. Only the workspace restricts what SQL may name.
+type rowFilter struct {
+	sc  *wsScope
+	env string
+}
+
+func filterFrom(ctx context.Context) (rowFilter, bool) {
+	f := rowFilter{scopeFrom(ctx), environmentFrom(ctx)}
+	return f, f.sc != nil || f.env != ""
+}
+
+func (f rowFilter) pred(table string) (string, bool) {
+	var p string
+	var ok bool
+	if f.sc != nil {
+		p, ok = f.sc.pred(table)
+	}
+	if f.env != "" {
+		if e, has := envPred(table, f.env); has {
+			if ok {
+				return "(" + p + ") AND " + e, true
+			}
+			return e, true
+		}
+	}
+	return p, ok
+}
+
+// untrusted SQL may name only scoped tables, the shared ones and its own CTEs
+func (f rowFilter) rewrite(sql string, untrusted bool) (string, error) {
+	sc := f.sc
 	toks, err := scanTokens(sql, !untrusted)
 	if err != nil {
 		return "", err
@@ -228,6 +262,8 @@ func (sc *wsScope) rewrite(sql string, untrusted bool) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	// Only a workspace limits which tables may be named
+	untrusted = untrusted && sc != nil
 	var ctes map[string]bool
 	if untrusted {
 		ctes = cteNames(toks)
@@ -244,7 +280,7 @@ func (sc *wsScope) rewrite(sql string, untrusted bool) (string, error) {
 		case next == "(":
 			continue
 		case next == ".":
-			if i+2 < len(toks) {
+			if sc != nil && i+2 < len(toks) {
 				if _, ok := scopedTables[toks[i+2].text]; ok || untrusted {
 					return "", fmt.Errorf("%s can't be read with a schema name inside a workspace", strings.ToLower(toks[i+2].text))
 				}
@@ -253,7 +289,7 @@ func (sc *wsScope) rewrite(sql string, untrusted bool) (string, error) {
 		case i >= 2 && toks[i-2].text == "DELETE":
 			continue
 		}
-		p, ok := sc.pred(t.text)
+		p, ok := f.pred(t.text)
 		if !ok {
 			if untrusted && !ctes[t.text] && !sharedInScope[t.text] {
 				return "", fmt.Errorf("%s can't be read inside a workspace", strings.ToLower(t.text))
@@ -395,11 +431,18 @@ func scopeFailed(err error) error {
 	return &db.QueryError{Err: fmt.Errorf("workspace filter: %w", err)}
 }
 
+func (f rowFilter) failed(err error) error {
+	if f.sc == nil {
+		return &db.QueryError{Err: fmt.Errorf("environment filter: %w", err)}
+	}
+	return scopeFailed(err)
+}
+
 func (d scopedDB) Query(ctx context.Context, query string, args ...any) (*db.Rows, error) {
-	if sc := scopeFrom(ctx); sc != nil {
-		q, err := sc.rewrite(query, false)
+	if f, ok := filterFrom(ctx); ok {
+		q, err := f.rewrite(query, false)
 		if err != nil {
-			return nil, scopeFailed(err)
+			return nil, f.failed(err)
 		}
 		query = q
 	}
@@ -407,10 +450,10 @@ func (d scopedDB) Query(ctx context.Context, query string, args ...any) (*db.Row
 }
 
 func (d scopedDB) QueryUntrusted(ctx context.Context, query string) (*db.Rows, error) {
-	if sc := scopeFrom(ctx); sc != nil {
-		q, err := sc.rewrite(query, true)
+	if f, ok := filterFrom(ctx); ok {
+		q, err := f.rewrite(query, true)
 		if err != nil {
-			return nil, scopeFailed(err)
+			return nil, f.failed(err)
 		}
 		query = q
 	}

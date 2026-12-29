@@ -2,6 +2,7 @@
 # /etc/systemd/system and the settings in /etc/visionary-agent.env:
 #   VISIONARY_URL=https://visionary.example.com
 #   VISIONARY_KEY=<server ingest key>
+#   VISIONARY_ENVIRONMENT=production
 #   VISIONARY_AGENT_UNITS=nginx,postgresql
 [Unit]
 Description=Visionary host agent

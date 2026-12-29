@@ -41,8 +41,14 @@ server:
 
 ```sh
 export VISIONARY_DATABASE_URL=postgres://user:pass@db.internal:5432/visionary
+export VISIONARY_ENVIRONMENT=production   # required: production, stage, ...
 export VISIONARY_SERVICE=my-api   # any name; lets several services share one database
 ```
+
+`VISIONARY_ENVIRONMENT` says which environment the rows come from, so one
+database can hold production and stage and the dashboard shows them apart.
+It is required: without it the SDK logs one warning and records nothing (the
+app runs as usual). Nothing is guessed from `RAILS_ENV` or `RACK_ENV`.
 
 For D1, set `D1_ACCOUNT_ID`, `D1_DATABASE_ID` and `D1_API_TOKEN` instead. See
 [Choosing the database](#choosing-the-database).
@@ -569,6 +575,7 @@ options in code, plus the hooks below. Set them before the first request
 | `D1_API_BASE` | `d1_api_base` | Cloudflare's API | D1 API URL, for a proxy |
 | `VISIONARY_INSTANCE` | `instance` | hostname; in a container named by its ID, the service, else `ruby-app` | Labels this process's rows |
 | `VISIONARY_SERVICE` | `service` | NULL | Service name; lets several services share a database |
+| `VISIONARY_ENVIRONMENT` | `environment` | none, required | Where this runs: `production`, `stage`, ... Stored on every row. Trimmed and lowercased; letters, digits, `.`, `_` and `-`, starting with a letter or digit, 63 characters at most. Missing or invalid: collection is off |
 | `VISIONARY_RELEASE` | `version` | the platform's commit variable | Release for the deploy marker; hashes are cut to 12 characters |
 | `VISIONARY_LOG_REQUESTS` | `log_requests` | `true` | Write one `api_logs` row per request |
 | `VISIONARY_LOG_PATH_PREFIX` | `path_prefix` | empty (everything) | Log only paths starting with this, e.g. `/api` |
@@ -631,9 +638,10 @@ Always redacted: the headers `Authorization`, `Proxy-Authorization`,
 | Symptom | Cause | Fix |
 |---|---|---|
 | Nothing shows up, and the log says `visionary: no database configured (set VISIONARY_DATABASE_URL or D1_*); collection is off` | The variables aren't set in the process that runs the app | Set `VISIONARY_DATABASE_URL` (or all three `D1_*`) where the app runs, then restart it |
+| Nothing shows up, and the log says `visionary: no environment set (set VISIONARY_ENVIRONMENT or config.environment, ...); collection is off` | The environment is missing or not a valid name (`pre prod`, a leading dash, over 63 characters) | Set `VISIONARY_ENVIRONMENT` to `production`, `stage` or your own name where the app runs, then restart it |
 | Nothing shows up, and there is no `visionary:` line at all | Collection starts on the first request; or the middleware isn't in the stack (not Rails, no `use Visionary::Middleware`) | Send a request, or call `Visionary.start` at boot. In a Rack app, add `use Visionary::Middleware` to `config.ru` |
 | `visionary: unsupported database URL scheme ...` or a `LoadError` for `pg`, `mysql2` or `sqlite3` | Wrong scheme, or the driver gem is missing | Use one of the URLs in [Choosing the database](#choosing-the-database) and add the driver to the Gemfile |
-| Rows are written but the dashboard is empty | The app and the server use different databases, or the dashboard filters another service | Point both at the same database. Check `VISIONARY_SERVICE` and the service filter |
+| Rows are written but the dashboard is empty | The app and the server use different databases, or the dashboard filters another service or environment | Point both at the same database. Check `VISIONARY_SERVICE`, `VISIONARY_ENVIRONMENT` and the dashboard's service filter and environment switcher |
 | Some requests are missing | `VISIONARY_LOG_PATH_PREFIX` excludes them | Clear it or widen the prefix |
 | Requests have no route, so `/users/42` and `/users/43` aren't grouped as `/users/:id` | The router isn't Rails, Sinatra or Grape | Call `Visionary.set_route` or set `c.route` |
 | A request's breakdown is mostly **Untracked** | Its time goes to a client the SDK doesn't hook (Redis, non-`Net::HTTP` HTTP, raw `pg`) or to CPU work | Wrap those calls in [`Visionary.span`](#custom-spans-redis-queues-cpu-work) |

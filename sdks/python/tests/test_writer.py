@@ -24,7 +24,7 @@ quiet.propagate = False
 
 
 def log_row(i, attrs=None):
-    return ("2026-01-01T00:00:00.000Z", "api", "i-1", None, "python", None, None, "info", 9, None,
+    return ("2026-01-01T00:00:00.000Z", "api", "production", "i-1", None, "python", None, None, "info", 9, None,
             "line %d" % i, attrs, None, None, None, None, None, None, None, None, 6)
 
 
@@ -102,8 +102,8 @@ class D1Test(unittest.TestCase):
         self.assertTrue(sql.startswith("INSERT INTO app_logs ("))
         self.assertIn("NULLIF(?, '')", sql)
         self.assertEqual(sql.count("?"), len(LOG_COLUMNS))
-        self.assertEqual(params[3], "")
-        self.assertEqual(params[10], "line 1")
+        self.assertEqual(params[4], "")
+        self.assertEqual(params[11], "line 1")
 
     def test_batches_stay_at_fifty(self):
         w = L.LogWriter(Config(batch_size=500), D1Backend(FakeD1()), quiet, "i-1")
@@ -179,7 +179,7 @@ class WriterTest(unittest.TestCase):
     def test_agent_sums_writers(self):
         from visionary import Agent
 
-        a = Agent(Config(system_metrics=False, profile=False), backend=FakeBackend("sqlite"))
+        a = Agent(Config(environment="production", system_metrics=False, profile=False), backend=FakeBackend("sqlite"))
         a._requests.log(object())
         a._logs.writer.log(self.line(1))
         self.assertEqual(a.writer_stats(), WriterStats(2, 0, 0))

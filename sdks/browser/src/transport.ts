@@ -8,6 +8,7 @@ const RETRY_MS = 15_000;
 
 export interface Envelope {
   app: string;
+  environment: string;
   app_version?: string;
   version?: string;
   session_id: string;

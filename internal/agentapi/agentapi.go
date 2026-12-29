@@ -16,6 +16,9 @@ type Report struct {
 	// host_inventory.host. Letters, digits and . _ : - only, up to 128.
 	Host    string `json:"host"`
 	Service string `json:"service,omitempty"`
+	// Environment (production, stage) is required; it is stored on the host
+	// and on every row of the report.
+	Environment string `json:"environment"`
 	// At is when the report was made; snapshots and events carry this time.
 	At string `json:"at"`
 	// ReportS is the agent's report interval in seconds, so the server can

@@ -301,7 +301,25 @@ type observation struct {
 }
 
 // observe evaluates a rule at now.
+// ruleEnvironment reads as the rule does: its environment, or all of them
+// whatever the person looking has selected.
+func ruleEnvironment(ctx context.Context, sc alertScope) context.Context {
+	return withEnvironment(ctx, normEnvironment(sc.Environment))
+}
+
 func (s *Server) observe(ctx context.Context, r alertRule, now time.Time) ([]observation, error) {
+	obs, err := s.observeRule(ruleEnvironment(ctx, r.Spec.Scope), r, now)
+	if env := normEnvironment(r.Spec.Scope.Environment); env != "" {
+		for i := range obs {
+			if obs[i].Message != "" {
+				obs[i].Message += " Environment: " + env + "."
+			}
+		}
+	}
+	return obs, err
+}
+
+func (s *Server) observeRule(ctx context.Context, r alertRule, now time.Time) ([]observation, error) {
 	switch r.Kind {
 	case "anomaly":
 		return s.observeAnomaly(ctx, r, now)
@@ -423,7 +441,7 @@ func customValue(res *Result) (float64, bool) {
 
 // instanceSeen is an instance that reported within the last day.
 type instanceSeen struct {
-	Instance, Service string
+	Instance, Service, Environment string
 }
 
 // observeLiveness reports minutes since each instance's last sample. The
@@ -610,6 +628,9 @@ func describeScope(sc alertScope, key string) string {
 		parts = append(parts, key)
 	} else if sc.Instance != "" {
 		parts = append(parts, sc.Instance)
+	}
+	if sc.Environment != "" {
+		parts = append(parts, "environment "+sc.Environment)
 	}
 	if len(parts) == 0 {
 		return ""

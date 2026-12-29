@@ -16,10 +16,11 @@ class PackagesTest < Minitest::Test
   end
 
   def test_rows_skip_empty_and_duplicates_and_cap
-    rows = Visionary::Packages.rows([%w[rack 3.1.8], %w[rack 3.1.8], ["broken", ""]], "t", nil, "i", "abc")
-    assert_equal [["t", nil, "i", "abc", "RubyGems", "rack", "3.1.8"]], rows
+    rows = Visionary::Packages.rows([%w[rack 3.1.8], %w[rack 3.1.8], ["broken", ""]], "t", nil, "stage", "i",
+                                     "abc")
+    assert_equal [["t", nil, "stage", "i", "abc", "RubyGems", "rack", "3.1.8"]], rows
     many = Array.new(6000) { |i| ["g#{i}", "1.0"] }
-    assert_equal 5000, Visionary::Packages.rows(many, "t", nil, "i", nil).size
+    assert_equal 5000, Visionary::Packages.rows(many, "t", nil, "stage", "i", nil).size
   end
 
   def test_report_writes_one_created_at
@@ -27,11 +28,12 @@ class PackagesTest < Minitest::Test
       store = Visionary::Store.open_url("sqlite://#{dir}/p.db")
       cfg = Visionary::Config.new
       cfg.service = "api"
+      cfg.environment = "stage"
       schemas = Visionary::Schemas.new(store, Logger.new(nil))
       Visionary::Packages.new(cfg, "i", store, schemas, Logger.new(nil)).report
 
-      rows = store.rows("SELECT service, instance, ecosystem, COUNT(*), COUNT(DISTINCT created_at) FROM app_packages")
-      assert_equal "api", rows[0][0]
+      rows = store.rows("SELECT service, environment, ecosystem, COUNT(*), COUNT(DISTINCT created_at) FROM app_packages")
+      assert_equal %w[api stage], rows[0][0, 2]
       assert_equal "RubyGems", rows[0][2]
       assert_operator rows[0][3].to_i, :>, 0
       assert_equal 1, rows[0][4].to_i

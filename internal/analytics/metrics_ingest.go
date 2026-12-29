@@ -21,7 +21,7 @@ const (
 )
 
 var metricsTable = &otlpTable{"metrics", []string{
-	"created_at", "service", "instance", "name", "kind", "unit", "labels", "series", "value", "count", "sum", "min", "max", "buckets",
+	"created_at", "service", "instance", "name", "kind", "unit", "labels", "series", "value", "count", "sum", "min", "max", "buckets", "environment",
 }}
 
 // Counts has one more entry than bounds, for values above the last bound
@@ -36,6 +36,7 @@ type histPoint struct {
 type metricPoint struct {
 	at                time.Time
 	service, instance string
+	env               string
 	name, kind, unit  string
 	labels            map[string]string
 	value             float64
@@ -106,7 +107,7 @@ func (mi *metricIngest) add(out *otlpRows, p metricPoint) bool {
 		mi.total++
 	}
 	if p.cumulative {
-		key := p.instance + "\n" + p.service + "\n" + p.kind + "\n" + series
+		key := p.instance + "\n" + p.service + "\n" + p.env + "\n" + p.kind + "\n" + series
 		prev := mi.prev[key]
 		mi.prev[key] = &metricBaseline{at: p.at, start: p.start, value: p.value, hist: p.hist, usedAt: time.Now()}
 		if len(mi.prev) > maxMetricSeries {
@@ -136,7 +137,7 @@ func (mi *metricIngest) add(out *otlpRows, p metricPoint) bool {
 		return false
 	}
 	row := []any{p.at.UTC().Format(tsLayout), otlpNullStr(p.service), otlpNullStr(p.instance), p.name, p.kind,
-		otlpNullStr(p.unit), labels, series, p.value, nil, nil, nil, nil, nil}
+		otlpNullStr(p.unit), labels, series, p.value, nil, nil, nil, nil, nil, otlpNullStr(p.env)}
 	if h := p.hist; h != nil {
 		if h.count <= 0 {
 			return false

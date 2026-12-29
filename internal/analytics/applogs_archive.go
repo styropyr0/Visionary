@@ -260,7 +260,7 @@ func (s *Server) archivePass(ctx context.Context, now time.Time) (int, error) {
 }
 
 var archiveColumns = []string{"created_at", "service", "instance", "version", "source", "host", "container", "level", "severity", "logger",
-	"message", "attrs", "request_id", "trace_id", "span_id", "user_id", "session_id", "code_file", "code_line", "code_func"}
+	"message", "attrs", "request_id", "trace_id", "span_id", "user_id", "session_id", "code_file", "code_line", "code_func", "environment"}
 
 // archiveHour goes through a temp file so the upload has a known length.
 func (s *Server) archiveHour(ctx context.Context, c archiveConf, hour time.Time) (int64, int64, error) {

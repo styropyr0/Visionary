@@ -80,7 +80,8 @@ class PollTest(unittest.TestCase):
 class AgentTest(unittest.TestCase):
     def test_should_log(self):
         b = FakeBackend([("requests.skip", json.dumps(["/api/health", "/api/static/*"]))])
-        agent = Agent(Config(system_metrics=False, profile=False, logs=False, path_prefix="/api"), backend=b)
+        agent = Agent(Config(environment="production", system_metrics=False, profile=False, logs=False,
+                             path_prefix="/api"), backend=b)
         agent._skip.poll()
         self.assertTrue(agent.should_log("/api/orders"))
         self.assertFalse(agent.should_log("/api/health"))
@@ -88,8 +89,8 @@ class AgentTest(unittest.TestCase):
         self.assertFalse(agent.should_log("/other"))
 
     def test_off_without_request_logging(self):
-        agent = Agent(Config(log_requests=False, system_metrics=False, profile=False, logs=False),
-                      backend=FakeBackend([]))
+        agent = Agent(Config(environment="production", log_requests=False, system_metrics=False, profile=False,
+                             logs=False), backend=FakeBackend([]))
         self.assertIsNone(agent._skip)
 
 

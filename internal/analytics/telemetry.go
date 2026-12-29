@@ -31,7 +31,7 @@ func (s *Server) telemetryRoutes(mux *http.ServeMux) {
 
 func (s *Server) telemetryPrompt() string {
 	return `Table spans: calls a service made while handling a request (or in background work). Stored only for requests slower than the SDK's threshold (100 ms by default) or answering 5xx, at most 100 per request, so they describe slow and failed requests, not all traffic.
-- id, created_at TEXT (span start, same format), request_id TEXT (NULL outside a request), service TEXT, instance TEXT
+- id, created_at TEXT (span start, same format), request_id TEXT (NULL outside a request), service TEXT, environment TEXT, instance TEXT
 - kind TEXT: 'db', 'http', 'cache', 'queue' or 'custom'
 - name TEXT: low-cardinality grouping key. db: first keyword + main table ('SELECT users', 'INSERT bookings', 'BEGIN'); http: method + host ('POST api.stripe.com')
 - target TEXT (db: system/database, http: host); detail TEXT (db: the statement with literals replaced by ?; http: method and URL without query string)
@@ -41,14 +41,14 @@ func (s *Server) telemetryPrompt() string {
 - Every request, not only slow ones, has totals in api_logs: db_count and db_ms, http_count and http_ms. Use those for how much time goes to the database across all traffic (SUM(db_ms) / SUM(duration_ms)), and spans for which statement or host it is.
 
 Table errors: exceptions recorded by the SDKs, either unhandled (handled = 0: the request crashed) or reported by the application (handled = 1).
-- id, created_at TEXT, service TEXT, instance TEXT, version TEXT (the release), request_id TEXT (join to api_logs.request_id), method, route, path TEXT, user_id TEXT
+- id, created_at TEXT, service TEXT, environment TEXT, instance TEXT, version TEXT (the release), request_id TEXT (join to api_logs.request_id), method, route, path TEXT, user_id TEXT
 - type TEXT (exception class, e.g. 'ValueError', '*pgconn.PgError'), message TEXT, stack TEXT, runtime TEXT
 - fingerprint TEXT groups occurrences of the same error (same type and code location); an "issue" is one fingerprint. Occurrences are COUNT(*), affected users COUNT(DISTINCT user_id).
 - At most 20 rows per fingerprint per minute per process are kept, so very frequent errors are undercounted.
 
 Table releases: one row each time a service instance starts with a known version (a deploy).
-- created_at TEXT, service TEXT, instance TEXT, version TEXT, sdk TEXT, sdk_version TEXT, runtime TEXT
-- A version was deployed at the MIN(created_at) of its rows: SELECT service, version, MIN(created_at) AS deployed_at FROM releases GROUP BY service, version. To check whether a deploy caused a change, compare api_logs or errors before and after deployed_at, or group api_logs by version.`
+- created_at TEXT, service TEXT, environment TEXT, instance TEXT, version TEXT, sdk TEXT, sdk_version TEXT, runtime TEXT
+- A version was deployed at the MIN(created_at) of its rows: SELECT service, environment, version, MIN(created_at) AS deployed_at FROM releases GROUP BY service, environment, version. To check whether a deploy caused a change, compare api_logs or errors before and after deployed_at, or group api_logs by version.`
 }
 
 // errorFingerprint accepts the SDKs' 16 hex characters and the similar keys

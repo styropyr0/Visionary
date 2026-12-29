@@ -97,7 +97,7 @@ class TraceTest {
     void loggedRequestRecordsItsTraceAndItsCallsNestUnderIt() throws Exception {
         CapturingStore store = new CapturingStore();
         RequestWriter writer = new RequestWriter(VisionaryConfig.from(new StandardEnvironment()),
-                new Origin("api", null, "host-1", "Java 17", null), store,
+                new Origin("api", "production", null, "host-1", "Java 17", null), store,
                 new com.fasterxml.jackson.databind.ObjectMapper(), null);
         telemetry = new Telemetry(true, true, 100, 100, writer::enqueue);
         telemetry.activate();
@@ -231,7 +231,7 @@ class TraceTest {
 
     @Test
     void addedColumnsAndTraceIndexes() {
-        assertEquals(List.of("ALTER TABLE spans ADD COLUMN trace_id TEXT",
+        assertEquals(List.of("ALTER TABLE spans ADD COLUMN environment TEXT", "ALTER TABLE spans ADD COLUMN trace_id TEXT",
                 "ALTER TABLE spans ADD COLUMN span_id TEXT", "ALTER TABLE spans ADD COLUMN parent_span_id TEXT"),
                 Dialect.SQLITE.missingColumns(Table.SPANS, Table.SPANS.columns.subList(0, 13)));
         assertTrue(Table.API_LOGS.addedColumns.contains("parent_span_id"));

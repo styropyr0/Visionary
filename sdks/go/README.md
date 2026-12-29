@@ -33,7 +33,12 @@ import _ "github.com/jackc/pgx/v5/stdlib" // postgres://
 ```sh
 VISIONARY_DATABASE_URL=postgres://user:pass@host:5432/visionary
 VISIONARY_SERVICE=my-api   # any name; tells services apart on the dashboard
+VISIONARY_ENVIRONMENT=production   # required: production, stage, ...
 ```
+
+Without `VISIONARY_ENVIRONMENT` (or `Config.Environment`) nothing is
+collected: `New` returns `ErrNoEnvironment` and a nil agent, and the app runs
+as before.
 
 **3. Start the agent and wrap your router.**
 
@@ -526,7 +531,7 @@ func main() {
 	places := &http.Client{Timeout: 10 * time.Second, Transport: visionary.Transport(nil)}
 
 	// Visionary: env config plus app-specific options.
-	vc := visionary.FromEnv() // VISIONARY_DATABASE_URL, VISIONARY_SERVICE=trips-api
+	vc := visionary.FromEnv() // VISIONARY_DATABASE_URL, VISIONARY_SERVICE=trips-api, VISIONARY_ENVIRONMENT=production
 	vc.Requests.PathPrefix = "/api"
 	vc.Requests.RedactRequestFields = append(vc.Requests.RedactRequestFields, "code", "fcm_token")
 	vc.Requests.Route = func(r *http.Request) string {
@@ -623,6 +628,7 @@ and the dashboards flag the N+1.
 | `D1_ACCOUNT_ID`, `D1_DATABASE_ID`, `D1_API_TOKEN` | unset | Cloudflare D1, used when no URL (or `d1://`) is set. |
 | `D1_API_BASE` | Cloudflare's API | Another D1 API URL (a proxy). |
 | `VISIONARY_SERVICE` | none | Names the service when several share a database. |
+| `VISIONARY_ENVIRONMENT` | none, required | Where this copy runs: `production`, `stage`, ... Lowercased; letters, digits, `.`, `_` and `-`, 63 at most. Without it collection is off. |
 | `VISIONARY_RELEASE` | the platform's commit variable | The version on deploy markers. See [Release markers](#release-markers). |
 | `VISIONARY_INSTANCE` | hostname, or the service (else `go-app`) when the hostname is a container ID | Labels this server on the System page. |
 | `VISIONARY_LOG_REQUESTS` | `true` | Log requests to `api_logs`. |
@@ -672,6 +678,7 @@ the Visionary dashboard under Settings, not in the service.
 | Symptom | Cause | Fix |
 |---|---|---|
 | Nothing shows up, and the log says `visionary off: visionary: no database configured` | No database set. | Set `VISIONARY_DATABASE_URL` or the three `D1_*` variables on the service. |
+| Nothing shows up, and the log says `visionary off: visionary: no environment set` | `VISIONARY_ENVIRONMENT` is unset or not a valid name. | Set it to `production`, `stage` or another name of lowercase letters, digits, `.`, `_` and `-`. |
 | `visionary: open postgres (import the "pgx" driver)` | The driver for the URL is not imported. | Add the blank import from [Databases](#databases). |
 | Nothing shows up, no errors | The service and the server use different databases (another file, another D1 database, another schema). | Use the exact same URL or D1 IDs in both. For SQLite, use an absolute path. |
 | Nothing shows up, no `visionary: logging requests` line | `agent.Start` is not called, or `agent.Middleware` does not wrap the handler that serves the request. | Call `Start` after `New`, and wrap the router (or mount the middleware on it). |

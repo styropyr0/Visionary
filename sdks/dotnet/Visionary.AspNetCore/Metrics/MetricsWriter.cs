@@ -90,7 +90,7 @@ internal sealed class MetricsWriter : BackgroundService
             {
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 timeout.CancelAfter(TimeSpan.FromSeconds(20));
-                await _agent.Store!.CreateAsync("metrics", null, null, timeout.Token).ConfigureAwait(false);
+                await _agent.Store!.CreateAsync("metrics", "metrics", Schema.AddedColumns["metrics"], timeout.Token).ConfigureAwait(false);
                 _schemaReady = true;
             }
         }

@@ -48,9 +48,9 @@ class TraceTest < Minitest::Test
   # span_row positions
   KIND = 4
   NAME = 5
-  TRACE = 13
-  SPAN = 14
-  PARENT = 15
+  TRACE = 14
+  SPAN = 15
+  PARENT = 16
 
   def setup
     @saved_agent = Visionary.instance_variable_get(:@agent)
@@ -66,6 +66,7 @@ class TraceTest < Minitest::Test
   def agent(spans: true)
     cfg = Visionary::Config.new.tap do |c|
       c.service = "api"
+      c.environment = "production"
       c.capture_bodies = false
       c.spans = spans
       c.span_threshold_ms = 0

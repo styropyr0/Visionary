@@ -79,6 +79,7 @@ func (s *Server) featureRoutes(mux *http.ServeMux) {
 	s.workspacesRoutes(mux)
 	s.configRoutes(mux)
 	s.partitionRoutes(mux)
+	s.environmentRoutes(mux)
 }
 
 // Start returns after the first lease round and the work stops when ctx ends.
@@ -106,6 +107,7 @@ func (s *Server) Start(ctx context.Context) {
 	s.replayStart(ctx)
 	s.pullSignOuts(ctx)
 	s.partitionsStart(ctx)
+	go s.environmentIndexes(ctx)
 	s.leasesStart(ctx)
 }
 

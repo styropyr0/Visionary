@@ -60,7 +60,7 @@ final class Client {
         timer.resume()
         self.timer = timer
         observeBackground()
-        log("started session \(currentMeta.sessionID), sending to \(transport.url)")
+        log("started session \(currentMeta.sessionID) in \(config.environment), sending to \(transport.url)")
     }
 
     var currentMeta: Meta { locked { meta } }
@@ -212,6 +212,7 @@ final class Client {
         let m = batch[0].meta
         let w = JSONWriter()
         w.string("app", "ios")
+            .string("environment", config.environment)
             .string("app_version", m.appVersion)
             .string("version", m.version)
             .string("session_id", m.sessionID)

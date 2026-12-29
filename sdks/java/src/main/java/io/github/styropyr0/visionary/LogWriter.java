@@ -216,6 +216,7 @@ final class LogWriter implements VisionaryWriterStats.Source {
         return new Object[] {
             Values.timestamp(r.at),
             origin.service(),
+            origin.environment(),
             origin.instance(),
             origin.version(),
             "java",

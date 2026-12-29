@@ -637,6 +637,7 @@ class LogWriter(RequestWriter):
         return (
             format_ts(line.created_at),
             self._service,
+            self._environment,
             self._instance or None,
             self._version,
             "python",

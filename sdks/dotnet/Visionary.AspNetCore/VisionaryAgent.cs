@@ -33,8 +33,8 @@ internal sealed class HttpCounters
 
 /// <summary>
 /// The one per-process collector: where rows go, the bounded write queue, and the span and
-/// error intake every hook feeds. With no database configured it is disabled and every entry
-/// point is a no-op.
+/// error intake every hook feeds. With no database or no environment configured it is disabled
+/// and every entry point is a no-op.
 /// </summary>
 internal sealed class VisionaryAgent : IDisposable
 {
@@ -83,6 +83,20 @@ internal sealed class VisionaryAgent : IDisposable
         }
         if (Store is not null)
         {
+            Environment = VisionaryOptions.NormalizeEnvironment(Options.Environment);
+            if (Environment is null)
+            {
+                if (store is null)
+                {
+                    (Store as IDisposable)?.Dispose();
+                }
+                Store = null;
+                Logger.LogWarning("visionary: no environment set (set VISIONARY_ENVIRONMENT or VisionaryOptions.Environment, for example production or stage: "
+                    + "lowercase letters, digits, dots, dashes and underscores, 63 characters at most); collection is off");
+            }
+        }
+        if (Store is not null)
+        {
             if (Options.Logs && Options.LogsAdded)
             {
                 Logs = new AppLogs(this);
@@ -108,6 +122,9 @@ internal sealed class VisionaryAgent : IDisposable
     public bool Enabled => Store is not null;
     public string Instance { get; }
     public string? Service { get; }
+
+    /// <summary>Normalized; null only when collection is off.</summary>
+    public string? Environment { get; }
     public string? Version { get; }
     public string Runtime { get; }
     public string SdkVersion { get; }
@@ -272,7 +289,7 @@ internal sealed class VisionaryAgent : IDisposable
         }
         catch (Exception)
         {
-            return Environment.MachineName;
+            return System.Environment.MachineName;
         }
     }
 

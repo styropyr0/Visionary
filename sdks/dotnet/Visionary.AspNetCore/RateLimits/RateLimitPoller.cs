@@ -33,6 +33,7 @@ internal sealed class RateLimitPoller : BackgroundService
         }
         Suppress.Enter();
         await Task.Yield();
+        await AddColumnsAsync(stoppingToken).ConfigureAwait(false);
         try
         {
             while (!stoppingToken.IsCancellationRequested)
@@ -98,6 +99,21 @@ internal sealed class RateLimitPoller : BackgroundService
         }
     }
 
+    /// <summary>Adds the environment column to a rate_limit_events table from an older server.</summary>
+    internal async Task AddColumnsAsync(CancellationToken ct)
+    {
+        try
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeout.CancelAfter(TimeSpan.FromSeconds(20));
+            await _agent.Store!.AddColumnsAsync(new[] { "rate_limit_events" }, timeout.Token).ConfigureAwait(false);
+        }
+        catch (Exception e) when (!ct.IsCancellationRequested)
+        {
+            _agent.Logger.LogError("visionary: add rate_limit_events columns failed: {Error}", e.Message);
+        }
+    }
+
     internal async Task FlushAsync(CancellationToken ct)
     {
         var events = _agent.RateLimits!.Drain();
@@ -112,7 +128,7 @@ internal sealed class RateLimitPoller : BackgroundService
         {
             stmts.Add(new Stmt(insert, new object?[]
             {
-                RowBuilder.Timestamp(e.CreatedAt), _agent.Service, _agent.Instance, e.RuleId, e.RuleName, e.Outcome,
+                RowBuilder.Timestamp(e.CreatedAt), _agent.Service, _agent.Environment, _agent.Instance, e.RuleId, e.RuleName, e.Outcome,
                 Null(e.KeyValue), Null(e.Ip), Null(e.Country), Null(e.Method), Null(e.Path), Null(e.UserId), e.Hits,
             }));
         }

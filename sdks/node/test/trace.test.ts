@@ -66,6 +66,7 @@ test("spans nest in the request's trace and outbound calls carry it", { skip: !n
   const agent = new Agent({
     db,
     service: "front",
+    environment: "production",
     systemMetrics: false,
     captureUncaught: false,
     profile: false,
@@ -152,6 +153,7 @@ test("with spans off the trace still goes on, naming the request's span", { skip
   const db = new nodeSqlite!.DatabaseSync!(":memory:");
   const agent = new Agent({
     db,
+    environment: "production",
     spans: false,
     systemMetrics: false,
     captureUncaught: false,

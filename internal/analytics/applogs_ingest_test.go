@@ -226,7 +226,7 @@ func TestIngestLoki(t *testing.T) {
 		t.Fatalf("%d %s", w.Code, w.Body.String())
 	}
 	rows := logRows(t, s)
-	if len(rows) != 2 || rows[0]["service"] != "worker" || rows[0]["level"] != "error" || rows[0]["trace_id"] != "t9" || attrsOf(t, rows[0])["env"] != "prod" {
+	if len(rows) != 2 || rows[0]["service"] != "worker" || rows[0]["level"] != "error" || rows[0]["trace_id"] != "t9" || rows[0]["environment"] != "prod" {
 		t.Fatalf("rows %+v", rows)
 	}
 	if toString(rows[0]["created_at"]) != "2026-10-27T12:00:00.000Z" {

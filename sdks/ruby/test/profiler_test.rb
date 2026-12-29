@@ -34,7 +34,10 @@ class ProfilerTest < Minitest::Test
   end
 
   def config(service: nil)
-    Visionary::Config.new.tap { |c| c.service = service }
+    Visionary::Config.new.tap do |c|
+      c.service = service
+      c.environment = "production"
+    end
   end
 
   def profiler(rows, service: nil, started_at: Time.now - 60)
@@ -246,7 +249,8 @@ class ProfilerTest < Minitest::Test
     assert Visionary::Config.from_env({}).profile
     refute Visionary::Config.from_env({ "VISIONARY_PROFILE" => "false" }).profile
     Dir.mktmpdir do |dir|
-      base = { "VISIONARY_DATABASE_URL" => "sqlite:///#{dir}/v.db", "VISIONARY_SYSTEM_METRICS" => "false" }
+      base = { "VISIONARY_DATABASE_URL" => "sqlite:///#{dir}/v.db", "VISIONARY_SYSTEM_METRICS" => "false",
+               "VISIONARY_ENVIRONMENT" => "production" }
       on = Visionary::Agent.new(Visionary::Config.from_env(base).tap { |c| c.logger = QuietLogger.new })
       off = Visionary::Agent.new(Visionary::Config.from_env(base.merge("VISIONARY_PROFILE" => "false"))
                                                  .tap { |c| c.logger = QuietLogger.new })
@@ -330,8 +334,9 @@ class ProfilerTest < Minitest::Test
     row, items = run_capture(duration_ms: 500, finish_request: true)
     refute_nil row, "profile kept"
     assert_equal [[:profile, row]], items
-    created_at, _service, instance, _version, sdk, duration_ms, samples, routes, folded = row
+    created_at, _service, environment, instance, _version, sdk, duration_ms, samples, routes, folded = row
     assert_match(/\A\d{4}-\d\d-\d\dT.*Z\z/, created_at)
+    assert_equal "production", environment
     assert_equal "host-1", instance
     assert_equal "ruby", sdk
     assert_operator duration_ms, :>=, 450
@@ -346,8 +351,8 @@ class ProfilerTest < Minitest::Test
     row, items = run_capture(duration_ms: 300, finish_request: false)
     refute_nil row, "profile kept"
     assert_equal [[:profile, row]], items
-    assert_operator row[6], :>=, P::MIN_SAMPLES
-    assert_equal({}, JSON.parse(row[7]))
+    assert_operator row[7], :>=, P::MIN_SAMPLES
+    assert_equal({}, JSON.parse(row[8]))
   end
 
   def test_capture_dropped_with_too_few_samples
@@ -360,7 +365,7 @@ class ProfilerTest < Minitest::Test
     row, items = run_capture(duration_ms: 50, finish_request: false, min_samples: 1)
     refute_nil row, "profile kept"
     assert_equal [[:profile, row]], items
-    assert_operator row[6], :<, P::MIN_SAMPLES
+    assert_operator row[7], :<, P::MIN_SAMPLES
   end
 
   def test_capture_dropped_when_closed

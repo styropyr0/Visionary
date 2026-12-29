@@ -46,19 +46,19 @@ func (s *Server) promBuiltins() []promBuiltin {
 	status := s.q.text("status")
 	out := []promBuiltin{
 		{name: "visionary_http_requests_total", kind: "counter", help: "HTTP requests served", table: "api_logs",
-			labels: [][2]string{{"service", "service"}, {"route", "COALESCE(route, '')"}, {"method", "method"}, {"status", status}}},
+			labels: [][2]string{{"service", "service"}, {"environment", "environment"}, {"route", "COALESCE(route, '')"}, {"method", "method"}, {"status", status}}},
 		{name: "visionary_http_request_duration_ms", kind: "histogram", unit: "ms", help: "HTTP request duration", table: "api_logs", dur: "duration_ms",
-			labels: [][2]string{{"service", "service"}, {"route", "COALESCE(route, '')"}, {"method", "method"}}},
+			labels: [][2]string{{"service", "service"}, {"environment", "environment"}, {"route", "COALESCE(route, '')"}, {"method", "method"}}},
 		{name: "visionary_spans_total", kind: "counter", help: "Spans: database, HTTP and custom calls", table: "spans",
-			labels: [][2]string{{"service", "service"}, {"kind", "kind"}, {"status", "status"}}},
+			labels: [][2]string{{"service", "service"}, {"environment", "environment"}, {"kind", "kind"}, {"status", "status"}}},
 		{name: "visionary_span_duration_ms", kind: "histogram", unit: "ms", help: "Span duration", table: "spans", dur: "duration_ms",
-			labels: [][2]string{{"service", "service"}, {"kind", "kind"}}},
+			labels: [][2]string{{"service", "service"}, {"environment", "environment"}, {"kind", "kind"}}},
 		{name: "visionary_errors_total", kind: "counter", help: "Errors reported by the SDKs", table: "errors",
-			labels: [][2]string{{"service", "service"}, {"type", "type"}, {"route", "COALESCE(route, '')"}}},
+			labels: [][2]string{{"service", "service"}, {"environment", "environment"}, {"type", "type"}, {"route", "COALESCE(route, '')"}}},
 	}
 	for _, g := range systemGauges {
 		out = append(out, promBuiltin{name: "visionary_system_" + g.col, kind: "gauge", help: g.help, unit: g.unit, table: "system_metrics", value: g.col,
-			labels: [][2]string{{"service", "service"}, {"instance", "instance"}}})
+			labels: [][2]string{{"service", "service"}, {"environment", "environment"}, {"instance", "instance"}}})
 	}
 	return out
 }
@@ -213,6 +213,7 @@ func labelsMatchAll(l promLabels, ms []labelMatcher) bool {
 
 type customSeries struct {
 	id, service, instance string
+	env                   string
 	labels                promLabels
 	bounds                []float64
 }
@@ -226,8 +227,8 @@ func (s *Server) customCatalog(ctx context.Context, names []string, from, to tim
 			args = append(args, n)
 		}
 	}
-	res, err := s.db.Query(ctx, `SELECT name, kind, series, service, instance, MAX(labels), MAX(buckets) FROM metrics WHERE `+where+
-		` GROUP BY name, kind, series, service, instance LIMIT `+strconv.Itoa(maxPromCatalog+1), args...)
+	res, err := s.db.Query(ctx, `SELECT name, kind, series, service, instance, MAX(labels), MAX(buckets), environment FROM metrics WHERE `+where+
+		` GROUP BY name, kind, series, service, instance, environment LIMIT `+strconv.Itoa(maxPromCatalog+1), args...)
 	if err != nil {
 		if missingTable(err, "metrics") {
 			return nil, nil
@@ -239,7 +240,7 @@ func (s *Server) customCatalog(ctx context.Context, names []string, from, to tim
 	}
 	out := map[string][]customSeries{}
 	for _, row := range res.Rows {
-		cs := customSeries{id: toString(row[2]), service: toString(row[3]), instance: toString(row[4])}
+		cs := customSeries{id: toString(row[2]), service: toString(row[3]), instance: toString(row[4]), env: toString(row[7])}
 		var raw map[string]string
 		_ = json.Unmarshal([]byte(toString(row[5])), &raw)
 		cs.labels = promLabels{}
@@ -248,7 +249,7 @@ func (s *Server) customCatalog(ctx context.Context, names []string, from, to tim
 				cs.labels[k] = v
 			}
 		}
-		for k, v := range map[string]string{"service": cs.service, "instance": cs.instance} {
+		for k, v := range map[string]string{"service": cs.service, "instance": cs.instance, "environment": cs.env} {
 			if _, ok := cs.labels[k]; !ok && v != "" {
 				cs.labels[k] = v
 			}
@@ -296,7 +297,7 @@ func (src *sqlPromSource) loadCustom(ctx context.Context, t promTarget, ms []lab
 		if !labelsMatchAll(cs.labels, others) {
 			continue
 		}
-		byKey[cs.id+"\n"+cs.service+"\n"+cs.instance] = cs
+		byKey[cs.id+"\n"+cs.service+"\n"+cs.instance+"\n"+cs.env] = cs
 		if seriesID.MatchString(cs.id) && !idSet[cs.id] {
 			idSet[cs.id] = true
 			ids = append(ids, "'"+cs.id+"'")
@@ -334,7 +335,7 @@ func (src *sqlPromSource) loadCustom(ctx context.Context, t promTarget, ms []lab
 		return rs
 	}
 	if t.part == "bucket" {
-		rows, err := src.query(ctx, `SELECT `+tcol+` AS t, series, service, instance, buckets FROM metrics WHERE `+where+` AND buckets IS NOT NULL ORDER BY 1`, args...)
+		rows, err := src.query(ctx, `SELECT `+tcol+` AS t, series, service, instance, buckets, environment FROM metrics WHERE `+where+` AND buckets IS NOT NULL ORDER BY 1`, args...)
 		if err != nil {
 			return nil, err
 		}
@@ -345,7 +346,7 @@ func (src *sqlPromSource) loadCustom(ctx context.Context, t promTarget, ms []lab
 		cells := map[cellKey]map[float64]float64{}
 		var cellOrder []cellKey
 		for _, row := range rows {
-			key := toString(row[1]) + "\n" + toString(row[2]) + "\n" + toString(row[3])
+			key := toString(row[1]) + "\n" + toString(row[2]) + "\n" + toString(row[3]) + "\n" + toString(row[5])
 			if byKey[key] == nil {
 				continue
 			}
@@ -386,13 +387,13 @@ func (src *sqlPromSource) loadCustom(ctx context.Context, t promTarget, ms []lab
 			}
 		}
 	} else {
-		rows, err := src.query(ctx, `SELECT `+tcol+` AS t, series, service, instance, SUM(value), COUNT(*), MIN(value), MAX(value), SUM(sum), SUM(count), MIN(min), MAX(max)
-FROM metrics WHERE `+where+` GROUP BY 1, 2, 3, 4 ORDER BY 1`, args...)
+		rows, err := src.query(ctx, `SELECT `+tcol+` AS t, series, service, instance, SUM(value), COUNT(*), MIN(value), MAX(value), SUM(sum), SUM(count), MIN(min), MAX(max), environment
+FROM metrics WHERE `+where+` GROUP BY 1, 2, 3, 4, 13 ORDER BY 1`, args...)
 		if err != nil {
 			return nil, err
 		}
 		for _, row := range rows {
-			key := toString(row[1]) + "\n" + toString(row[2]) + "\n" + toString(row[3])
+			key := toString(row[1]) + "\n" + toString(row[2]) + "\n" + toString(row[3]) + "\n" + toString(row[12])
 			cs := byKey[key]
 			if cs == nil {
 				continue

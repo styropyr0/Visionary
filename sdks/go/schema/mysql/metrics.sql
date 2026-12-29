@@ -2,6 +2,7 @@ CREATE TABLE IF NOT EXISTS metrics (
     id          BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
     created_at  VARCHAR(32) NOT NULL,
     service     VARCHAR(255),
+    environment VARCHAR(64),
     instance    VARCHAR(255),
     name        VARCHAR(255) NOT NULL,
     kind        VARCHAR(16) NOT NULL,

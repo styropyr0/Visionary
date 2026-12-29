@@ -31,7 +31,7 @@ import (
 //	/time(d|o)ut/  file:/x/    a regular expression (not on Cloudflare D1)
 
 var logColumns = map[string]string{
-	"id": "id", "service": "service", "source": "source", "host": "host", "container": "container",
+	"id": "id", "service": "service", "environment": "environment", "env": "environment", "source": "source", "host": "host", "container": "container",
 	"logger": "logger", "instance": "instance", "version": "version", "release": "version",
 	"request_id": "request_id", "request": "request_id", "trace_id": "trace_id", "trace": "trace_id",
 	"span_id": "span_id", "span": "span_id", "user_id": "user_id", "user": "user_id",

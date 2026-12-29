@@ -2,6 +2,7 @@ package visionary
 
 import (
 	"context"
+	"errors"
 	"strings"
 )
 
@@ -47,6 +48,7 @@ var AddedSystemColumns = []Column{
 	{"proc_write_kbps", "real"},
 	{"proc_max_fds", "int"},
 	{"service", "text"},
+	{"environment", "text"},
 	{"version", "text"},
 	{"sdk", "text"},
 	{"runtime", "text"},
@@ -106,12 +108,13 @@ var AddedSystemColumns = []Column{
 }
 
 // AddedRequestColumns are api_logs columns beyond the original set, in insert
-// order after the original columns: the service and release (version) that
-// served the request, how many database and outbound HTTP calls it made and
+// order after the original columns: the service, environment and release
+// (version) that served the request, how many database and outbound HTTP calls it made and
 // how long they took in total, the account a sign-in tried (LoginAttempt),
 // and the request's place in a distributed trace (it is the server span)
 var AddedRequestColumns = []Column{
 	{"service", "text"},
+	{"environment", "text"},
 	{"version", "text"},
 	{"db_count", "int"},
 	{"db_ms", "real"},
@@ -125,9 +128,24 @@ var AddedRequestColumns = []Column{
 
 // AddedSpanColumns are spans columns beyond the original set, in insert order
 var AddedSpanColumns = []Column{
+	{"environment", "text"},
 	{"trace_id", "text"},
 	{"span_id", "text"},
 	{"parent_span_id", "text"},
+}
+
+// AddedColumns are the columns the other tables gained after their first
+// release. profiles and rate_limit_events are the server's tables: the SDK
+// only adds to them once they exist.
+var AddedColumns = map[string][]Column{
+	"errors":            {{"environment", "text"}},
+	"releases":          {{"environment", "text"}},
+	"app_packages":      {{"environment", "text"}},
+	"app_logs":          {{"environment", "text"}},
+	"metrics":           {{"environment", "text"}},
+	"job_runs":          {{"environment", "text"}},
+	"profiles":          {{"environment", "text"}},
+	"rate_limit_events": {{"environment", "text"}},
 }
 
 // MySQL has no IF NOT EXISTS here, so an existing index is error 1061, which callers ignore
@@ -179,7 +197,11 @@ func (d Dialect) MissingColumns(table string, added []Column, existing []string)
 	var out []string
 	for _, c := range added {
 		if !have[c.Name] {
-			out = append(out, "ALTER TABLE "+table+" ADD COLUMN "+c.Name+" "+d.SQLType(c.Kind))
+			typ := d.SQLType(c.Kind)
+			if c.Name == "environment" && d == MySQL {
+				typ = "VARCHAR(64)" // as in the schema files
+			}
+			out = append(out, "ALTER TABLE "+table+" ADD COLUMN "+c.Name+" "+typ)
 		}
 	}
 	return out
@@ -210,11 +232,23 @@ func migrateSpans(ctx context.Context, s store) error {
 	return s.execScript(ctx, s.dialect().TraceIndex("spans"))
 }
 
+// migrateAdded adds the AddedColumns of each table that exists.
+func migrateAdded(ctx context.Context, s store, tables ...string) error {
+	var errs []error
+	for _, t := range tables {
+		errs = append(errs, migrate(ctx, s, t, AddedColumns[t]))
+	}
+	return errors.Join(errs...)
+}
+
 func migrate(ctx context.Context, s store, table string, added []Column) error {
 	d := s.dialect()
 	existing, err := s.columns(ctx, d.ColumnsQuery(table))
 	if err != nil {
 		return err
+	}
+	if len(existing) == 0 {
+		return nil // no such table yet
 	}
 	for _, stmt := range d.MissingColumns(table, added, existing) {
 		if err := s.execScript(ctx, stmt); err != nil && !IsDuplicateColumn(err) {

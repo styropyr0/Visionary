@@ -198,6 +198,7 @@ final class MetricsWriter implements VisionaryWriterStats.Source {
         return new Object[] {
             Values.timestamp(r.at()),
             origin.service(),
+            origin.environment(),
             origin.instance(),
             r.name(),
             r.kind(),

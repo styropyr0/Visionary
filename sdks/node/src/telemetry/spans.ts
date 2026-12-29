@@ -147,7 +147,7 @@ export function startSpan(init: SpanInit): ActiveSpan | undefined {
 
 /** The span rows of a finished request, in start order, as typed values for
  * the spans table. */
-export function spanValues(row: SpanRow, requestId: string | null, service: string, instance: string): Value[] {
+export function spanValues(row: SpanRow, requestId: string | null, service: string, environment: string, instance: string): Value[] {
   return [
     row.createdAt,
     requestId,
@@ -162,7 +162,9 @@ export function spanValues(row: SpanRow, requestId: string | null, service: stri
     row.status,
     row.error || null,
     row.rowCount,
+    environment,
     row.traceId || null,
+
     row.spanId || null,
     row.parentSpanId || null,
   ];

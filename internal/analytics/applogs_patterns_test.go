@@ -29,7 +29,7 @@ func TestTemplateOf(t *testing.T) {
 			t.Errorf("%q:\n got %q\nwant %q", in, got, want)
 		}
 	}
-	if patternID("api", "x") == patternID("web", "x") || len(patternID("api", "x")) != 16 {
+	if patternID("api", "", "x") == patternID("web", "", "x") || len(patternID("api", "", "x")) != 16 || patternID("api", "stage", "x") == patternID("api", "", "x") {
 		t.Fatal("pattern ids")
 	}
 }

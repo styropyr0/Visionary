@@ -30,7 +30,7 @@ func clientLogLines(rows []clientRow) (rest []clientRow, lines []*logLine) {
 		}
 		at, _ := time.Parse(tsLayout, r.CreatedAt)
 		l := &logLine{
-			at: at, service: r.App, version: fallback(r.Version, r.AppVersion), source: clientSource(r.App),
+			at: at, service: r.App, env: r.Environment, version: fallback(r.Version, r.AppVersion), source: clientSource(r.App),
 			sev: logrules.ParseLevel(r.Name), message: r.Message, sessionID: r.SessionID, userID: r.UserID,
 			attrs: map[string]any{},
 		}

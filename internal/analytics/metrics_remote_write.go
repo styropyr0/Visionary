@@ -19,7 +19,8 @@ import (
 const remoteWriteMaxDecoded = 32 << 20
 
 func (s *Server) handleRemoteWrite(w http.ResponseWriter, r *http.Request) {
-	if !s.ingestKeyValid(logIngestKey(r), "server") {
+	key, ok := s.ingestKeyFor(logIngestKey(r), "server")
+	if !ok {
 		writeError(w, http.StatusUnauthorized, "missing or invalid ingest key")
 		return
 	}
@@ -66,7 +67,11 @@ func (s *Server) handleRemoteWrite(w http.ResponseWriter, r *http.Request) {
 	mi := s.metricIngest()
 	mi.noteTypes(meta)
 	rows := &otlpRows{}
+	env := s.ingestEnvironment(key, r.URL.Query().Get("environment"))
 	for _, p := range mi.promPoints(series) {
+		if p.env == "" {
+			p.env = env
+		}
 		mi.add(rows, p)
 	}
 	if err := o.write(r.Context(), rows); err != nil {
@@ -228,19 +233,20 @@ func (mi *metricIngest) promPoints(series []promSeries) []metricPoint {
 	hists := map[histKey]*hist{}
 	var order []histKey
 	base := func(labels map[string]string, ms int64) (metricPoint, string) {
+		env := normEnvironment(labels["environment"])
 		rest := make(map[string]string, len(labels))
 		for k, v := range labels {
-			if k != "__name__" && k != "job" && k != "instance" {
+			if k != "__name__" && k != "job" && k != "instance" && (k != "environment" || env == "") {
 				rest[k] = v
 			}
 		}
-		return metricPoint{at: time.UnixMilli(ms), service: labels["job"], instance: labels["instance"], labels: rest}, labels["__name__"]
+		return metricPoint{at: time.UnixMilli(ms), service: labels["job"], env: env, instance: labels["instance"], labels: rest}, labels["__name__"]
 	}
 	histOf := func(family string, labels map[string]string, ms int64, create bool) *hist {
 		p, _ := base(labels, ms)
 		delete(p.labels, "le")
 		lt, _ := canonicalLabels(p.labels)
-		k := histKey{family, p.service + "\n" + p.instance + "\n" + lt, ms}
+		k := histKey{family, p.service + "\n" + p.env + "\n" + p.instance + "\n" + lt, ms}
 		h := hists[k]
 		if h == nil && create {
 			p.name, p.kind, p.cumulative = family, "histogram", true

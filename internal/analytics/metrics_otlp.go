@@ -10,7 +10,7 @@ import (
 
 func (s *Server) otlpCustomMetric(out *otlpRows, res *otlpResource, m *metricspb.Metric) int64 {
 	mi := s.metricIngest()
-	base := metricPoint{service: res.service, instance: res.instance, name: m.GetName(), unit: m.GetUnit()}
+	base := metricPoint{service: res.service, env: res.environment, instance: res.instance, name: m.GetName(), unit: m.GetUnit()}
 	var rejected int64
 	point := func(ts, start uint64, attrs []*commonpb.KeyValue) (metricPoint, bool) {
 		if ts == 0 {

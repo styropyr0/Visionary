@@ -2,6 +2,7 @@ CREATE TABLE IF NOT EXISTS app_logs (
     id          BIGSERIAL PRIMARY KEY,
     created_at  TEXT NOT NULL,
     service     TEXT,
+    environment TEXT,
     instance    TEXT,
     version     TEXT,
     source      TEXT NOT NULL,

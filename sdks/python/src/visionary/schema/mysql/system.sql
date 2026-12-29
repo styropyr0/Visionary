@@ -68,6 +68,7 @@ CREATE TABLE IF NOT EXISTS system_metrics (
     proc_write_kbps    DOUBLE,
     proc_max_fds       BIGINT,
     service            VARCHAR(255),
+    environment        VARCHAR(64),
     version            VARCHAR(255),
     sdk                VARCHAR(255),
     runtime            VARCHAR(255),

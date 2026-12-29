@@ -61,7 +61,7 @@ func (c *needsCache) drop() {
 
 func (s *Server) handleSecurityNeeds(w http.ResponseWriter, r *http.Request) {
 	c := s.needsCache()
-	key := scopeFrom(r.Context()).key()
+	key := filterKey(r.Context())
 	c.mu.Lock()
 	e, ok := c.m[key]
 	run := key + "#" + strconv.Itoa(c.gen)

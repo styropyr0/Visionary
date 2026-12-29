@@ -6,6 +6,7 @@ import Foundation
 public enum Visionary {
     private static let lock = NSLock()
     private static var _client: Client?
+    private static var warned = false
 
     static var client: Client? {
         lock.lock()
@@ -20,6 +21,17 @@ public enum Visionary {
             lock.unlock()
             return
         }
+        guard let environment = VisionaryConfig.normalizeEnvironment(config.environment) else {
+            let first = !warned
+            warned = true
+            lock.unlock()
+            if first {
+                print("[Visionary] VisionaryConfig.environment is missing or invalid, so nothing is sent. Set it to where this build runs, e.g. \"production\" or \"stage\" (letters, digits, '.', '_' and '-', up to 63 characters)")
+            }
+            return
+        }
+        var config = config
+        config.environment = environment
         let client = Client(config: config)
         _client = client
         lock.unlock()

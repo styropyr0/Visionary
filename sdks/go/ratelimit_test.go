@@ -46,7 +46,7 @@ func (s *rlStore) batch(ctx context.Context, stmts []stmt) error {
 func rlAgent(t *testing.T, st *rlStore) *Agent {
 	t.Helper()
 	cfg := Config{Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Service: "api"}
-	a := &Agent{cfg: cfg, db: st, ident: identity{service: "api", instance: "i-1"}, rl: newLimiter(cfg)}
+	a := &Agent{cfg: cfg, db: st, ident: identity{service: "api", environment: "stage", instance: "i-1"}, rl: newLimiter(cfg)}
 	a.rlStop, a.rlDone = make(chan struct{}), make(chan struct{})
 	go a.rateLimitLoop(context.Background())
 	deadline := time.Now().Add(2 * time.Second)
@@ -101,8 +101,8 @@ func TestMiddlewareEnforcesRateLimits(t *testing.T) {
 		t.Fatalf("written %+v", st.written)
 	}
 	args := st.written[0].args
-	if args[1] != "api" || args[2] != "i-1" || args[3] != "r1" || args[5] != "limited" || args[12] != int64(1) {
-		t.Fatalf("row %v", args[:13])
+	if args[1] != "api" || args[2] != "stage" || args[3] != "i-1" || args[4] != "r1" || args[6] != "limited" || args[13] != int64(1) {
+		t.Fatalf("row %v", args[:14])
 	}
 }
 

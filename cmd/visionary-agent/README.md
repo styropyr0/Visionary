@@ -62,8 +62,17 @@ On the machine to watch, with your server's URL and a **server** ingest key
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/styropyr0/Visionary/main/deploy/agent/install.sh \
-  | sudo VISIONARY_URL=https://visionary.example.com VISIONARY_KEY=<server key> sh
+  | sudo VISIONARY_URL=https://visionary.example.com VISIONARY_KEY=<server key> VISIONARY_ENVIRONMENT=production sh
 ```
+
+`VISIONARY_ENVIRONMENT` (`-environment`) is required: where this machine
+runs, such as `production` or `stage`. It is sent with every report and with
+the logs the agent ships, and it is what the environment switcher in the
+dashboard filters machines, containers and databases by. Use up to 63
+lowercase letters, digits, dots, dashes or underscores. Without it the agent
+says what to set and exits; a reinstall keeps the value already in
+`/etc/visionary-agent.env`. An agent run as an uptime location
+(`VISIONARY_AGENT_LOCATION`) needs none.
 
 The installer downloads `visionary-agent-linux-amd64` or `-arm64` from the
 latest GitHub Release. Its settings are in
@@ -232,6 +241,7 @@ docker run -d --name visionary-agent --restart unless-stopped \
   -v visionary-agent:/var/lib/visionary-agent \
   -e HOST_ROOT=/host -e HOST_PROC=/host/proc -e HOST_SYS=/host/sys -e HOST_ETC=/host/etc \
   -e VISIONARY_URL=https://visionary.example.com -e VISIONARY_KEY=<server key> \
+  -e VISIONARY_ENVIRONMENT=production \
   ghcr.io/styropyr0/visionary-agent
 ```
 

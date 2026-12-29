@@ -2,6 +2,7 @@ CREATE TABLE IF NOT EXISTS metrics (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     created_at  TEXT NOT NULL,
     service     TEXT,
+    environment TEXT,
     instance    TEXT,
     name        TEXT NOT NULL,
     kind        TEXT NOT NULL,

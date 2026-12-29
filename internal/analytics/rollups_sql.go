@@ -224,6 +224,7 @@ func requestsTable(rule apdexRule, routes []string) rollupTable {
 		source: "api_logs",
 		keys: []rollupKey{
 			{"service", colText, 64, "COALESCE(service, '')"},
+			{"environment", colText, 64, "COALESCE(environment, '')"},
 			{"route", colText, 255, routeCap(routes)},
 			{"method", colText, 16, "method"},
 			{"status", colInt, 0, "status"},
@@ -241,7 +242,7 @@ func systemTable() rollupTable {
 	return rollupTable{
 		name:   "rollup_system",
 		source: "system_metrics",
-		keys:   []rollupKey{{"instance", colText, 128, "instance"}},
+		keys:   []rollupKey{{"environment", colText, 64, "COALESCE(environment, '')"}, {"instance", colText, 128, "instance"}},
 		cols:   systemCols(),
 	}
 }

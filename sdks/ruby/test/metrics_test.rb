@@ -10,7 +10,7 @@ require "sqlite3"
 class MetricsTest < Minitest::Test
   M = Visionary::Metrics
 
-  # Row positions after created_at, service and instance
+  # Row positions after created_at, service, environment and instance
   NAME = 0
   KIND = 1
   LABELS = 3
@@ -134,6 +134,7 @@ class MetricsTest < Minitest::Test
       cfg = Visionary::Config.new.tap do |c|
         c.database_url = "sqlite://#{dir}/m.db"
         c.service = "shop"
+        c.environment = "Production"
         c.instance = "i-1"
         c.log_requests = c.system_metrics = c.spans = c.errors = c.logs = c.profile = false
         c.metrics_interval = 60
@@ -143,10 +144,11 @@ class MetricsTest < Minitest::Test
       Visionary.histogram("checkout_ms").observe(12)
       agent.close(10)
       db = SQLite3::Database.new("#{dir}/m.db")
-      got = db.execute("SELECT service, instance, name, kind, labels, series, value, count, buckets FROM metrics ORDER BY kind")
-      assert_equal ["shop", "i-1", "orders_placed", "counter", '{"region":"eu"}', "da4f5c6244c4f3e4", 2.0, nil, nil], got[0]
-      assert_equal "histogram", got[1][3]
-      assert_equal 1, got[1][7]
+      got = db.execute("SELECT service, environment, instance, name, kind, labels, series, value, count, buckets FROM metrics ORDER BY kind")
+      assert_equal ["shop", "production", "i-1", "orders_placed", "counter", '{"region":"eu"}', "da4f5c6244c4f3e4", 2.0,
+                    nil, nil], got[0]
+      assert_equal "histogram", got[1][4]
+      assert_equal 1, got[1][8]
       db.close
     end
   end
@@ -155,6 +157,7 @@ class MetricsTest < Minitest::Test
     Dir.mktmpdir do |dir|
       cfg = Visionary::Config.new.tap do |c|
         c.database_url = "sqlite://#{dir}/m.db"
+        c.environment = "production"
         c.log_requests = c.system_metrics = c.spans = c.errors = c.logs = c.profile = false
       end
       Visionary::Agent.new(cfg).start.close(10)

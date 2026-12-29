@@ -34,7 +34,7 @@ class SystemTest {
     void settingTurnsSamplingOffAndBackOn() {
         SettingsStore store = new SettingsStore();
         store.error = new Exception("no such table: visionary_settings");
-        SystemSampler s = new SystemSampler(store, new Origin("api", null, "i", "Java 17", null),
+        SystemSampler s = new SystemSampler(store, new Origin("api", "production", null, "i", "Java 17", null),
                 Duration.ofSeconds(15), new HttpCounters(), null);
 
         s.readSwitch();

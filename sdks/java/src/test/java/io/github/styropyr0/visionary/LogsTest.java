@@ -522,7 +522,7 @@ class LogsTest {
 
     @Test
     void rowMatchesTheInsert() {
-        Origin origin = new Origin("api", "v2", "i-1", "OpenJDK 21", null);
+        Origin origin = new Origin("api", "production", "v2", "i-1", "OpenJDK 21", null);
         LogWriter w = new LogWriter(null, origin, LogRules.secretKeys(List.of()), null);
         LogRecord r = new LogRecord(Instant.parse("2026-10-28T09:30:12.345Z"), LogRules.WARN, "com.example.Orders",
                 "hi password=hunter2");
@@ -533,7 +533,7 @@ class LogsTest {
         r.fileName = "Orders.java";
         r.line = 3;
         Object[] row = w.row(r);
-        assertEquals(21, Table.APP_LOGS.columns.size());
+        assertEquals(22, Table.APP_LOGS.columns.size());
         assertEquals(Table.APP_LOGS.columns.size(), row.length);
         assertEquals(Table.APP_LOGS.columns.size(), Table.APP_LOGS.insertSql("?").chars().filter(c -> c == '?').count());
         for (int i = 0; i < row.length; i++) {
@@ -552,6 +552,8 @@ class LogsTest {
             byColumn.put(Table.APP_LOGS.columns.get(i), row[i]);
         }
         assertEquals("2026-10-28T09:30:12.345Z", byColumn.get("created_at"));
+        assertEquals("api", byColumn.get("service"));
+        assertEquals("production", byColumn.get("environment"));
         assertEquals("java", byColumn.get("source"));
         assertEquals("warn", byColumn.get("level"));
         assertEquals(4L, byColumn.get("severity"));
@@ -567,7 +569,7 @@ class LogsTest {
 
     @Test
     void longMessagesAreCut() {
-        LogWriter w = new LogWriter(null, new Origin(null, null, "i", "r", null), Set.of(), null);
+        LogWriter w = new LogWriter(null, new Origin(null, "production", null, "i", "r", null), Set.of(), null);
         Object[] row = w.row(new LogRecord(Instant.now(), LogRules.INFO, null, "é".repeat(LogRules.MAX_MESSAGE)));
         String message = (String) row[Table.APP_LOGS.indexOf("message")];
         assertTrue(LogRules.bytes(message) <= LogRules.MAX_MESSAGE);

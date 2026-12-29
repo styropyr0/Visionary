@@ -51,6 +51,7 @@ export interface HeldLogs {
 
 export interface LogIdentity {
   service: string;
+  environment: string;
   instance: string;
   version: string;
 }
@@ -84,6 +85,8 @@ export function logValues(r: LogRecord, ident: LogIdentity, secrets: Set<string>
   return [
     formatTs(r.at),
     orNull(ident.service),
+    ident.environment,
+
     orNull(ident.instance),
     orNull(ident.version),
     "node",

@@ -52,7 +52,7 @@ public sealed class TraceTests : IDisposable
 
     private VisionaryAgent Agent()
     {
-        var o = new VisionaryOptions { DatabaseUrl = "sqlite:///" + _db.Replace('\\', '/'), SpanThresholdMs = 0 };
+        var o = new VisionaryOptions { Environment = "test", DatabaseUrl = "sqlite:///" + _db.Replace('\\', '/'), SpanThresholdMs = 0 };
         var agent = new VisionaryAgent(Options.Create(o), NullLoggerFactory.Instance);
         _owned.Add(agent);
         return agent;
@@ -206,7 +206,7 @@ public sealed class TraceTests : IDisposable
     [Fact]
     public void LogLinesTakeTheCurrentSpan()
     {
-        var o = new VisionaryOptions { DatabaseUrl = "sqlite:///" + _db.Replace('\\', '/'), LogsAdded = true };
+        var o = new VisionaryOptions { Environment = "test", DatabaseUrl = "sqlite:///" + _db.Replace('\\', '/'), LogsAdded = true };
         var agent = new VisionaryAgent(Options.Create(o), NullLoggerFactory.Instance);
         _owned.Add(agent);
         var services = new ServiceCollection();

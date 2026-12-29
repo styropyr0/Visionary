@@ -92,14 +92,14 @@ func redactSecrets(text string) (string, []string) {
 }
 
 type secretLeak struct {
-	service, where, logger, host, sample string
-	kinds                                map[string]bool
-	lines                                int64
-	ids                                  []int64
+	service, env, where, logger, host, sample string
+	kinds                                     map[string]bool
+	lines                                     int64
+	ids                                       []int64
 }
 
 // scanSecrets expects the pattern job's columns: id, created_at, service, version,
-// message, attrs, severity, code_file, code_line, size, logger, host.
+// message, attrs, severity, code_file, code_line, size, logger, host, environment.
 func (s *Server) scanSecrets(ctx context.Context, rows *db.Rows) {
 	leaks := map[string]*secretLeak{}
 	for _, r := range rows.Rows {
@@ -143,10 +143,11 @@ func (s *Server) scanSecrets(ctx context.Context, rows *db.Rows) {
 		if where == "" {
 			where = toString(r[10])
 		}
-		key := service + "\n" + where
+		env := toString(r[12])
+		key := service + "\n" + env + "\n" + where
 		l := leaks[key]
 		if l == nil {
-			l = &secretLeak{service: service, where: where, logger: toString(r[10]), host: toString(r[11]), sample: clip(newMsg, 300), kinds: map[string]bool{}}
+			l = &secretLeak{service: service, env: env, where: where, logger: toString(r[10]), host: toString(r[11]), sample: clip(newMsg, 300), kinds: map[string]bool{}}
 			leaks[key] = l
 		}
 		for _, k := range kinds {
@@ -184,7 +185,7 @@ func (s *Server) recordSecretLeak(ctx context.Context, l *secretLeak, now time.T
 	})
 	target := clip(l.where, 255)
 	res, err := s.db.Query(ctx, `SELECT id FROM security_events WHERE source = 'logs' AND kind = 'secret_in_logs' AND created_at >= ? AND `+
-		`COALESCE(service, '') = ? AND COALESCE(target, '') = ? ORDER BY id DESC LIMIT 1`, now.Add(-24*time.Hour).Format(tsLayout), l.service, target)
+		`COALESCE(service, '') = ? AND COALESCE(environment, '') = ? AND COALESCE(target, '') = ? ORDER BY id DESC LIMIT 1`, now.Add(-24*time.Hour).Format(tsLayout), l.service, l.env, target)
 	if err != nil {
 		return err
 	}
@@ -192,7 +193,7 @@ func (s *Server) recordSecretLeak(ctx context.Context, l *secretLeak, now time.T
 		return s.db.Exec(ctx, `UPDATE security_events SET count = count + ?, detail = ? WHERE id = ?`, l.lines, string(detail), res.Rows[0][0])
 	}
 	s.logger.Info("security finding", "kind", "secret_in_logs", "service", l.service, "where", l.where, "count", l.lines)
-	return s.db.Exec(ctx, `INSERT INTO security_events (created_at, source, kind, severity, host, service, actor, ip, target, detail, count)
-VALUES (?, 'logs', 'secret_in_logs', 'warning', ?, ?, NULL, NULL, ?, ?, ?)`,
-		now.Format(tsLayout), nullIfEmpty(l.host), nullIfEmpty(l.service), nullIfEmpty(target), string(detail), l.lines)
+	return s.db.Exec(ctx, `INSERT INTO security_events (created_at, source, kind, severity, host, service, environment, actor, ip, target, detail, count)
+VALUES (?, 'logs', 'secret_in_logs', 'warning', ?, ?, ?, NULL, NULL, ?, ?, ?)`,
+		now.Format(tsLayout), nullIfEmpty(l.host), nullIfEmpty(l.service), nullIfEmpty(l.env), nullIfEmpty(target), string(detail), l.lines)
 }

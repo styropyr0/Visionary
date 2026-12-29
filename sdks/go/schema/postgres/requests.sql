@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS api_logs (
     error_key               TEXT
 ,
     service                 TEXT,
+    environment             TEXT,
     version                 TEXT,
     db_count                BIGINT,
     db_ms                   DOUBLE PRECISION,

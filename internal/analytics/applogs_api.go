@@ -255,7 +255,7 @@ func (s *Server) logFieldMasked(r *http.Request, field string) bool {
 	return slices.Contains(s.maskedLogFields(r), strings.TrimPrefix(field, "attrs."))
 }
 
-var fieldColumns = []string{"level", "service", "source", "host", "container", "logger", "version", "instance", "code_file", "user_id", "request_id", "trace_id", "pattern"}
+var fieldColumns = []string{"level", "service", "environment", "source", "host", "container", "logger", "version", "instance", "code_file", "user_id", "request_id", "trace_id", "pattern"}
 
 func (s *Server) handleAppLogsFields(w http.ResponseWriter, r *http.Request) {
 	ls, err := s.logSearchOf(r)

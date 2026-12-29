@@ -17,7 +17,7 @@ OTEL_EXPORTER_OTLP_ENDPOINT=https://visionary.example.com
 OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf        # or http/json
 OTEL_EXPORTER_OTLP_HEADERS="authorization=Bearer <key>"   # or x-visionary-key=<key>
 OTEL_SERVICE_NAME=checkout
-OTEL_RESOURCE_ATTRIBUTES="service.version=1.4.2,service.instance.id=checkout-1"
+OTEL_RESOURCE_ATTRIBUTES="deployment.environment.name=production,service.version=1.4.2,service.instance.id=checkout-1"
 ```
 
 | Endpoint | Body |
@@ -86,6 +86,7 @@ OTEL_EXPORTER_OTLP_HEADERS="authorization=Bearer <key>"   # or x-visionary-key=<
 | Visionary | Resource attribute |
 |---|---|
 | `service` | `service.name` |
+| `environment` | `deployment.environment.name`, else `deployment.environment`, lowercased; else the API key's environment, else *Default environment* in Settings → Server → Ingest, else none. A name that is not 1 to 63 of `a-z 0-9 . _ -` starting with a letter or digit counts as missing |
 | `version` | `service.version` |
 | `instance` | `service.instance.id`, else `host.name`, else `host.id`, else the service name |
 | `runtime` (errors, releases) | `process.runtime.name` + `process.runtime.version` |
@@ -112,7 +113,7 @@ parent) of `INTERNAL`/unspecified kind with `http.request.method` or
 | `request_headers` | `http.request.header.*` attributes as a JSON object; `Authorization`, `Cookie`, `Set-Cookie`, `X-Api-Key`, `X-Auth-Token`, `X-Visionary-Key` redacted |
 | `request_content_type`, `response_content_type` | `http.request.header.content-type`, `http.response.header.content-type` |
 | `request_size`, `response_size` | `http.request.body.size` / `http.request_content_length`; `http.response.body.size` / `http.response_content_length`; else 0 |
-| `service`, `version` | resource |
+| `service`, `environment`, `version` | resource |
 | `db_count`, `db_ms`, `http_count`, `http_ms` | the request's `db` and `http` spans (below), counted and summed; 0 when there were none, NULL when *Keep OpenTelemetry spans* is off |
 | `trace_id`, `span_id`, `parent_span_id` | the span's trace id, span id and parent span id (hex); `parent_span_id` NULL for a root span |
 

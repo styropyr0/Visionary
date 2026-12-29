@@ -104,6 +104,7 @@ test("rows land in SQLite with NULLs intact", { skip: !nodeSqlite?.DatabaseSync 
   const agent = new Agent({
     db,
     service: "shop",
+    environment: "production",
     instance: "i-1",
     logRequests: false,
     systemMetrics: false,
@@ -117,7 +118,7 @@ test("rows land in SQLite with NULLs intact", { skip: !nodeSqlite?.DatabaseSync 
   const writer = (agent as unknown as { writer: Writer }).writer;
   const table: Table = "spans";
   for (let i = 0; i < 1200; i++) {
-    writer.push({ table, args: [`2026-01-01T00:00:00.000Z`, `r${i}`, null, "i-1", "db", "SELECT 1", null, null, i, 1.5, "ok", null, null, null, null, null] });
+    writer.push({ table, args: [`2026-01-01T00:00:00.000Z`, `r${i}`, null, "i-1", "db", "SELECT 1", null, null, i, 1.5, "ok", null, null, "production", null, null, null] });
   }
   await agent.close(10_000);
   const [count] = db.prepare("SELECT COUNT(*) AS n, COUNT(service) AS s, SUM(offset_ms) AS o FROM spans").all();

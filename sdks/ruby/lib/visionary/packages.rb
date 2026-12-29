@@ -11,9 +11,9 @@ module Visionary
       specs.values.map { |s| [s.name.to_s, s.version.to_s] }
     end
 
-    def self.rows(gems, at, service, instance, version)
+    def self.rows(gems, at, service, environment, instance, version)
       gems.reject { |name, v| name.empty? || v.empty? }.uniq.first(MAX).map do |name, v|
-        [at, service, instance, version, "RubyGems", name, v]
+        [at, service, environment, instance, version, "RubyGems", name, v]
       end
     end
 
@@ -46,7 +46,8 @@ module Visionary
     end
 
     def report
-      rows = self.class.rows(self.class.gems, Visionary.timestamp(Time.now), @cfg.service, @instance, @cfg.version)
+      rows = self.class.rows(self.class.gems, Visionary.timestamp(Time.now), @cfg.service, @cfg.environment,
+                             @instance, @cfg.version)
       return if rows.empty?
       raise "tables not ready" unless @schemas.ensure(:telemetry)
 

@@ -31,6 +31,9 @@ export interface Options {
   /** Labels this process's rows (default: the hostname, or the service when the hostname is a container ID) */
   instance?: string;
   service?: string;
+  /** Required: where this copy runs, such as production or stage (VISIONARY_ENVIRONMENT).
+   * Without a valid one nothing is collected; see `normalizeEnvironment`. */
+  environment?: string;
   /** The release; defaults to the platform's commit variable. */
   version?: string;
   logger?: Logger;
@@ -103,6 +106,8 @@ export interface Config {
   d1: { accountId: string; databaseId: string; apiToken: string; apiBase: string };
   instance: string;
   service: string;
+  /** Normalised; empty when missing or not a valid name. */
+  environment: string;
   version: string;
   logRequests: boolean;
   pathPrefix: string;
@@ -149,6 +154,16 @@ export function defaultInstance(host: string, service: string): string {
   return service || "node-app";
 }
 
+const ENVIRONMENT_NAME = /^[a-z0-9][a-z0-9._-]{0,62}$/;
+
+/** Trims and lowercases an environment name (production, stage). Returns ""
+ * for one that is empty or not made of a-z, 0-9, dots, dashes and
+ * underscores, starting with a letter or digit, 63 at most. */
+export function normalizeEnvironment(value: string | undefined): string {
+  const v = String(value ?? "").trim().toLowerCase();
+  return ENVIRONMENT_NAME.test(v) ? v : "";
+}
+
 /** The configuration from the environment, with `opts` taking precedence. */
 export function resolveConfig(opts: Options = {}, env: Env = process.env): Config {
   const s = (key: string, def = ""): string => (env[key] ?? "").trim() || def;
@@ -164,6 +179,8 @@ export function resolveConfig(opts: Options = {}, env: Env = process.env): Confi
     },
     instance: opts.instance ?? s("VISIONARY_INSTANCE"),
     service: opts.service ?? s("VISIONARY_SERVICE"),
+    environment: normalizeEnvironment(opts.environment ?? s("VISIONARY_ENVIRONMENT")),
+
     version: opts.version ?? releaseFromEnv(env),
     logRequests: opts.logRequests ?? parseBool(s("VISIONARY_LOG_REQUESTS"), true),
     pathPrefix: opts.pathPrefix ?? s("VISIONARY_LOG_PATH_PREFIX"),

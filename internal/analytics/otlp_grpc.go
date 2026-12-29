@@ -70,7 +70,7 @@ func (s *Server) otlpGRPCExport(sig otlpSignal) grpc.MethodHandler {
 			}
 			return ""
 		})
-		o, release, err := s.otlpAdmit(key)
+		o, env, release, err := s.otlpAdmit(key)
 		switch {
 		case errors.Is(err, errOTLPKey):
 			return nil, status.Error(codes.Unauthenticated, err.Error())
@@ -83,7 +83,7 @@ func (s *Server) otlpGRPCExport(sig otlpSignal) grpc.MethodHandler {
 			return nil, status.Error(codes.InvalidArgument, err.Error())
 		}
 
-		rejected, err := s.otlpIngest(ctx, o, sig, func(m proto.Message) error { return otlpUnmarshal(body, m) })
+		rejected, err := s.otlpIngest(withIngestEnv(ctx, env), o, sig, func(m proto.Message) error { return otlpUnmarshal(body, m) })
 		switch {
 		case errors.Is(err, errOTLPBadData):
 			return nil, status.Error(codes.InvalidArgument, "the body is not a valid OTLP export")

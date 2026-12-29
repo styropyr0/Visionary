@@ -24,8 +24,8 @@ module Visionary
   end
 
   # Runs request logging, telemetry and system metrics for one process. With
-  # no database configured it logs one warning and every call is a no-op; it
-  # never raises into the app once built.
+  # no database or no environment configured it logs one warning and every
+  # call is a no-op; it never raises into the app once built.
   class Agent
     attr_reader :config, :http, :telemetry, :logger, :instance, :logs
 
@@ -65,7 +65,7 @@ module Visionary
       @metrics = Metrics::Recorder.new(cfg, @instance, @store, @schemas, @logger) if cfg.metrics
       if cfg.rate_limit
         limiter = RateLimit::Limiter.new(cfg.service, redact_headers: cfg.redact_headers)
-        @rate_limit = RateLimit::Poller.new(limiter, @store, cfg, @instance, @logger)
+        @rate_limit = RateLimit::Poller.new(limiter, @store, cfg, @instance, @logger, schemas: @schemas)
       end
       @packages = Packages.new(cfg, @instance, @store, @schemas, @logger) if cfg.packages
       if cfg.system_metrics && cfg.system_interval.to_f.positive?
@@ -184,11 +184,21 @@ module Visionary
 
     private
 
+    # The database first: with neither set, only that is reported.
     def open_store(cfg)
       store = Store.open(cfg)
       unless store
         @logger.warn("visionary: no database configured (set VISIONARY_DATABASE_URL or D1_*); collection is off")
+        return nil
       end
+      unless (environment = Config.normalize_environment(cfg.environment))
+        store.close
+        @logger.warn("visionary: no environment set (set VISIONARY_ENVIRONMENT or config.environment, for example " \
+                     "production or stage: lowercase letters, digits, dots, dashes and underscores, 63 characters " \
+                     "at most); collection is off")
+        return nil
+      end
+      cfg.environment = environment
       store
     rescue StandardError => e
       @logger.warn("#{e.message}; collection is off")
@@ -207,8 +217,8 @@ module Visionary
     # One deploy marker per process start when the release is known.
     def release
       return unless @writer && @config.version
-      @writer.enqueue([:release, [Visionary.timestamp(Time.now), @config.service, @instance, @config.version,
-                                  "ruby", VERSION, Telemetry.runtime]])
+      @writer.enqueue([:release, [Visionary.timestamp(Time.now), @config.service, @config.environment, @instance,
+                                  @config.version, "ruby", VERSION, Telemetry.runtime]])
     end
 
     def framework_route(env)

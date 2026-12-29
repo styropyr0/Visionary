@@ -42,7 +42,7 @@ public sealed class LogsTests : IDisposable
 
     private (VisionaryAgent Agent, ILoggerFactory Loggers) Setup(params string[][] rows)
     {
-        var o = new VisionaryOptions { DatabaseUrl = "sqlite:///" + _db.Replace('\\', '/'), Service = "api", LogsAdded = true };
+        var o = new VisionaryOptions { Environment = "test", DatabaseUrl = "sqlite:///" + _db.Replace('\\', '/'), Service = "api", LogsAdded = true };
         var agent = new VisionaryAgent(Options.Create(o), NullLoggerFactory.Instance);
         _owned.Add(agent);
         Assert.NotNull(agent.Logs);
@@ -282,7 +282,7 @@ public sealed class LogsTests : IDisposable
     [Fact]
     public void OtherProvidersKeepTheirLevels()
     {
-        var o = new VisionaryOptions { DatabaseUrl = "sqlite:///" + _db.Replace('\\', '/'), LogsAdded = true };
+        var o = new VisionaryOptions { Environment = "test", DatabaseUrl = "sqlite:///" + _db.Replace('\\', '/'), LogsAdded = true };
         var agent = new VisionaryAgent(Options.Create(o), NullLoggerFactory.Instance);
         _owned.Add(agent);
         var other = new ListProvider();
@@ -586,17 +586,18 @@ public sealed class LogsTests : IDisposable
         object?[] row = p;
         Assert.Equal("2026-10-28T09:30:12.345Z", row[0]);
         Assert.Equal("api", row[1]);
-        Assert.Equal("dotnet", row[4]);
-        Assert.Null(row[6]);
-        Assert.Equal("warn", row[7]);
-        Assert.Equal((long)Severity.Warn, row[8]);
-        Assert.Equal("App", row[9]);
-        Assert.Equal("hi password=[REDACTED]", row[10]);
-        Assert.Equal("{\"a\":1}", row[11]);
-        Assert.Equal("req-1", row[12]);
-        Assert.Null(row[17]);
+        Assert.Equal("test", row[2]);
+        Assert.Equal("dotnet", row[5]);
+        Assert.Null(row[7]);
+        Assert.Equal("warn", row[8]);
+        Assert.Equal((long)Severity.Warn, row[9]);
+        Assert.Equal("App", row[10]);
+        Assert.Equal("hi password=[REDACTED]", row[11]);
+        Assert.Equal("{\"a\":1}", row[12]);
+        Assert.Equal("req-1", row[13]);
         Assert.Null(row[18]);
-        Assert.Equal((long)("hi password=[REDACTED]".Length + "{\"a\":1}".Length), row[20]);
+        Assert.Null(row[19]);
+        Assert.Equal((long)("hi password=[REDACTED]".Length + "{\"a\":1}".Length), row[21]);
     }
 
     [Fact]
@@ -627,7 +628,7 @@ public sealed class LogsTests : IDisposable
         }).Build());
         Assert.False(o.Logs);
         Assert.Equal("debug", o.LogLevel);
-        var agent = new VisionaryAgent(Options.Create(new VisionaryOptions { DatabaseUrl = "sqlite:///" + _db.Replace('\\', '/'), Logs = false, LogsAdded = true }),
+        var agent = new VisionaryAgent(Options.Create(new VisionaryOptions { Environment = "test", DatabaseUrl = "sqlite:///" + _db.Replace('\\', '/'), Logs = false, LogsAdded = true }),
             NullLoggerFactory.Instance);
         _owned.Add(agent);
         Assert.Null(agent.Logs);

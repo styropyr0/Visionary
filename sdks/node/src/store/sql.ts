@@ -36,6 +36,7 @@ export const ADDED_SYSTEM_COLUMNS: [string, Kind][] = [
   ["proc_write_kbps", "real"],
   ["proc_max_fds", "int"],
   ["service", "text"],
+  ["environment", "text"],
   ["version", "text"],
   ["sdk", "text"],
   ["runtime", "text"],
@@ -78,6 +79,7 @@ export const ADDED_SYSTEM_COLUMNS: [string, Kind][] = [
 
 export const ADDED_REQUEST_COLUMNS: [string, Kind][] = [
   ["service", "text"],
+  ["environment", "text"],
   ["version", "text"],
   ["db_count", "int"],
   ["db_ms", "real"],
@@ -90,10 +92,23 @@ export const ADDED_REQUEST_COLUMNS: [string, Kind][] = [
 ];
 
 export const ADDED_SPAN_COLUMNS: [string, Kind][] = [
+  ["environment", "text"],
   ["trace_id", "text"],
   ["span_id", "text"],
   ["parent_span_id", "text"],
 ];
+
+/** What the other tables gained. The server creates rate_limit_events: the
+ * SDK only adds to it once it exists. */
+export const ADDED_COLUMNS: Partial<Record<Table, [string, Kind][]>> = {
+  errors: [["environment", "text"]],
+  releases: [["environment", "text"]],
+  app_packages: [["environment", "text"]],
+  profiles: [["environment", "text"]],
+  app_logs: [["environment", "text"]],
+  metrics: [["environment", "text"]],
+  rate_limit_events: [["environment", "text"]],
+};
 
 export const REQUEST_COLUMNS = [
   "request_id", "created_at", "method", "path", "route", "query", "status", "duration_ms", "ip", "user_agent",
@@ -125,29 +140,29 @@ export const SPAN_COLUMNS = [
 ];
 
 export const ERROR_COLUMNS = [
-  "created_at", "service", "instance", "version", "request_id", "method", "route", "path", "user_id",
+  "created_at", "service", "environment", "instance", "version", "request_id", "method", "route", "path", "user_id",
   "type", "message", "stack", "fingerprint", "handled", "runtime",
 ];
 
-export const RELEASE_COLUMNS = ["created_at", "service", "instance", "version", "sdk", "sdk_version", "runtime"];
+export const RELEASE_COLUMNS = ["created_at", "service", "environment", "instance", "version", "sdk", "sdk_version", "runtime"];
 
-export const PACKAGE_COLUMNS = ["created_at", "service", "instance", "version", "ecosystem", "name", "pkg_version"];
+export const PACKAGE_COLUMNS = ["created_at", "service", "environment", "instance", "version", "ecosystem", "name", "pkg_version"];
 
-export const PROFILE_COLUMNS = ["created_at", "service", "instance", "version", "sdk", "duration_ms", "samples", "routes", "folded"];
+export const PROFILE_COLUMNS = ["created_at", "service", "environment", "instance", "version", "sdk", "duration_ms", "samples", "routes", "folded"];
 
 export const LOG_COLUMNS = [
-  "created_at", "service", "instance", "version", "source", "host", "container", "level", "severity", "logger",
+  "created_at", "service", "environment", "instance", "version", "source", "host", "container", "level", "severity", "logger",
   "message", "attrs", "request_id", "trace_id", "span_id", "user_id", "session_id", "code_file", "code_line",
   "code_func", "size",
 ];
 
 export const METRIC_COLUMNS = [
-  "created_at", "service", "instance", "name", "kind", "unit", "labels", "series", "value", "count", "sum", "min", "max", "buckets",
+  "created_at", "service", "environment", "instance", "name", "kind", "unit", "labels", "series", "value", "count", "sum", "min", "max", "buckets",
 ];
 
-/** The server creates rate_limit_events; the SDK only inserts. */
+/** The server creates rate_limit_events; the SDK only inserts (and adds environment to an older one). */
 export const RATE_LIMIT_COLUMNS = [
-  "created_at", "service", "instance", "rule_id", "rule_name", "outcome", "key_value", "ip",
+  "created_at", "service", "environment", "instance", "rule_id", "rule_name", "outcome", "key_value", "ip",
   "country", "method", "path", "user_id", "hits",
 ];
 
@@ -274,7 +289,11 @@ export function missingColumns(dialect: Dialect, table: Table, added: [string, K
   const have = new Set(existing.map((c) => c.toLowerCase()));
   return added
     .filter(([name]) => !have.has(name))
-    .map(([name, kind]) => `ALTER TABLE ${table} ADD COLUMN ${name} ${sqlType(dialect, kind)}`);
+    .map(([name, kind]) => {
+      // as in the schema files
+      const type = name === "environment" && dialect === "mysql" ? "VARCHAR(64)" : sqlType(dialect, kind);
+      return `ALTER TABLE ${table} ADD COLUMN ${name} ${type}`;
+    });
 }
 
 /** An ALTER that lost a race with another instance. */

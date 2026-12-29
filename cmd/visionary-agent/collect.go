@@ -111,16 +111,17 @@ func (a *agent) report(ctx context.Context, samples []agentapi.Sample) *agentapi
 	now := time.Now().UTC()
 	inv, runtimeDesc := a.inventory()
 	rep := &agentapi.Report{
-		Host:      a.cfg.host,
-		Service:   a.cfg.service,
-		At:        now.Format(time.RFC3339Nano),
-		ReportS:   a.cfg.report.Seconds(),
-		Runtime:   runtimeDesc,
-		Inventory: inv,
-		Samples:   samples,
-		Processes: a.processes(now),
-		Mounts:    a.mounts(),
-		Units:     a.units(ctx),
+		Host:        a.cfg.host,
+		Service:     a.cfg.service,
+		Environment: a.cfg.environment,
+		At:          now.Format(time.RFC3339Nano),
+		ReportS:     a.cfg.report.Seconds(),
+		Runtime:     runtimeDesc,
+		Inventory:   inv,
+		Samples:     samples,
+		Processes:   a.processes(now),
+		Mounts:      a.mounts(),
+		Units:       a.units(ctx),
 	}
 	if a.docker != nil {
 		rep.Containers, rep.ContainerEvents = a.docker.report(ctx)

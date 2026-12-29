@@ -37,6 +37,7 @@ record VisionaryConfig(
         Duration systemInterval,
         int systemRetentionDays,
         String service,
+        String environment,
         String release,
         boolean spans,
         double spanThresholdMs,
@@ -79,6 +80,7 @@ record VisionaryConfig(
                 r.duration("VISIONARY_SYSTEM_INTERVAL", Duration.ofSeconds(15)),
                 r.nonNegativeInt("VISIONARY_SYSTEM_RETENTION_DAYS", 0),
                 r.string("VISIONARY_SERVICE", ""),
+                normalizeEnvironment(r.string("VISIONARY_ENVIRONMENT", "")),
                 release(r),
                 r.bool("VISIONARY_SPANS", true),
                 r.nonNegativeDouble("VISIONARY_SPAN_THRESHOLD_MS", 100),
@@ -122,6 +124,19 @@ record VisionaryConfig(
     /** Whether anything points at a database; without one, collection is off. */
     boolean databaseConfigured() {
         return !databaseUrl.isEmpty() || hasD1Credentials() || useAppDataSource;
+    }
+
+    private static final Pattern ENVIRONMENT_NAME = Pattern.compile("[a-z0-9][a-z0-9._-]{0,62}");
+
+    /** Trimmed and lowercased; "" for a name that is not valid, which is never repaired. */
+    static String normalizeEnvironment(String raw) {
+        String v = raw == null ? "" : raw.trim().toLowerCase(Locale.ROOT);
+        return ENVIRONMENT_NAME.matcher(v).matches() ? v : "";
+    }
+
+    /** Whether {@code VISIONARY_ENVIRONMENT} names one; without it, collection is off. */
+    boolean environmentConfigured() {
+        return !environment.isEmpty();
     }
 
     boolean systemEnabled() {

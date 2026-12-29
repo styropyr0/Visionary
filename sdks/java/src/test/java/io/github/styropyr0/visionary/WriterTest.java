@@ -37,9 +37,9 @@ class WriterTest {
 
     @Test
     void multiRowInsertSql() {
-        assertEquals("INSERT INTO releases (created_at, service, instance, version, sdk, sdk_version, runtime) VALUES "
-                + "(?, ?, ?, ?, ?, ?, ?), (?, ?, ?, ?, ?, ?, ?)", Table.RELEASES.insertRowsSql(2));
-        assertEquals(30_000 / 34, JdbcStore.rowsPerStatement(Table.API_LOGS));
+        assertEquals("INSERT INTO releases (created_at, service, environment, instance, version, sdk, sdk_version, runtime) VALUES "
+                + "(?, ?, ?, ?, ?, ?, ?, ?), (?, ?, ?, ?, ?, ?, ?, ?)", Table.RELEASES.insertRowsSql(2));
+        assertEquals(30_000 / 35, JdbcStore.rowsPerStatement(Table.API_LOGS));
     }
 
     @Test
@@ -51,7 +51,7 @@ class WriterTest {
         assertEquals(JdbcStore.BATCH_SIZE, store.batchSize());
 
         int per = JdbcStore.rowsPerStatement(Table.APP_LOGS);
-        LogWriter w = new LogWriter(null, new Origin("api", null, "i-1", "Java", null), java.util.Set.of(), null);
+        LogWriter w = new LogWriter(null, new Origin("api", "production", null, "i-1", "Java", null), java.util.Set.of(), null);
         List<Object[]> rows = new ArrayList<>();
         for (int i = 0; i < per + 10; i++) {
             rows.add(w.row(new LogRecord(Instant.now(), LogRules.INFO, null, "line " + i)));
@@ -104,7 +104,7 @@ class WriterTest {
             assertEquals(1, store.parallelWrites());
             List<Object[]> rows = new ArrayList<>();
             for (int i = 0; i < 60; i++) {
-                rows.add(new Object[] {"2026-01-01T00:00:00Z", "api", "i", null, "java", null, "Java"});
+                rows.add(new Object[] {"2026-01-01T00:00:00Z", "api", "stage", "i", null, "java", null, "Java"});
             }
             store.insert(Table.RELEASES, rows);
         } finally {
@@ -114,15 +114,15 @@ class WriterTest {
         assertEquals(50, calls.get(0).path("batch").size());
         assertEquals(10, calls.get(1).path("batch").size());
         JsonNode first = calls.get(0).path("batch").path(0);
-        assertTrue(first.path("sql").asText().endsWith("VALUES (NULLIF(?, ''), NULLIF(?, ''), NULLIF(?, ''), "
+        assertTrue(first.path("sql").asText().endsWith("VALUES (NULLIF(?, ''), NULLIF(?, ''), NULLIF(?, ''), NULLIF(?, ''), "
                 + "NULLIF(?, ''), NULLIF(?, ''), NULLIF(?, ''), NULLIF(?, ''))"));
-        assertEquals("", first.path("params").path(3).asText());
+        assertEquals("", first.path("params").path(4).asText());
     }
 
     @Test
     void parallelBatchesAndStats() throws Exception {
         BatchStore store = new BatchStore();
-        LogWriter w = new LogWriter(store, new Origin("api", null, "i-1", "Java", null), java.util.Set.of(), null);
+        LogWriter w = new LogWriter(store, new Origin("api", "production", null, "i-1", "Java", null), java.util.Set.of(), null);
         for (int i = 0; i < LogWriter.QUEUE_SIZE + 5; i++) {
             w.enqueue(new LogRecord(Instant.now(), LogRules.INFO, null, "line"));
         }

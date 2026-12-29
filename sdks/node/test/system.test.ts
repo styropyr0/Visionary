@@ -190,7 +190,7 @@ test("Settings → Server turns system metrics off and on", async () => {
   };
   const infos: string[] = [];
   const logger: Logger = { info: (m) => infos.push(m), warn() {}, error() {} };
-  const r = new Recorder({ intervalS: 15, instance: "i", service: "", version: "", diskPath: os.tmpdir() }, store, async () => true, new HttpCounters(), logger);
+  const r = new Recorder({ intervalS: 15, instance: "i", service: "", environment: "stage", version: "", diskPath: os.tmpdir() }, store, async () => true, new HttpCounters(), logger);
   r["prime"]();
 
   await r.readSwitch();

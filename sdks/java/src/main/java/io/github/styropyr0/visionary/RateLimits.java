@@ -49,6 +49,7 @@ final class RateLimits {
     private String version = "";
     private String badVersion;
     private boolean writeFailed;
+    private boolean columnsReady;
 
     RateLimits(Store store, Origin origin, List<String> redactHeaders, ObjectMapper json) {
         this.store = store;
@@ -147,12 +148,16 @@ final class RateLimits {
         }
         List<Object[]> rows = new ArrayList<>(events.size());
         for (RateLimiter.Event e : events) {
-            rows.add(new Object[] {Values.timestamp(e.createdAt), origin.service(), origin.instance(), e.ruleId,
-                    e.ruleName, e.outcome, Values.emptyToNull(e.keyValue), Values.emptyToNull(e.ip),
-                    Values.emptyToNull(e.country), Values.emptyToNull(e.method), Values.emptyToNull(e.path),
-                    Values.emptyToNull(e.userId), e.hits});
+            rows.add(new Object[] {Values.timestamp(e.createdAt), origin.service(), origin.environment(),
+                    origin.instance(), e.ruleId, e.ruleName, e.outcome, Values.emptyToNull(e.keyValue),
+                    Values.emptyToNull(e.ip), Values.emptyToNull(e.country), Values.emptyToNull(e.method),
+                    Values.emptyToNull(e.path), Values.emptyToNull(e.userId), e.hits});
         }
         try {
+            if (!columnsReady) {
+                store.createSchema(Table.RATE_LIMIT_EVENTS);
+                columnsReady = true;
+            }
             store.insert(Table.RATE_LIMIT_EVENTS, rows);
         } catch (Exception e) {
             if (!writeFailed) {

@@ -46,7 +46,7 @@ class WriterTest < Minitest::Test
 
   def span(i, target = "db")
     ["2026-01-01T00:00:00.000Z", "r#{i}", "svc", "inst", "db", "SELECT 1", target, nil, 1.0, 2.0, "ok", nil, nil,
-     nil, nil, nil]
+     "production", nil, nil, nil]
   end
 
   def test_multi_row_inserts_split_at_the_parameter_limit
@@ -54,7 +54,7 @@ class WriterTest < Minitest::Test
     w = writer(store)
     assert_equal Visionary::Writer::SQL_BATCH, w.instance_variable_get(:@batch_size)
     cols = Visionary::Schema::TABLES["spans"].size
-    w.send(:commit, Array.new(2000) { |i| [:span, span(i)] } + [[:release, %w[a b c d e f g]]])
+    w.send(:commit, Array.new(2000) { |i| [:span, span(i)] } + [[:release, %w[a b c d e f g h]]])
 
     stmts = store.batches.fetch(0)
     per = Visionary::Writer::MAX_PARAMS / cols
@@ -129,7 +129,7 @@ class WriterTest < Minitest::Test
 
   def test_multi_row_sql_and_rebind
     cols = Visionary::Schema::RELEASE_COLUMNS.join(", ")
-    assert_equal "INSERT INTO releases (#{cols}) VALUES (?, ?, ?, ?, ?, ?, ?), (?, ?, ?, ?, ?, ?, ?)",
+    assert_equal "INSERT INTO releases (#{cols}) VALUES (?, ?, ?, ?, ?, ?, ?, ?), (?, ?, ?, ?, ?, ?, ?, ?)",
                  Visionary::Schema.insert_rows_sql("releases", 2)
     assert_equal "INSERT INTO t (a, b) VALUES ($1, $2), ($3, $4)",
                  Visionary::Store.rebind("INSERT INTO t (a, b) VALUES (?, ?), (?, ?)")

@@ -53,7 +53,7 @@ func (o *otlpState) ingestTraces(ctx context.Context, rss []*tracepb.ResourceSpa
 	var spans []*otlpSpan
 	var rejected int64
 	for _, rs := range rss {
-		res := otlpResourceOf(rs.GetResource().GetAttributes())
+		res := otlpResourceOf(rs.GetResource().GetAttributes(), ingestEnvFrom(ctx))
 		for _, ss := range rs.GetScopeSpans() {
 			for _, sp := range ss.GetSpans() {
 				tid, sid := otlpHexID(sp.TraceId), otlpHexID(sp.SpanId)
@@ -438,7 +438,7 @@ func otlpRequestRow(sp *otlpSpan, r *otlpReqInfo, status int64, dbCount, dbMs, h
 		dbCount, dbMs, httpCount, httpMs,
 		// The account a sign-in tried; see LoginAttempt in the Go SDK.
 		otlpNullStr(otlpClip(a.str("visionary.login_account", "enduser.login"), 255)),
-		sp.traceID, sp.spanID, otlpNullStr(sp.parentID),
+		sp.traceID, sp.spanID, otlpNullStr(sp.parentID), otlpNullStr(r.res.environment),
 	}
 }
 
@@ -543,7 +543,7 @@ func otlpSpanRow(sp *otlpSpan, r *otlpReqInfo) []any {
 		status,
 		otlpNullStr(otlpClip(errMsg, 500)),
 		rowCount,
-		sp.traceID, sp.spanID, otlpNullStr(sp.parentID),
+		sp.traceID, sp.spanID, otlpNullStr(sp.parentID), otlpNullStr(sp.res.environment),
 	}
 }
 
@@ -614,6 +614,6 @@ func (o *otlpState) addError(rows *otlpRows, res *otlpResource, r *otlpReqInfo, 
 	rows.add(otlpErrorsTable, []any{
 		otlpTime(ns), otlpNullStr(res.service), res.instance, otlpNullStr(res.version),
 		requestID, method, route, path, userID,
-		typ, otlpNullStr(msg), otlpNullStr(stack), fp, h, otlpNullStr(res.runtime),
+		typ, otlpNullStr(msg), otlpNullStr(stack), fp, h, otlpNullStr(res.runtime), otlpNullStr(res.environment),
 	})
 }

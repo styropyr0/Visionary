@@ -41,6 +41,54 @@ On PostgreSQL the server may partition `api_logs`, `spans`, `app_logs`,
 `CREATE ... IF NOT EXISTS` statements and plain INSERTs work unchanged; the
 primary key is then `(id, created_at)`, so never write `ON CONFLICT (id)`.
 
+## The environment (`environment`, required)
+
+One database can hold several environments of the same services (production,
+stage, a preview). Every row says which one it came from, in the column
+`environment`, placed right after `service` (`TEXT`; `VARCHAR(64)` on MySQL).
+
+- **Where it comes from.** The `environment` option of the SDK's config (Go
+  `Config.Environment`; each SDK names it its usual way), else
+  `VISIONARY_ENVIRONMENT`. There is no default and nothing is guessed from
+  `NODE_ENV`, `RAILS_ENV`, `ASPNETCORE_ENVIRONMENT` or the like.
+- **Normalising.** Trim surrounding whitespace, lowercase, then the value must
+  match `^[a-z0-9][a-z0-9._-]{0,62}$` (1 to 63 characters: ASCII letters,
+  digits, `.`, `_` and `-`, starting with a letter or digit). ` Production `
+  becomes `production`. Anything else (empty, `pre prod`, `-x`, 64
+  characters) counts as missing; never repair it. Go: `NormalizeEnvironment`.
+- **Missing.** Treated exactly like a missing database: collection is off,
+  every call is a no-op, and the host application never fails or stops
+  because of it. Say so once, through the channel the SDK already uses for
+  "no database configured", in a message that names `VISIONARY_ENVIRONMENT`
+  and gives an example (`production`, `stage`). The Go SDK returns
+  `ErrNoEnvironment` and a nil agent from `New`, which the application logs.
+  Check the database first: with neither set, report only the missing
+  database. Create no table, write nothing and start no thread when the
+  environment is missing.
+- **Which rows.** Every row the SDK writes into a table that has `service`:
+  `api_logs`, `spans`, `errors`, `releases`, `app_packages`, `system_metrics`,
+  `app_logs`, `metrics`, `job_runs`, `profiles` and `rate_limit_events`.
+  The value is the same on all of them and never NULL. `explain_requests`
+  and `visionary_settings` have no `service` and no `environment`.
+- **Existing databases.** `CREATE TABLE IF NOT EXISTS` leaves an older table
+  without the column, so each of those tables needs the column added at
+  startup, right after the table is created and before the first row is
+  written: read the table's columns and, when `environment` is not among
+  them, run `ALTER TABLE <table> ADD COLUMN environment <type>` with `TEXT`
+  on SQLite, D1 and PostgreSQL and `VARCHAR(64)` on MySQL, ignoring
+  "duplicate column" errors. This is the mechanism described for
+  `system_metrics` below, now needed for every table in the list.
+  `api_logs`, `spans` and `system_metrics` have it in their added-column
+  lists (`AddedRequestColumns`, `AddedSpanColumns`, `AddedSystemColumns`);
+  the others are in `AddedColumns` in `sdks/go/migrate.go`. The server
+  creates `profiles` and `rate_limit_events` and adds the column itself; an
+  SDK also adds it when the table already exists (the column query returns
+  rows) and does nothing when it does not. Rows written before the upgrade
+  keep NULL.
+- **Remote settings** (`profile.services`, `logs.overrides`, `logs.drop`,
+  rate limit `services`) still match on the service name alone: a rule for
+  `api` applies to `api` in every environment.
+
 ## Writing rows
 
 Build each row as **typed values** (string, integer, float, or null). Then:
@@ -207,15 +255,15 @@ INSERT INTO api_logs (
 	user_id, user_handle, user_role, request_headers, request_content_type, request_body,
 	request_body_truncated, request_size, response_content_type, response_body,
 	response_body_truncated, response_size, error_code, error_key,
-	service, version, db_count, db_ms, http_count, http_ms, login_account,
+	service, environment, version, db_count, db_ms, http_count, http_ms, login_account,
 	trace_id, span_id, parent_span_id
-) VALUES (34 placeholders)
+) VALUES (35 placeholders)
 ```
 
-The last ten columns were added later (`AddedRequestColumns` in
+The last eleven columns were added later (`AddedRequestColumns` in
 `sdks/go/migrate.go`); add them to old tables at startup exactly as described for
 `system_metrics` below. `service` and `version` are the service name and release
-(see Telemetry); `db_count`/`db_ms` and `http_count`/`http_ms` are the number and
+(see Telemetry), `environment` the environment (see The environment); `db_count`/`db_ms` and `http_count`/`http_ms` are the number and
 total duration of database and outbound HTTP calls the request made (0 when it
 made none, NULL when the SDK cannot see that kind of call); `login_account` is
 the account a sign-in tried; `trace_id`, `span_id` and `parent_span_id` place the
@@ -248,11 +296,11 @@ PostgreSQL/MySQL: `information_schema.columns` for the current schema or databas
 and run `ALTER TABLE system_metrics ADD COLUMN <name> <type>` for each one missing.
 Types for SQLite / PostgreSQL / MySQL: counts `INTEGER` / `BIGINT` / `BIGINT`,
 measurements `REAL` / `DOUBLE PRECISION` / `DOUBLE`, text `TEXT` / `TEXT` /
-`VARCHAR(255)`. Ignore "duplicate column"
+`VARCHAR(255)` (`environment`: `VARCHAR(64)`). Ignore "duplicate column"
 errors (another instance got there first). `AddedSystemColumns` in
 `sdks/go/migrate.go` is the canonical list and insert order.
 Counts are integers, measurements floats, `created_at`, `instance`, `service`,
-`version`, `sdk` and `runtime` text.
+`environment`, `version`, `sdk` and `runtime` text.
 
 | Column | Meaning | Python | Java |
 |---|---|---|---|
@@ -297,6 +345,7 @@ Counts are integers, measurements floats, `created_at`, `instance`, `service`,
 | `proc_read_kbps`, `proc_write_kbps` | this process's I/O per second | `Process.io_counters()` read_bytes/write_bytes | `/proc/self/io` on Linux, else NULL |
 | `proc_max_fds` | soft limit on open files (NULL on Windows or when unlimited) | `resource.getrlimit(RLIMIT_NOFILE)[0]` | `UnixOperatingSystemMXBean.getMaxFileDescriptorCount()` |
 | `service`, `version` | service name and release (see Telemetry) | | |
+| `environment` | the environment (see The environment); inserted after `service` | | |
 | `sdk` | the SDK that wrote the row: `go`, `python`, `java`, `node`, `ruby` or `dotnet` (as `releases.sdk`) | `python` | `java` |
 | `runtime` | language runtime and version, as `releases.runtime` | `_errors.runtime()`, e.g. `CPython 3.13.1` | `Origin.javaRuntime()`, e.g. `OpenJDK 21.0.4` |
 | `container_cpu_cores` | CPU used by the process's own cgroup, in cores, since the previous sample (3 decimals) | see Container below | same |
@@ -429,6 +478,7 @@ kept.
 ### Service and version
 
 - `service`: `VISIONARY_SERVICE`, else NULL. Lets several services share a database.
+- `environment`: required, see The environment. On every row that has `service`.
 - `instance`: `VISIONARY_INSTANCE`, else the hostname. When the hostname is
   Docker's container ID (it matches `^([0-9a-f]{12}|[0-9a-f]{64})$`, or is
   empty), every rebuild would make a new instance, so use `VISIONARY_SERVICE`
@@ -446,7 +496,7 @@ kept.
 ### Releases (deploy markers)
 
 At start, when `version` is known, write one row:
-`releases(created_at, service, instance, version, sdk, sdk_version, runtime)`.
+`releases(created_at, service, environment, instance, version, sdk, sdk_version, runtime)`.
 `sdk` is `go`, `python`, `java`, `node`, `ruby`, `dotnet` or `otlp`;
 `runtime` is the language runtime and version, e.g. `go1.26.2`, `CPython 3.13.1`,
 `OpenJDK 21.0.4`. The dashboards draw a marker at the earliest `created_at` of
@@ -457,7 +507,7 @@ each version.
 Security → Posture matches these against known vulnerabilities, so every
 server SDK reports what the process runs with. About 30 seconds after start,
 off the request path, write one row per installed package:
-`app_packages(created_at, service, instance, version, ecosystem, name, pkg_version)`,
+`app_packages(created_at, service, environment, instance, version, ecosystem, name, pkg_version)`,
 all with the same `created_at`. `version` is the release as above (NULL when
 unknown). At most 5000 rows; skip packages with no version. Do it once per
 process. `VISIONARY_PACKAGES=false` turns it off.
@@ -507,9 +557,10 @@ Columns:
 | `status` | `ok` or `error` (`http`: `error` on a transport error or a 5xx response) |
 | `error` | short error message, at most 500 characters |
 | `row_count` | rows returned or affected when the driver reports it |
+| `environment` | the environment (see The environment) |
 | `trace_id`, `span_id`, `parent_span_id` | the call's place in its trace (see Trace context) |
 
-The last three columns were added later (`AddedSpanColumns` in
+The last four columns were added later (`AddedSpanColumns` in
 `sdks/go/migrate.go`): insert them after `row_count`, add them to old tables at
 startup like the request columns, then create
 `idx_spans_trace_id ON spans (trace_id)`.
@@ -701,7 +752,7 @@ SDK's own threads. Sampling must cost little (a few percent of one CPU while
 it runs, nothing in between) and must never fail a request.
 
 One row per profile. Columns: `created_at` (when sampling started),
-`service`, `instance`, `version`, `sdk` (`go`, `node`, `python`, `ruby`,
+`service`, `environment`, `instance`, `version`, `sdk` (`go`, `node`, `python`, `ruby`,
 `java`, `dotnet`), `duration_ms` (measured), `samples` (counted samples),
 `routes` (JSON: `"METHOD route"` to the milliseconds its requests that
 finished during the profile took, each at least 1) and `folded`:
@@ -753,7 +804,7 @@ stays off) and nothing is written. Profiles follow Settings → Retention, and
   Java `Visionary.captureException(Throwable)`, Node
   `visionary.captureException(err)`, Ruby `Visionary.capture_exception(e)`,
   .NET `Visionary.CaptureException(ex)`. Inside a request it links to it.
-- Columns: `created_at`, `service`, `instance`, `version`, `request_id`,
+- Columns: `created_at`, `service`, `environment`, `instance`, `version`, `request_id`,
   `method`, `route`, `path`, `user_id` (when inside a request), `type` (the
   exception class or Go error type, e.g. `ValueError`, `*pgconn.PgError`),
   `message` (at most 1000 characters), `stack` (formatted the language's usual
@@ -800,16 +851,16 @@ Insert, columns in this order (same placeholder rules as requests):
 
 ```sql
 INSERT INTO app_logs (
-	created_at, service, instance, version, source, host, container, level, severity, logger,
+	created_at, service, environment, instance, version, source, host, container, level, severity, logger,
 	message, attrs, request_id, trace_id, span_id, user_id, session_id, code_file, code_line,
 	code_func, size
-) VALUES (21 placeholders)
+) VALUES (22 placeholders)
 ```
 
 | Column | Value |
 |---|---|
 | `created_at` | when the line was logged, same format as everywhere |
-| `service`, `instance`, `version` | as on every row |
+| `service`, `environment`, `instance`, `version` | as on every row |
 | `source` | the SDK: `go`, `node`, `python`, `ruby`, `java`, `dotnet` |
 | `host` | the machine's hostname; `container` NULL (the agent fills it for container output) |
 | `level` | `trace`, `debug`, `info`, `warn`, `error` or `fatal` |
@@ -991,11 +1042,11 @@ Insert, columns in this order (same placeholder rules as requests):
 
 ```sql
 INSERT INTO metrics (
-	created_at, service, instance, name, kind, unit, labels, series, value, count, sum, min, max, buckets
-) VALUES (14 placeholders)
+	created_at, service, environment, instance, name, kind, unit, labels, series, value, count, sum, min, max, buckets
+) VALUES (15 placeholders)
 ```
 
-`created_at` is the end of the interval; `service` and `instance` as on every
+`created_at` is the end of the interval; `service`, `environment` and `instance` as on every
 row; `unit` from the describe call, else NULL.
 
 ### Writer
@@ -1032,7 +1083,7 @@ ActiveJob, BullMQ, Spring, Hangfire, asynq) fill them from the framework.
 
 - `created_at` when the run started; `ended_at` when it ended;
   `duration_ms` the difference.
-- `service`, `instance`, `version` as on every row.
+- `service`, `environment`, `instance`, `version` as on every row.
 - `name` the job (the class, task or handler name, never with arguments),
   up to 255; `queue` and `run_id` when known.
 - `attempt` 1 for the first try.
@@ -1352,9 +1403,9 @@ rows):
 
 ```sql
 INSERT INTO rate_limit_events (
-	created_at, service, instance, rule_id, rule_name, outcome, key_value, ip,
+	created_at, service, environment, instance, rule_id, rule_name, outcome, key_value, ip,
 	country, method, path, user_id, hits
-) VALUES (13 placeholders)
+) VALUES (14 placeholders)
 ```
 
 `created_at` is the aggregate's first outcome; `key_value` the counter's
@@ -1395,6 +1446,7 @@ with a fixed clock.
 | `VISIONARY_SYSTEM_INTERVAL` | `15s` (plain number = seconds; also `500ms`, `1m`) |
 | `VISIONARY_SYSTEM_RETENTION_DAYS` | `0` (off: the server applies Settings → Retention) |
 | `VISIONARY_SERVICE` | empty (NULL) |
+| `VISIONARY_ENVIRONMENT` | none, required: `production`, `stage`, ... (see The environment); without it collection is off |
 | `VISIONARY_RELEASE` | from the platform's commit variable (see Telemetry), else NULL |
 | `VISIONARY_SPANS` | `true` |
 | `VISIONARY_SPAN_THRESHOLD_MS` | `100` |

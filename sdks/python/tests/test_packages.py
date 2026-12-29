@@ -34,12 +34,12 @@ class _Dist:
 class PackagesTest(unittest.TestCase):
     def test_rows_skip_empty_and_duplicates(self):
         rows = P.package_rows([("requests", "2.32.3"), ("requests", "2.32.3"), ("broken", ""), ("", "1.0")],
-                              "2026-01-01T00:00:00.000Z", None, "i", "abc")
-        self.assertEqual(rows, [("2026-01-01T00:00:00.000Z", None, "i", "abc", "PyPI", "requests", "2.32.3")])
+                              "2026-01-01T00:00:00.000Z", None, "stage", "i", "abc")
+        self.assertEqual(rows, [("2026-01-01T00:00:00.000Z", None, "stage", "i", "abc", "PyPI", "requests", "2.32.3")])
 
     def test_rows_cap(self):
         many = [("p%d" % i, "1.0") for i in range(6000)]
-        self.assertEqual(len(P.package_rows(many, "", None, "i", None)), P.MAX_PACKAGES)
+        self.assertEqual(len(P.package_rows(many, "", None, "stage", "i", None)), P.MAX_PACKAGES)
 
     def test_distributions_read_metadata(self):
         with mock.patch.object(P.metadata, "distributions", return_value=[_Dist("Flask", "3.0.3"), _Dist(None, "1")]):
@@ -49,17 +49,17 @@ class PackagesTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "v.db")
             backend = SQLBackend("sqlite", lambda: sqlite3.connect(path))
-            report = P.PackageReport(backend, quiet, "api", "i", "")
+            report = P.PackageReport(backend, quiet, "api", "stage", "i", "")
             fake = [_Dist("Flask", "3.0.3"), _Dist("Werkzeug", "3.0.4")]
             with mock.patch.object(P.metadata, "distributions", return_value=fake):
                 report.run()
             backend.close()
             with closing(sqlite3.connect(path)) as db:
-                got = db.execute("SELECT service, instance, version, ecosystem, name, pkg_version, created_at "
-                                 "FROM app_packages ORDER BY name").fetchall()
-            self.assertEqual([r[:6] for r in got], [("api", "i", None, "PyPI", "Flask", "3.0.3"),
-                                                    ("api", "i", None, "PyPI", "Werkzeug", "3.0.4")])
-            self.assertEqual(len({r[6] for r in got}), 1)
+                got = db.execute("SELECT service, environment, instance, version, ecosystem, name, pkg_version, "
+                                 "created_at FROM app_packages ORDER BY name").fetchall()
+            self.assertEqual([r[:7] for r in got], [("api", "stage", "i", None, "PyPI", "Flask", "3.0.3"),
+                                                    ("api", "stage", "i", None, "PyPI", "Werkzeug", "3.0.4")])
+            self.assertEqual(len({r[7] for r in got}), 1)
 
     def test_env_turns_it_off(self):
         self.assertTrue(from_env({}).packages)

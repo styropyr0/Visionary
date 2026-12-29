@@ -249,6 +249,7 @@ final class VisionaryProfiler implements SmartLifecycle {
         sink.accept(new ProfileEntry(new Object[] {
             Values.timestamp(startedAt),
             origin == null ? null : origin.service(),
+            origin == null ? null : origin.environment(),
             origin == null ? "unknown" : origin.instance(),
             origin == null ? null : origin.version(),
             "java",

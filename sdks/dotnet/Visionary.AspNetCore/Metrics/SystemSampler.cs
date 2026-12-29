@@ -270,6 +270,7 @@ internal sealed class SystemSampler : BackgroundService
             ["instance"] = _agent.Instance,
             ["interval_s"] = Math.Round(secs, 2),
             ["service"] = _agent.Service,
+            ["environment"] = _agent.Environment,
             ["version"] = _agent.Version,
             ["sdk"] = VisionaryAgent.Sdk,
             ["runtime"] = _agent.Runtime,

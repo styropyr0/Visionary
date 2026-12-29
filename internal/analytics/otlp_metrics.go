@@ -19,9 +19,9 @@ import (
 const otlpMetricWindow = 15 // seconds
 
 // otlpSystemCols are the system_metrics columns OTLP can fill, in insert
-// order. The first seven come from the resource, the rest from datapoints.
+// order. The first eight come from the resource, the rest from datapoints.
 var otlpSystemCols = []string{
-	"created_at", "instance", "interval_s", "service", "version", "sdk", "runtime",
+	"created_at", "instance", "interval_s", "service", "version", "sdk", "runtime", "environment",
 	"host_cpu_percent", "cpu_user_percent", "cpu_system_percent", "cpu_iowait_percent", "cpu_steal_percent", "cpu_count",
 	"load_1", "load_5", "load_15",
 	"host_mem_used_mb", "host_mem_total_mb", "host_mem_percent", "host_mem_available_mb", "host_mem_cached_mb",
@@ -91,7 +91,7 @@ func (o *otlpState) ingestMetrics(ctx context.Context, rms []*metricspb.Resource
 	o.mu.Lock()
 	out := &otlpRows{}
 	for _, rm := range rms {
-		res := otlpResourceOf(rm.GetResource().GetAttributes())
+		res := otlpResourceOf(rm.GetResource().GetAttributes(), ingestEnvFrom(ctx))
 		for _, sm := range rm.GetScopeMetrics() {
 			for _, m := range sm.GetMetrics() {
 				name, filter := otlpMetricName(m.GetName())
@@ -153,7 +153,7 @@ func (o *otlpState) ingestMetrics(ctx context.Context, rms []*metricspb.Resource
 // observe adds a value to its instance's window. The caller holds o.mu.
 func (o *otlpState) observe(res *otlpResource, name string, attrs map[string]string, ns uint64, v float64, now time.Time) {
 	bucket := int64(ns/1e9) / otlpMetricWindow * otlpMetricWindow
-	rowKey := res.instance + "\n" + res.service
+	rowKey := res.instance + "\n" + res.service + "\n" + res.environment
 	k := rowKey + "\n" + otlpParam(bucket)
 	row := o.metricRows[k]
 	if row == nil {
@@ -218,8 +218,8 @@ func (o *otlpState) metricRowsInto(out *otlpRows, due []*otlpMetricRow) {
 			o.lastRow[row.key] = at
 		}
 		r := []any{otlpTime(row.at), row.res.instance, interval, otlpNullStr(row.res.service), otlpNullStr(row.res.version),
-			"otlp", otlpNullStr(row.res.runtimeOrLanguage())}
-		for _, c := range otlpSystemCols[7:] {
+			"otlp", otlpNullStr(row.res.runtimeOrLanguage()), otlpNullStr(row.res.environment)}
+		for _, c := range otlpSystemCols[8:] {
 			v, ok := vals[c]
 			switch {
 			case !ok || math.IsNaN(v) || math.IsInf(v, 0):

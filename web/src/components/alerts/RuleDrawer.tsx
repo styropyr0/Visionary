@@ -130,9 +130,9 @@ export function RuleDrawer({ meta, channels, rules, rule, initial, onClose, onSa
     const keep = { no_data: sp.no_data, notify_resolved: sp.notify_resolved, mention: sp.mention, title: sp.title, message: sp.message, escalation: sp.escalation, depends_on: sp.depends_on, labels: sp.labels, repeat: sp.repeat };
     if (kind === "anomaly") {
       const id = metric?.anomaly ? sp.metric : "requests_per_min";
-      setForm((f) => ({ ...f, kind, spec: { ...keep, metric: id, scope: { route: f.spec.scope.route, method: f.spec.scope.method, service: f.spec.scope.service }, threshold: 0, window: "15m", for: "5m", sensitivity: "medium" } }));
+      setForm((f) => ({ ...f, kind, spec: { ...keep, metric: id, scope: { route: f.spec.scope.route, method: f.spec.scope.method, service: f.spec.scope.service, environment: f.spec.scope.environment }, threshold: 0, window: "15m", for: "5m", sensitivity: "medium" } }));
     } else if (kind === "slo") {
-      setForm((f) => ({ ...f, kind, spec: { ...keep, metric: "slo", scope: { route: f.spec.scope.route, method: f.spec.scope.method, service: f.spec.scope.service }, threshold: 0, window: "", for: "0s", target: meta.slo_target } }));
+      setForm((f) => ({ ...f, kind, spec: { ...keep, metric: "slo", scope: { route: f.spec.scope.route, method: f.spec.scope.method, service: f.spec.scope.service, environment: f.spec.scope.environment }, threshold: 0, window: "", for: "0s", target: meta.slo_target } }));
     } else {
       const m = meta.metrics.find((x) => x.id === "error_rate_5xx")!;
       setForm((f) => ({ ...f, kind, spec: { ...keep, metric: m.id, scope: f.spec.scope, op: m.op, threshold: m.threshold, window: "5m", for: "2m" } }));
@@ -149,7 +149,7 @@ export function RuleDrawer({ meta, channels, rules, rule, initial, onClose, onSa
       return setSpec({ metric: id, promql: sp.promql ?? "", op: m?.op, threshold: m?.threshold ?? 0, scope: {}, clear_threshold: undefined });
     }
     if (id === "custom_metric") {
-      return setSpec({ metric: id, metric_query: sp.metric_query ?? { name: "" }, op: m?.op, threshold: m?.threshold ?? 0, scope: { service: sp.scope.service }, clear_threshold: undefined });
+      return setSpec({ metric: id, metric_query: sp.metric_query ?? { name: "" }, op: m?.op, threshold: m?.threshold ?? 0, scope: { service: sp.scope.service, environment: sp.scope.environment }, clear_threshold: undefined });
     }
     const keep: Record<string, string | undefined> = {};
     for (const s of m?.scopes ?? []) keep[s] = (sp.scope as Record<string, string | undefined>)[s];
@@ -341,6 +341,20 @@ export function RuleDrawer({ meta, channels, rules, rule, initial, onClose, onSa
               One read-only SELECT returning a single number, or <code>t, value</code> rows (the latest counts). <code>{"{{from}}"}</code> and <code>{"{{to}}"}</code> are the window.
             </p>
           </label>
+        )}
+
+        {((meta.environments?.length ?? 0) > 0 || sp.scope.environment) && (
+          <div className="field">
+            <span>Environment</span>
+            <Select
+              label="Environment"
+              align="left"
+              value={sp.scope.environment ?? ""}
+              options={[{ value: "", label: "Every environment" }, ...[...new Set([...(meta.environments ?? []), ...(sp.scope.environment ? [sp.scope.environment] : [])])].map((e) => ({ value: e, label: e }))]}
+              onChange={(v) => setScope("environment", v)}
+            />
+            <p className="al-hint">The rule only looks at data from this environment, whichever one you are viewing. Pick production so stage can't page anyone.</p>
+          </div>
         )}
 
         {scopes.length > 0 && (

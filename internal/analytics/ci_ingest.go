@@ -43,7 +43,7 @@ type ciRun struct {
 	Event, Branch, DefaultBranch    string
 	Commit, CommitMessage, Actor    string
 	Status, Conclusion, URL         string
-	Service                         string
+	Service, Environment            string
 	Queued, Started, Finished       time.Time
 	Jobs                            []ciJob
 	jobOnly                         bool
@@ -159,13 +159,13 @@ func (s *Server) saveCIPipeline(ctx context.Context, run *ciRun) error {
 				conclusion = ""
 			}
 			err = s.db.Exec(ctx, `INSERT INTO ci_pipelines (created_at, updated_at, run_key, provider, repo, workflow, run_id, run_number, attempt,
-  event, branch, default_branch, commit_sha, commit_message, actor, status, conclusion, url, started_at, finished_at, queue_ms, duration_ms, service)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  event, branch, default_branch, commit_sha, commit_message, actor, status, conclusion, url, started_at, finished_at, queue_ms, duration_ms, service, environment)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 				ciTS(queued), ciTS(now), key, otlpNullStr(run.Provider), otlpNullStr(run.Repo), otlpNullStr(run.Workflow), otlpNullStr(run.RunID),
 				ciNum(run.Number), max(run.Attempt, 1), otlpNullStr(run.Event), otlpNullStr(run.Branch), otlpNullStr(run.DefaultBranch),
 				otlpNullStr(run.Commit), otlpNullStr(ciClip(run.CommitMessage, 500)), otlpNullStr(run.Actor), run.Status, otlpNullStr(conclusion),
 				otlpNullStr(run.URL), ciTS(run.Started), ciTS(run.Finished), ciSpan(queued, run.Started), ciSpan(run.Started, run.Finished),
-				otlpNullStr(run.Service))
+				otlpNullStr(run.Service), otlpNullStr(run.Environment))
 			if err == nil {
 				return nil
 			}
@@ -194,12 +194,12 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		return s.db.Exec(ctx, `UPDATE ci_pipelines SET created_at = ?, updated_at = ?, workflow = COALESCE(?, workflow), run_number = COALESCE(?, run_number),
   event = COALESCE(?, event), branch = COALESCE(?, branch), default_branch = COALESCE(?, default_branch), commit_sha = COALESCE(?, commit_sha),
   commit_message = COALESCE(?, commit_message), actor = COALESCE(?, actor), status = ?, conclusion = COALESCE(?, conclusion), url = COALESCE(?, url),
-  started_at = ?, finished_at = ?, queue_ms = ?, duration_ms = ?, service = COALESCE(?, service)
+  started_at = ?, finished_at = ?, queue_ms = ?, duration_ms = ?, service = COALESCE(?, service), environment = COALESCE(?, environment)
 WHERE id = ?`,
 			ciTS(queued), ciTS(now), otlpNullStr(run.Workflow), ciNum(run.Number), otlpNullStr(run.Event), otlpNullStr(run.Branch),
 			otlpNullStr(run.DefaultBranch), otlpNullStr(run.Commit), otlpNullStr(ciClip(run.CommitMessage, 500)), otlpNullStr(run.Actor),
 			status, otlpNullStr(conclusion), otlpNullStr(run.URL), ciTS(started), ciTS(finished), ciSpan(queued, started), ciSpan(started, finished),
-			otlpNullStr(run.Service), id)
+			otlpNullStr(run.Service), otlpNullStr(run.Environment), id)
 	}
 	return errors.New("the run could not be stored")
 }
@@ -236,11 +236,11 @@ func (s *Server) saveCIJob(ctx context.Context, run *ciRun, job *ciJob) error {
 			if job.Status != "completed" {
 				conclusion = ""
 			}
-			err = s.db.Exec(ctx, `INSERT INTO ci_jobs (created_at, updated_at, job_key, run_key, provider, repo, workflow, name, branch, commit_sha, service,
+			err = s.db.Exec(ctx, `INSERT INTO ci_jobs (created_at, updated_at, job_key, run_key, provider, repo, workflow, name, branch, commit_sha, service, environment,
   status, conclusion, runner, url, started_at, finished_at, queue_ms, duration_ms, steps)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 				ciTS(queued), ciTS(now), jobKey, run.key(), otlpNullStr(run.Provider), otlpNullStr(run.Repo), otlpNullStr(run.Workflow),
-				otlpNullStr(job.Name), otlpNullStr(run.Branch), otlpNullStr(run.Commit), otlpNullStr(run.Service), job.Status, otlpNullStr(conclusion),
+				otlpNullStr(job.Name), otlpNullStr(run.Branch), otlpNullStr(run.Commit), otlpNullStr(run.Service), otlpNullStr(run.Environment), job.Status, otlpNullStr(conclusion),
 				otlpNullStr(job.Runner), otlpNullStr(job.URL), ciTS(job.Started), ciTS(job.Finished), ciSpan(queued, job.Started),
 				ciSpan(job.Started, job.Finished), steps)
 			if err == nil {
@@ -468,6 +468,9 @@ func (s *Server) handleGitHubWebhook(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "the payload could not be read: "+err.Error())
 		return
 	}
+	if run != nil {
+		run.Environment = s.ingestEnvironment(ingestKey{}, r.URL.Query().Get("environment"))
+	}
 	if run == nil {
 		writeJSON(w, http.StatusAccepted, map[string]any{"ignored": event})
 		return
@@ -497,6 +500,7 @@ type ciRunInput struct {
 	Conclusion    string `json:"conclusion"`
 	URL           string `json:"url"`
 	Service       string `json:"service"`
+	Environment   string `json:"environment"`
 	QueuedAt      string `json:"queued_at"`
 	StartedAt     string `json:"started_at"`
 	FinishedAt    string `json:"finished_at"`
@@ -530,7 +534,7 @@ func (in ciRunInput) run() (*ciRun, error) {
 		Workflow: strings.TrimSpace(in.Workflow), RunID: idString(in.RunID), Number: in.Number, Attempt: in.Attempt,
 		Event: in.Event, Branch: strings.TrimSpace(in.Branch), DefaultBranch: strings.TrimSpace(in.DefaultBranch),
 		Commit: strings.ToLower(strings.TrimSpace(in.Commit)), CommitMessage: strings.SplitN(in.CommitMessage, "\n", 2)[0],
-		Actor: in.Actor, URL: in.URL, Service: strings.TrimSpace(in.Service),
+		Actor: in.Actor, URL: in.URL, Service: strings.TrimSpace(in.Service), Environment: in.Environment,
 		Queued: ciTime(in.QueuedAt), Started: ciTime(in.StartedAt), Finished: ciTime(in.FinishedAt),
 	}
 	if run.RunID == "" {
@@ -562,7 +566,8 @@ func (in ciRunInput) run() (*ciRun, error) {
 }
 
 func (s *Server) handleCIRuns(w http.ResponseWriter, r *http.Request) {
-	if !s.ingestKeyValid(logIngestKey(r), "server") {
+	key, ok := s.ingestKeyFor(logIngestKey(r), "server")
+	if !ok {
 		writeError(w, http.StatusUnauthorized, "missing or invalid ingest key")
 		return
 	}
@@ -600,6 +605,7 @@ func (s *Server) handleCIRuns(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
+		run.Environment = s.ingestEnvironment(key, run.Environment, r.URL.Query().Get("environment"))
 		runs = append(runs, run)
 	}
 	for _, run := range runs {

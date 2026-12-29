@@ -21,6 +21,7 @@ internal class Environment(val app: String, val device: String, val os: String, 
  */
 internal class Client(
     private val config: VisionaryConfig,
+    private val environment: String,
     private val env: Environment,
     dir: File,
 ) {
@@ -44,7 +45,7 @@ internal class Client(
         worker.execute { safely { queue.restore() } }
         val every = config.flushIntervalMs.coerceAtLeast(1_000)
         worker.scheduleWithFixedDelay({ safely { flushNow() } }, every, every, TimeUnit.MILLISECONDS)
-        log("started session $sessionId, sending to ${transport.url}")
+        log("started session $sessionId in $environment, sending to ${transport.url}")
     }
 
     fun setUser(id: String?) {
@@ -173,6 +174,7 @@ internal class Client(
         events.append(']')
         return JsonWriter()
             .string("app", env.app)
+            .string("environment", environment)
             .string("app_version", m.appVersion)
             .string("version", m.version)
             .string("session_id", m.sessionId)

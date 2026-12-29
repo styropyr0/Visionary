@@ -37,7 +37,7 @@ const (
 )
 
 var (
-	hostSystemTable = &otlpTable{"system_metrics", append([]string{"created_at", "instance", "service", "sdk", "runtime"}, sdk.HostColumns...)}
+	hostSystemTable = &otlpTable{"system_metrics", append(append([]string{"created_at", "instance", "service", "sdk", "runtime"}, sdk.HostColumns...), "environment")}
 	hostProcTable   = &otlpTable{"host_processes", []string{"created_at", "host", "pid", "name", "username", "cpu_percent", "rss_mb", "cmdline"}}
 	hostMountTable  = &otlpTable{"host_mounts", []string{"created_at", "host", "mount", "device", "fstype", "used_percent", "free_gb", "total_gb", "inodes_percent"}}
 	hostUnitTable   = &otlpTable{"host_units", []string{"created_at", "host", "unit", "state", "sub"}}
@@ -46,7 +46,7 @@ var (
 	hostGPUProcTable = &otlpTable{"host_gpu_processes", []string{"created_at", "host", "gpu_index", "gpu_uuid", "pid", "name", "used_mem_mb"}}
 	hostSensorTable  = &otlpTable{"host_sensors", []string{"created_at", "host", "name", "kind", "value", "unit"}}
 	hostStorageTable = &otlpTable{"host_storage", []string{"created_at", "host", "mount", "kind", "path", "bytes", "files", "partial"}}
-	securityTable    = &otlpTable{"security_events", []string{"created_at", "source", "kind", "severity", "host", "service", "actor", "ip", "target", "detail", "count"}}
+	securityTable    = &otlpTable{"security_events", []string{"created_at", "source", "kind", "severity", "host", "service", "actor", "ip", "target", "detail", "count", "environment"}}
 )
 
 // hostIntCols are the HostColumns stored as integers.
@@ -72,7 +72,8 @@ func (s *Server) handleAgentReport(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
 		return
 	}
-	if !s.ingestKeyValid(otlpKey(r), "server") {
+	key, ok := s.ingestKeyFor(otlpKey(r), "server")
+	if !ok {
 		writeError(w, http.StatusUnauthorized, "missing or invalid ingest key")
 		return
 	}
@@ -101,6 +102,8 @@ func (s *Server) handleAgentReport(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "the body is not a valid agent report")
 		return
 	}
+	// Agents from before environments send none
+	rep.Environment = s.ingestEnvironment(key, rep.Environment)
 	rep.Host = strings.TrimSpace(rep.Host)
 	if !instanceName.MatchString(rep.Host) {
 		writeError(w, http.StatusBadRequest, "host must be 1-128 letters, digits, '.', '_', ':' or '-'")
@@ -174,6 +177,7 @@ func hostRows(rep *agentapi.Report, at string) (*otlpRows, map[string]int) {
 	rows := &otlpRows{}
 	n := map[string]int{"samples": 0, "processes": 0, "mounts": 0, "units": 0, "events": 0, "containers": 0, "container_samples": 0, "container_events": 0, "gpus": 0, "gpu_processes": 0, "sensors": 0, "storage": 0, "db_samples": 0, "db_sessions": 0, "db_statements": 0, "db_errors": 0, "queue_samples": 0}
 	host, service := rep.Host, otlpNullStr(clip(rep.Service, 128))
+	env := otlpNullStr(normEnvironment(rep.Environment))
 	runtime := otlpNullStr(clip(rep.Runtime, 128))
 	now := time.Now()
 
@@ -189,6 +193,7 @@ func hostRows(rep *agentapi.Report, at string) (*otlpRows, map[string]int) {
 		if row[5] == nil { // interval_s is NOT NULL
 			row[5] = 15.0
 		}
+		row = append(row, env)
 		rows.add(hostSystemTable, row)
 		n["samples"]++
 		for _, g := range capped(smp.GPUs, hostMaxGPUs) {
@@ -256,7 +261,7 @@ func hostRows(rep *agentapi.Report, at string) (*otlpRows, map[string]int) {
 		}
 		rows.add(securityTable, []any{at, "host", e.Kind, hostSeverity(e), host, service,
 			otlpNullStr(clip(e.Actor, 128)), otlpNullStr(clip(e.IP, 64)), otlpNullStr(clip(e.Target, 300)),
-			otlpNullStr(detail), int64(count)})
+			otlpNullStr(detail), int64(count), env})
 		n["events"]++
 	}
 	storageRows(rep, at, rows, n)
@@ -393,7 +398,7 @@ func rebootEvent(rep *agentapi.Report, prev, at string) []any {
 		when = at
 	}
 	return []any{when, "host", "reboot", "info", rep.Host, otlpNullStr(clip(rep.Service, 128)), nil, nil, nil,
-		"booted at " + now.UTC().Format(time.RFC3339) + "; previous boot " + was.Format(time.RFC3339), int64(1)}
+		"booted at " + now.UTC().Format(time.RFC3339) + "; previous boot " + was.Format(time.RFC3339), int64(1), otlpNullStr(normEnvironment(rep.Environment))}
 }
 
 // upsertHost replaces the host's inventory row, keeping first_seen.
@@ -403,8 +408,8 @@ func (s *Server) upsertHost(ctx context.Context, rep *agentapi.Report, at string
 	if t, err := time.Parse(time.RFC3339Nano, inv.BootTime); err == nil {
 		boot = t.UTC().Format(tsLayout)
 	}
-	cols := []string{"host", "service", "os", "kernel", "arch", "cpu_count", "mem_total_mb", "boot_time", "agent_version", "ip", "first_seen", "last_seen"}
-	args := []any{rep.Host, otlpNullStr(clip(rep.Service, 128)), otlpNullStr(clip(inv.OS, 128)), otlpNullStr(clip(inv.Kernel, 128)),
+	cols := []string{"host", "service", "environment", "os", "kernel", "arch", "cpu_count", "mem_total_mb", "boot_time", "agent_version", "ip", "first_seen", "last_seen"}
+	args := []any{rep.Host, otlpNullStr(clip(rep.Service, 128)), otlpNullStr(normEnvironment(rep.Environment)), otlpNullStr(clip(inv.OS, 128)), otlpNullStr(clip(inv.Kernel, 128)),
 		otlpNullStr(clip(inv.Arch, 32)), nullInt(inv.CPUCount), finite(inv.MemTotalMB, 1), boot,
 		otlpNullStr(clip(inv.AgentVersion, 64)), otlpNullStr(clip(inv.IP, 64)), at, at}
 	ph := "?"

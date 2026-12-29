@@ -157,6 +157,7 @@ module Visionary
     def write(batch)
       profiles, rest = batch.partition { |kind, _| kind == :profile }
       commit(rest) unless rest.empty?
+      @schemas.upgrade("profiles") unless profiles.empty?
       profiles.each { |item| commit([item]) }
     end
 
@@ -260,7 +261,7 @@ module Visionary
         e.status, e.duration_ms, nz(e.ip), nz(e.user_agent), nz(e.user_id), nz(handle), nz(role),
         nz(@redactor.headers(e.headers)), nz(e.request_content_type), nz(req_body), e.request_truncated ? 1 : 0,
         e.request_size, nz(e.response_content_type), nz(resp_body), e.response_truncated ? 1 : 0, e.response_size,
-        nz(code), nz(key), @cfg.service, @cfg.version, db_count, db_ms, http_count, http_ms,
+        nz(code), nz(key), @cfg.service, @cfg.environment, @cfg.version, db_count, db_ms, http_count, http_ms,
         nz(clip_login(e.login_account)), e.trace_id, e.span_id, e.parent_span_id
       ]
     end

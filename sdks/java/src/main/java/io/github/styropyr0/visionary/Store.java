@@ -6,7 +6,10 @@ import java.util.Map;
 /** Where rows go. Implementations are called from Visionary's background threads only. */
 interface Store {
 
-    /** Creates the table and its indexes if they don't exist. */
+    /**
+     * Creates the table and its indexes if they don't exist and adds the columns an older
+     * one lacks. A table the server owns is never created, only given its columns once it exists.
+     */
     void createSchema(Table table) throws Exception;
 
     /**

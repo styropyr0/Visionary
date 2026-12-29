@@ -132,6 +132,7 @@ func (w *writer) requestParams(e *entry, users map[string]User) []any {
 		nullable(errCode),
 		nullable(errKey),
 		nullable(w.ident.service),
+		nullable(w.ident.environment),
 		nullable(w.ident.version),
 		dbCount, dbMs, httpCount, httpMs,
 		nullable(clipLogin(e.LoginAccount)),

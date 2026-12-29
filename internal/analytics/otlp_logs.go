@@ -21,7 +21,7 @@ func (o *otlpState) ingestLogs(ctx context.Context, rls []*logspb.ResourceLogs) 
 	o.mu.Lock()
 	for _, rl := range rls {
 		resAttrs := otlpAttrMap(rl.GetResource().GetAttributes())
-		res := otlpResourceOf(rl.GetResource().GetAttributes())
+		res := otlpResourceOf(rl.GetResource().GetAttributes(), ingestEnvFrom(ctx))
 		for _, sl := range rl.GetScopeLogs() {
 			for _, lr := range sl.GetLogRecords() {
 				at := lr.GetTimeUnixNano()
@@ -73,6 +73,7 @@ func otlpLogLine(res *otlpResource, resAttrs otlpAttrs, scope string, lr *logspb
 	l := &logLine{
 		at:       time.Unix(0, int64(at)),
 		service:  res.service,
+		env:      res.environment,
 		instance: res.instance,
 		version:  res.version,
 		source:   "otlp",
@@ -99,7 +100,7 @@ func otlpLogLine(res *otlpResource, resAttrs otlpAttrs, scope string, lr *logspb
 	default:
 		l.message = fieldString(b)
 	}
-	for _, k := range []string{"k8s.namespace.name", "k8s.pod.name", "deployment.environment"} {
+	for _, k := range []string{"k8s.namespace.name", "k8s.pod.name"} {
 		if v := resAttrs.str(k); v != "" {
 			fields[k] = v
 		}

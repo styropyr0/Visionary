@@ -40,7 +40,7 @@ export const GUIDE: GuideSection[] = [
     steps: [
       {
         title: "Connect a service",
-        text: "Open **Help** in the top right of any page and follow **1. Add the SDK to your service**: install the package, add its middleware, and set `VISIONARY_DATABASE_URL` and `VISIONARY_SERVICE`. Browser and mobile apps post to this server instead, with a client key from **Settings → API keys**.",
+        text: "Open **Help** in the top right of any page and follow **1. Add the SDK to your service**: install the package, add its middleware, and set `VISIONARY_DATABASE_URL`, `VISIONARY_SERVICE` and `VISIONARY_ENVIRONMENT`. Browser and mobile apps post to this server instead, with a client key from **Settings → API keys**.",
       },
       {
         title: "Pick a time range",
@@ -90,7 +90,7 @@ export const GUIDE: GuideSection[] = [
       },
       {
         title: "Production and staging",
-        text: "There is no environment switch: keep each environment apart by giving it its own database and Visionary server, so staging's tests can't slow prod, page anyone or show prod data to testers. **Settings → Configuration** (or Terraform) copies alert rules, dashboards and checks from one install to the other. If you'd rather share one install for non-prod builds, put the environment in the service name (`shop-api-staging`) and filter alerts by service; never let two environments share one service name.",
+        text: "Everything that sends data says which environment it runs in: server SDKs and the host agent from `VISIONARY_ENVIRONMENT` (required: without it they collect nothing), browser and mobile SDKs from the `environment` you give them, OpenTelemetry from `deployment.environment.name`. The same service can then run in `production` and `stage` without mixing. The **Environment** switcher in the sidebar picks which one every page shows, and **All environments** shows them together. Alert rules can be limited to one, so stage doesn't page anyone. Data from a source that can't name its environment takes the one set on its API key, or the default in **Settings → Server**. For a hard wall between environments (separate logins, no shared load), run a second Visionary with its own database; **Settings → Configuration** copies rules, dashboards and checks across.",
       },
     ],
   },
@@ -801,20 +801,20 @@ export const GUIDE: GuideSection[] = [
     intro: "Keep countries out of Visionary, a machine or a container, or let only some in, without locking yourself out.",
     steps: [
       {
-        title: "Choose what to restrict",
-        text: "Pick **Visionary itself**, a **Machine** or one of its **Containers**. Machines and containers need the host agent on Linux with nftables, or ipset and iptables. In a container the agent also needs `--net=host --cap-add NET_ADMIN`.",
+        title: "Start a rule",
+        text: "**New rule** opens a side panel; **Change** on a rule's card opens the same panel for that rule. Under **Applies to** pick **Visionary itself**, a **Machine** or one of its **Containers**: each can have one rule. Machines and containers need the host agent on Linux with nftables, or ipset and iptables. In a container the agent also needs `--net=host --cap-add NET_ADMIN`.",
       },
       {
         title: "Choose the countries",
-        text: "Click them on the globe or map, or tick them in **Countries**. **Block these** refuses them, **Allow only these** refuses everyone else. Your own country is outlined.",
+        text: "Click them on the globe or map, or tick them in **Countries**; a continent's button adds or removes all of its countries at once, and each chosen country shows as a chip you can remove. **Block these** refuses them, **Allow only these** refuses everyone else. Your own country is outlined.",
       },
       {
         title: "Or draw an area",
-        text: "**Draw areas** in the top bar switches from countries to a map you draw on: click the corners of an area, or drag out a circle. Use it for a state or a group of cities, and draw generously, since cities are often placed wrongly. A rule has countries or areas, not both.",
+        text: "**Draw areas** above the map switches from countries to a map you draw on: click the corners of an area, or drag out a circle. Use it for a state or a group of cities, and draw generously, since cities are often placed wrongly. A rule has countries or areas, not both.",
       },
       {
         title: "Decide on the status page",
-        text: "For Visionary itself, **Keep the status page and data collection open** restricts only the dashboard. Off, a refused visitor can't tell there is a server at all.",
+        text: "For Visionary itself, the switch under **Status page and data collection** chooses between **Open to everyone**, which restricts only the dashboard, and **Follow the rule**, where a refused visitor can't tell there is a server at all.",
       },
       {
         title: "Pause and resume",
@@ -822,11 +822,15 @@ export const GUIDE: GuideSection[] = [
       },
       {
         title: "Try it",
-        text: "**Try it for 5 minutes** puts the rule in force with a clock. For a machine, open a **new** SSH session now, since open ones stay open anyway. Then press **Keep it**. If you do nothing, the rule is undone by itself.",
+        text: "**Try an address** in the panel shows what the rule would do with one before anything changes. **Try it for 5 minutes** puts the rule in force with a clock. For a machine, open a **new** SSH session now, since open ones stay open anyway. Then press **Keep it**. If you do nothing, the rule is undone by itself.",
       },
       {
         title: "Keep your own people and servers in",
         text: "Add offices, VPNs, and servers of yours in a blocked country to **Always allowed**. Admins' recent addresses and your agents are added by themselves.",
+      },
+      {
+        title: "Check an address and see what changed",
+        text: "**Check an address** tests one address against every rule in force and says which rules block it and why: use it when someone can't get in. **History** lists every rule tried, kept, undone or removed and every pause, with who did it.",
       },
       {
         title: "Stay silent behind a proxy",
@@ -845,11 +849,11 @@ export const GUIDE: GuideSection[] = [
     route: "security",
     intro: "Attacks and account takeovers found in your request log, events from your machines, and who changed what in Visionary, with what to do about each.",
     shot: "security",
-    caption: "What needs you over the last 30 days, opened to show what got through and what is badly exposed.",
+    caption: "What needs you over the last 30 days: what got through and what is badly exposed, each with what to do.",
     steps: [
       {
         title: "Start with what needs you",
-        text: "The top of the **Overview** says how many things need you: incidents that got through and are still open, and anything badly exposed. It always looks at the last 30 days, whatever time range is picked, and is kept up to date in the background so it opens straight away. Click it to see each one; click an incident for the details, or an exposed item to go to **Posture**. When nothing needs you it says so, with how many attacks failed, were blocked or were only background scanning.",
+        text: "The top of the **Overview** says how many things need you: incidents that got through and are still open, and anything badly exposed. It always looks at the last 30 days, whatever time range is picked, and is kept up to date in the background so it opens straight away. Each one is a row with what to do about it: click an incident for the details, or an exposed item for how to fix it. **Posture** lists every weak spot by area; click one there for its fix. When nothing needs you it says so, with how many attacks failed, were blocked or were only background scanning.",
       },
       {
         title: "Read an incident",
@@ -859,7 +863,7 @@ export const GUIDE: GuideSection[] = [
       },
       {
         title: "Block an address",
-        text: "**Block an address** under **Blocked addresses**, or **Block** on an incident, finding or address, opens a window to pick where: the **Host firewall** on every host or some of them (through the host agent), **Your apps** (every server SDK answers it 403), or both, and for how long. A reason is required; it is kept with the block and in the audit log. **Blocked addresses** lists every block, until when (or **Manually unblocked** for ones that stay until someone lifts them), and whether each host has applied the list.",
+        text: "**Block an address** under **Blocked addresses**, or **Block** on an incident, finding or address, opens a window to pick where: the **Host firewall** on every host or some of them (through the host agent), **Your apps** (every server SDK answers it 403), or both, and for how long. A reason is required; it is kept with the block and in the audit log. **Blocked addresses** lists every block, until when (or **until someone unblocks it** for ones that stay), and whether each host has applied the list.",
         shot: "security-block",
         caption: "Blocking an address in the firewall of one host and in every app, with the reason.",
       },
@@ -869,7 +873,7 @@ export const GUIDE: GuideSection[] = [
       },
       {
         title: "Review findings",
-        text: "**Findings** lists what the detectors found. Filter by source (**API detectors**, **Host agent**, **Visionary itself**), kind, severity, status, host or IP. The **Status** column shows what's been looked at.",
+        text: "**Findings** lists what the detectors found. Filter by source (**API detectors**, **Host agent**, **Visionary itself**), kind, severity, status, host or IP. The **Status** column shows what's been looked at. Under **Tuning**, **Not flagged** lists what the detectors skip (**Add** skips an address or account) and **Threat intelligence** shows the databases and blocklists in use.",
       },
       {
         title: "Open and triage a finding",
@@ -891,7 +895,7 @@ export const GUIDE: GuideSection[] = [
       },
       {
         title: "See where attacks come from and what they hit",
-        text: "**Traffic** ends with **Attacks by OWASP category**: a flow from the country an attack came from, through its OWASP API Security Top 10 category, to the route it hit, and a map of where the attacks started. Pick a category above the flow to keep only its attacks in both. Findings from hosts and from Visionary's own audit log have no category and are left out. It needs a location database; the page offers to set one when there is none.",
+        text: "**Attacks** shows a flow from the country an attack came from, through its OWASP API Security Top 10 category, to the route it hit, and a map of where the attacks started. Pick a category above the flow to keep only its attacks in both. Findings from hosts and from Visionary's own audit log have no category and are left out. It needs a location database; the page offers to set one when there is none.",
       },
       {
         title: "Turn on detection rules",

@@ -191,7 +191,7 @@ module Visionary
       end
     end
 
-    # Columns after created_at, service and instance
+    # Columns after created_at, service, environment and instance
     def self.row(s, v)
       [s.name, s.kind, s.unit, s.labels, s.id, v[:value], v[:count], v[:sum], v[:min], v[:max], v[:buckets]]
     end
@@ -325,7 +325,7 @@ module Visionary
         @writer.use_table!
         stamp = Visionary.timestamp(at)
         rows.each do |r|
-          @writer.enqueue([:metric, [stamp, @cfg.service, @instance, *r]])
+          @writer.enqueue([:metric, [stamp, @cfg.service, @cfg.environment, @instance, *r]])
         end
       end
 

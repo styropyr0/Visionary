@@ -670,7 +670,7 @@ func compactRows(res *Result, n int) []map[string]any {
 
 func (r *detectionRule) signalFinding(sig ruleSignal) finding {
 	f := finding{source: "rule", kind: r.Kind, severity: r.Severity, n: sig.n, nNew: sig.nNew,
-		ip: sig.group["ip"], actor: fallback(sig.group["user"], sig.group["account"]), host: sig.group["host"], service: sig.group["service"]}
+		ip: sig.group["ip"], actor: fallback(sig.group["user"], sig.group["account"]), host: sig.group["host"], service: sig.group["service"], environment: sig.group["environment"]}
 	if r.Field == "ip" {
 		f.ip = sig.value
 	}
@@ -804,9 +804,9 @@ func (s *Server) writeSignals(ctx context.Context, r *detectionRule, run *ruleRu
 			}
 			continue
 		}
-		newID, err := s.db.InsertID(ctx, `INSERT INTO security_events (created_at, source, kind, severity, host, service, actor, ip, target, detail, count)
-VALUES (?, 'rule', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			now.Format(tsLayout), f.kind, f.severity, nullable(f.host), nullable(f.service), nullable(clip(f.actor, 255)), nullable(f.ip), f.target, detail, count)
+		newID, err := s.db.InsertID(ctx, `INSERT INTO security_events (created_at, source, kind, severity, host, service, environment, actor, ip, target, detail, count)
+VALUES (?, 'rule', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			now.Format(tsLayout), f.kind, f.severity, nullable(f.host), nullable(f.service), nullable(normEnvironment(f.environment)), nullable(clip(f.actor, 255)), nullable(f.ip), f.target, detail, count)
 		if err != nil {
 			return err
 		}

@@ -699,6 +699,10 @@ pre,
   text-overflow: ellipsis;
 }
 
+.workspace-switch + .workspace-switch {
+  padding-top: 0;
+}
+
 .shell.collapsed .workspace-switch {
   display: none;
 }

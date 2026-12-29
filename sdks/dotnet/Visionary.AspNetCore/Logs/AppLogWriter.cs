@@ -152,7 +152,7 @@ internal sealed class AppLogWriter : BackgroundService
         timeout.CancelAfter(TimeSpan.FromSeconds(20));
         try
         {
-            await _agent.Store!.CreateAsync("logs", null, null, timeout.Token).ConfigureAwait(false);
+            await _agent.Store!.CreateAsync("logs", "app_logs", Schema.AddedColumns["app_logs"], timeout.Token).ConfigureAwait(false);
             _schemaReady = true;
         }
         catch (Exception e) when (!ct.IsCancellationRequested)

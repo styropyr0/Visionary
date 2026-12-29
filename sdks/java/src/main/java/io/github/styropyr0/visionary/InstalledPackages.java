@@ -98,7 +98,7 @@ final class InstalledPackages {
                 break;
             }
             rows.add(new Object[] {
-                ts, origin.service(), origin.instance(), origin.version(), "Maven",
+                ts, origin.service(), origin.environment(), origin.instance(), origin.version(), "Maven",
                 Values.cap(p[0], 255), Values.cap(p[1], 128),
             });
         }

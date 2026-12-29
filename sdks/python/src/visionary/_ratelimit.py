@@ -674,11 +674,12 @@ class RateLimits:
     """Polls the rules every 15 s on a daemon thread and writes what was
     limited to rate_limit_events."""
 
-    def __init__(self, backend: Any, logger: logging.Logger, service: str, instance: str,
+    def __init__(self, backend: Any, logger: logging.Logger, service: str, environment: str, instance: str,
                  redact_headers: List[str], poll_s: float = POLL_S) -> None:
         self._backend = backend
         self._logger = logger
         self._service = service
+        self._environment = environment
         self._instance = instance
         self._redact = list(DEFAULT_REDACT_HEADERS) + list(redact_headers)
         self._poll_s = poll_s
@@ -690,6 +691,7 @@ class RateLimits:
         self._version = ""
         self._bad_version = ""
         self._write_failed = False
+        self._migrated = False
         self._stop = threading.Event()
         self._thread: Optional[threading.Thread] = None
 
@@ -760,8 +762,8 @@ class RateLimits:
         def n(v: str) -> Optional[str]:
             return v or None
 
-        return [(format_ts(e.created_at), n(self._service), self._instance, e.rule_id, e.rule_name, e.outcome,
-                 n(e.key_value), n(e.ip), n(e.country), n(e.method), n(e.path), n(e.user_id), e.hits)
+        return [(format_ts(e.created_at), n(self._service), self._environment, self._instance, e.rule_id, e.rule_name,
+                 e.outcome, n(e.key_value), n(e.ip), n(e.country), n(e.method), n(e.path), n(e.user_id), e.hits)
                 for e in events]
 
     def flush(self) -> None:
@@ -769,7 +771,10 @@ class RateLimits:
         if not events:
             return
         try:
+            if not self._migrated:
+                self._backend.create_schema("ratelimit")  # an older table gains environment
             self._backend.insert("ratelimit", self.rows(events))
+            self._migrated = True
         except Exception as e:
             if not self._write_failed:
                 self._write_failed = True

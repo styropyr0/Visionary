@@ -19,6 +19,7 @@ import (
 type logLine struct {
 	at                                            time.Time
 	service, instance, version, source, host, ctr string
+	env                                           string
 	sev                                           int
 	logger, message                               string
 	attrs                                         map[string]any
@@ -31,7 +32,7 @@ type logLine struct {
 var logsTable = &otlpTable{"app_logs", []string{
 	"created_at", "service", "instance", "version", "source", "host", "container", "level", "severity", "logger",
 	"message", "attrs", "request_id", "trace_id", "span_id", "user_id", "session_id", "code_file", "code_line",
-	"code_func", "size",
+	"code_func", "size", "environment",
 }}
 
 // logServerSettings are server-only options, stored as logserver.* (SDKs read logs.* only).
@@ -135,8 +136,12 @@ func (s *Server) ingestLogLines(ctx context.Context, lines []*logLine) (int, err
 		st.minute, st.counts, st.dropped = minute, map[string]int{}, map[string]int{}
 	}
 	st.mu.Unlock()
+	fallback := firstEnvironment(s.conf(settingDefaultEnv))
 	for _, l := range lines {
 		normalizeLogLine(l, conf.Rules, now)
+		if l.env == "" {
+			l.env = fallback
+		}
 		if rules.Dropped(l.service, l.logger, l.message, l.sev) || l.sev < rules.Floor(l.service, "", "", now) {
 			continue
 		}
@@ -181,7 +186,7 @@ func logRow(l *logLine, secret map[string]bool) []any {
 		logrules.Name(l.sev), l.sev, otlpNullStr(clip(l.logger, 255)), msg, otlpNullStr(attrs),
 		otlpNullStr(clip(l.requestID, 255)), otlpNullStr(clip(l.traceID, 64)), otlpNullStr(clip(l.spanID, 32)),
 		otlpNullStr(clip(l.userID, 255)), otlpNullStr(clip(l.sessionID, 255)), otlpNullStr(clip(l.file, 512)), line,
-		otlpNullStr(clip(l.fn, 255)), len(msg) + len(attrs),
+		otlpNullStr(clip(l.fn, 255)), len(msg) + len(attrs), otlpNullStr(l.env),
 	}
 }
 
@@ -270,6 +275,11 @@ func takeLogFields(l *logLine, fields map[string]any) {
 		case "service", "service.name", "service_name", "app", "application", "job":
 			if l.service == "" && s != "" {
 				l.service = s
+				delete(fields, k)
+			}
+		case "environment", "env", "deployment.environment", "deployment.environment.name":
+			if e := normEnvironment(s); l.env == "" && e != "" {
+				l.env = e
 				delete(fields, k)
 			}
 		case "version", "service.version", "release":

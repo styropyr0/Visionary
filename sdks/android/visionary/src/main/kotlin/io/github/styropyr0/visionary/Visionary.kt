@@ -19,14 +19,21 @@ public object Visionary {
         private set
 
     private var tracker: LifecycleTracker? = null
+    private var warned = false
 
     @JvmStatic
     @MainThread
     public fun init(context: Context, config: VisionaryConfig) {
         if (client != null) return
         try {
+            val environment = normalizeEnvironment(config.environment)
+            if (environment == null) {
+                if (!warned) Log.w(Client.TAG, ENVIRONMENT_WARNING)
+                warned = true
+                return
+            }
             val app = context.applicationContext ?: context
-            val c = Client(config, DeviceInfo.environment(app), File(app.noBackupFilesDir, "visionary"))
+            val c = Client(config, environment, DeviceInfo.environment(app), File(app.noBackupFilesDir, "visionary"))
             if (config.captureCrashes) CrashHandler.install(c)
             if (app is Application) {
                 tracker = LifecycleTracker(c, config.trackScreens).also(app::registerActivityLifecycleCallbacks)
@@ -106,4 +113,8 @@ public object Visionary {
     public fun flush() {
         client?.flush()
     }
+
+    private const val ENVIRONMENT_WARNING =
+        "VisionaryConfig.environment is missing or invalid, so nothing is sent. Set it to where this build runs, " +
+            "e.g. \"production\" or \"stage\" (letters, digits, '.', '_' and '-', up to 63 characters)"
 }

@@ -81,7 +81,7 @@ class RequestSkipTest {
         store.rows.add(new String[] {"requests.skip", "[\"/api/health\"]"});
         RequestSkip skip = new RequestSkip(store, json);
         skip.poll();
-        RequestWriter writer = new RequestWriter(cfg, new Origin("api", null, "host-1", "Java 17", null), store,
+        RequestWriter writer = new RequestWriter(cfg, new Origin("api", "production", null, "host-1", "Java 17", null), store,
                 json, null);
         VisionaryFilter filter = new VisionaryFilter(new HttpCounters(), writer, null, null, skip, cfg);
         assertTrue(filter.logged("/api/users"));

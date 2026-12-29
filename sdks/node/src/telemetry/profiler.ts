@@ -7,6 +7,7 @@ import { formatTs } from "../util.js";
 
 export interface ProfilerConfig {
   service: string;
+  environment: string;
   instance: string;
   version: string;
 }
@@ -167,6 +168,8 @@ export class Profiler {
       this.push([
         formatTs(started),
         this.cfg.service || null,
+        this.cfg.environment,
+
         this.cfg.instance,
         this.cfg.version || null,
         "node",

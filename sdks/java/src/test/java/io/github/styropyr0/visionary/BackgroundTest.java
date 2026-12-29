@@ -99,7 +99,7 @@ class BackgroundTest {
     void lateSpanRowsCarryRequestIdAndOffset() throws Exception {
         CapturingStore store = new CapturingStore();
         RequestWriter writer = new RequestWriter(VisionaryConfig.from(new org.springframework.core.env.StandardEnvironment()),
-                new Origin("api", null, "host-1", "Java 17", null), store, new com.fasterxml.jackson.databind.ObjectMapper(),
+                new Origin("api", "production", null, "host-1", "Java 17", null), store, new com.fasterxml.jackson.databind.ObjectMapper(),
                 null);
         Telemetry t = new Telemetry(true, true, THRESHOLD_MS, MAX, writer::enqueue);
         writer.start();

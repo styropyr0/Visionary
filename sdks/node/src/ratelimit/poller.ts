@@ -4,6 +4,8 @@ import { DEFAULT_REDACT_HEADERS } from "../redact.js";
 import type { Stmt, Value } from "../store/sql.js";
 import { insertRows, insertSQL } from "../store/sql.js";
 import type { Store } from "../store/store.js";
+import { addColumns } from "../store/store.js";
+
 import { formatTs } from "../util.js";
 import type { RateLimitConfig } from "./limiter.js";
 import { Limiter, SETTING_CONFIG, SETTING_VERSION, parseConfig } from "./limiter.js";
@@ -21,13 +23,14 @@ export class RateLimits {
   private version = "";
   private badVersion = "";
   private writeFailed = false;
+  private columnsChecked = false;
   private timer?: NodeJS.Timeout;
   private running?: Promise<void>;
   private stopped = false;
 
   constructor(
     private readonly store: Store,
-    private readonly ident: { service: string; instance: string },
+    private readonly ident: { service: string; environment: string; instance: string },
     redactHeaders: string[],
     private readonly logger: Logger,
   ) {
@@ -105,12 +108,22 @@ export class RateLimits {
   async flush(): Promise<void> {
     const events = this.limiter.drain();
     if (events.length === 0) return;
+    if (!this.columnsChecked) {
+      try {
+        await addColumns(this.store, "rate_limit_events");
+        this.columnsChecked = true;
+      } catch {
+        // the insert below reports what is wrong
+      }
+    }
     const service = this.ident.service || null;
     const nul = (s: string): Value => s || null;
     const rows: Value[][] = events.map((e) => [
       formatTs(e.createdAt),
       service,
+      this.ident.environment,
       this.ident.instance,
+
       e.ruleId,
       e.ruleName,
       e.outcome,

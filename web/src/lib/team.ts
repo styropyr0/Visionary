@@ -170,6 +170,8 @@ export interface ApiKey {
   name: string;
   scope: KeyScope;
   prefix: string;
+  /** What its data is filed under when the sender names no environment. */
+  environment?: string;
   created_by: string;
   created_at: string;
   expires_at: string | null;

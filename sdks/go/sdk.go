@@ -84,11 +84,14 @@ type Config struct {
 	Logger   *slog.Logger
 
 	// Service names this service, for databases several services share
-	// (VISIONARY_SERVICE). Release is the deployed version or commit
+	// (VISIONARY_SERVICE). Environment is where it runs, such as production
+	// or stage (VISIONARY_ENVIRONMENT); it is required, see
+	// NormalizeEnvironment and ErrNoEnvironment. Release is the deployed version or commit
 	// (VISIONARY_RELEASE, else the platform's commit variable); when set,
 	// Start writes a releases row so dashboards can mark the deploy.
-	Service string
-	Release string
+	Service     string
+	Environment string
+	Release     string
 
 	// Spans turns on per-request call capture: db_*/http_* totals and span
 	// rows on every logged request, at most SpanMax per request. Calls
@@ -226,6 +229,7 @@ type SystemConfig struct {
 //	VISIONARY_SYSTEM_RETENTION_DAYS      (default 0, off: the server applies Settings → Retention)
 //	VISIONARY_SYSTEM_GPU=true|false      (default true, GPU columns through nvidia-smi or amdgpu)
 //	VISIONARY_SERVICE                   (default: none)
+//	VISIONARY_ENVIRONMENT                (required: production, stage, ...)
 //	VISIONARY_RELEASE                    (default: RAILWAY_GIT_COMMIT_SHA, RENDER_GIT_COMMIT,
 //	                                      VERCEL_GIT_COMMIT_SHA, HEROKU_SLUG_COMMIT, SOURCE_VERSION,
 //	                                      GIT_COMMIT, GITHUB_SHA or K_REVISION; hashes cut to 12)
@@ -254,6 +258,7 @@ func FromEnv() Config {
 		},
 		Instance:       env("VISIONARY_INSTANCE", ""),
 		Service:        env("VISIONARY_SERVICE", ""),
+		Environment:    env("VISIONARY_ENVIRONMENT", ""),
 		Release:        releaseFromEnv(),
 		Spans:          envBool("VISIONARY_SPANS", true),
 		SpanThreshold:  time.Duration(envInt("VISIONARY_SPAN_THRESHOLD_MS", 100)) * time.Millisecond,
@@ -323,6 +328,12 @@ type Agent struct {
 // treat it as "collection off" and continue with a nil Agent.
 var ErrNotConfigured = errors.New("visionary: no database configured (set VISIONARY_DATABASE_URL, pass Config.Database, or set the D1_* variables)")
 
+// ErrNoEnvironment is returned when a database is configured but no usable
+// environment. Like ErrNotConfigured it means "collection off": carry on with
+// the nil Agent.
+var ErrNoEnvironment = errors.New("visionary: no environment set (set VISIONARY_ENVIRONMENT or Config.Environment, for example production or stage: " +
+	"lowercase letters, digits, dots, dashes and underscores, 63 characters at most)")
+
 func openStore(cfg Config) (store, error) {
 	switch {
 	case cfg.Database != nil:
@@ -349,6 +360,12 @@ func New(cfg Config) (*Agent, error) {
 	if err != nil {
 		return nil, err
 	}
+	environment, ok := NormalizeEnvironment(cfg.Environment)
+	if !ok {
+		_ = db.close()
+		return nil, ErrNoEnvironment
+	}
+	cfg.Environment = environment
 	if cfg.Logger == nil {
 		cfg.Logger = slog.Default()
 	}
@@ -359,7 +376,7 @@ func New(cfg Config) (*Agent, error) {
 		cfg.SpanMax = 100
 	}
 	cfg.Release = shortRelease(cfg.Release)
-	a := &Agent{cfg: cfg, db: db, ident: identity{service: cfg.Service, instance: cfg.Instance, version: cfg.Release}}
+	a := &Agent{cfg: cfg, db: db, ident: identity{service: cfg.Service, environment: cfg.Environment, instance: cfg.Instance, version: cfg.Release}}
 	a.rl = newLimiter(cfg)
 	if cfg.Requests.Enabled || cfg.Spans || cfg.Errors {
 		a.writer = newWriter(cfg.Requests, cfg.Requests.Enabled, a.ident, db, cfg.Logger)
@@ -417,6 +434,9 @@ func (a *Agent) Start(ctx context.Context) {
 		if err := migrateSpans(schemaCtx, a.db); err != nil {
 			a.cfg.Logger.Error("visionary: add spans columns failed", "err", err)
 		}
+		if err := migrateAdded(schemaCtx, a.db, "errors", "releases", "app_packages"); err != nil {
+			a.cfg.Logger.Error("visionary: add telemetry columns failed", "err", err)
+		}
 		a.writeRelease(schemaCtx)
 	}
 	if !a.cfg.PackagesOff {
@@ -444,12 +464,20 @@ func (a *Agent) Start(ctx context.Context) {
 		}
 		a.system.start(ctx)
 	}
+	if a.profiler != nil || a.rl != nil {
+		if err := migrateAdded(schemaCtx, a.db, "profiles", "rate_limit_events"); err != nil {
+			a.cfg.Logger.Error("visionary: add profiles and rate_limit_events columns failed", "err", err)
+		}
+	}
 	if a.profiler != nil {
 		a.profiler.start(ctx)
 	}
 	if a.logs != nil {
 		if err := a.db.execScript(schemaCtx, d.LogsSchema()); err != nil {
 			a.cfg.Logger.Error("visionary: create app_logs failed", "err", err)
+		}
+		if err := migrateAdded(schemaCtx, a.db, "app_logs"); err != nil {
+			a.cfg.Logger.Error("visionary: add app_logs columns failed", "err", err)
 		}
 		a.logs.w.start(ctx)
 		a.logs.start(ctx)

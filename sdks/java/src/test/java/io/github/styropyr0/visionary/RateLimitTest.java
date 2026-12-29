@@ -295,12 +295,12 @@ class RateLimitTest {
         rl.flush();
         assertEquals(1, store.events.size());
         Object[] e = store.events.get(0);
-        assertEquals(13, Table.RATE_LIMIT_EVENTS.columns.size());
-        assertEquals(List.of("created_at", "service", "instance", "rule_id", "rule_name", "outcome", "key_value", "ip",
+        assertEquals(14, Table.RATE_LIMIT_EVENTS.columns.size());
+        assertEquals(List.of("created_at", "service", "environment", "instance", "rule_id", "rule_name", "outcome", "key_value", "ip",
                 "country", "method", "path", "user_id", "hits"), Table.RATE_LIMIT_EVENTS.columns);
         assertTrue(((String) e[0]).matches("\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z"), (String) e[0]);
-        assertArrayEquals(new Object[] {"api", "host-1", "ip1", "Per IP", "limited", "198.51.100.7", "198.51.100.7",
-                null, "GET", "/api/orders", null, 1L}, java.util.Arrays.copyOfRange(e, 1, 13));
+        assertArrayEquals(new Object[] {"api", "production", "host-1", "ip1", "Per IP", "limited", "198.51.100.7", "198.51.100.7",
+                null, "GET", "/api/orders", null, 1L}, java.util.Arrays.copyOfRange(e, 1, 14));
     }
 
     @Test
@@ -347,7 +347,7 @@ class RateLimitTest {
     }
 
     private static Origin origin() {
-        return new Origin("api", null, "host-1", "Java 17", null);
+        return new Origin("api", "production", null, "host-1", "Java 17", null);
     }
 
     private static HttpServletRequest request(String path, String ip) {

@@ -211,7 +211,7 @@ class FakeStore(Backend):
 class PollTest(unittest.TestCase):
     def test_config_read_only_when_version_changes(self):
         store = FakeStore({"ratelimit.version": "1", "ratelimit.config": '{"rules":[{"id":"b","action":"block"}]}'})
-        rl = R.RateLimits(store, quiet, "", "i-1", [])
+        rl = R.RateLimits(store, quiet, "", "stage", "i-1", [])
         rl.poll()
         rl.poll()
         self.assertEqual(store.reads, ["ratelimit.version", "ratelimit.config", "ratelimit.version"])
@@ -225,7 +225,7 @@ class PollTest(unittest.TestCase):
 
     def test_failures_keep_rules_and_missing_row_clears(self):
         store = FakeStore({"ratelimit.version": "1", "ratelimit.config": '{"rules":[{"id":"b","action":"block"}]}'})
-        rl = R.RateLimits(store, quiet, "", "i-1", [])
+        rl = R.RateLimits(store, quiet, "", "stage", "i-1", [])
         rl.poll()
         store.fail_reads = True
         rl.poll()
@@ -245,7 +245,8 @@ class PollTest(unittest.TestCase):
         self.assertTrue(from_env({}).rate_limit)
         cfg = from_env({"VISIONARY_RATE_LIMIT": "false"})
         self.assertFalse(cfg.rate_limit)
-        agent = Agent(Config(rate_limit=False, system_metrics=False, profile=False, logs=False), backend=FakeStore())
+        agent = Agent(Config(environment="production", rate_limit=False, system_metrics=False, profile=False,
+                             logs=False), backend=FakeStore())
         self.assertIsNone(agent.rate_limits)
 
     def test_sqlite_reads_rules_and_writes_events(self):
@@ -258,7 +259,8 @@ class PollTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "v.db")
             with closing(sqlite3.connect(path)) as conn:
-                cols = ", ".join("%s TEXT" % c for c in RATE_LIMIT_COLUMNS[:-1])
+                # as a server older than environments made it
+                cols = ", ".join("%s TEXT" % c for c in RATE_LIMIT_COLUMNS[:-1] if c != "environment")
                 conn.execute("CREATE TABLE rate_limit_events (id INTEGER PRIMARY KEY, %s, hits INTEGER)" % cols)
                 conn.execute("CREATE TABLE visionary_settings (name TEXT PRIMARY KEY, value TEXT)")
                 conn.executemany("INSERT INTO visionary_settings VALUES (?, ?)", [
@@ -266,7 +268,7 @@ class PollTest(unittest.TestCase):
                     ("ratelimit.config", '{"rules":[{"id":"b","action":"block","ips":["::ffff:10.0.0.0/104"]}]}')])
                 conn.commit()
             backend = SQLBackend("sqlite", lambda: sqlite3.connect(path))
-            rl = R.RateLimits(backend, quiet, "", "i-1", [])
+            rl = R.RateLimits(backend, quiet, "", "stage", "i-1", [])
             rl.poll()
             r = req("10.1.2.3", path="/x")
             self.assertEqual(rl.limiter.check_request(r, 1700000000).denial.status, 403)
@@ -274,16 +276,16 @@ class PollTest(unittest.TestCase):
             rl.flush()
             backend.close()
             with closing(sqlite3.connect(path)) as conn:
-                rows = conn.execute("SELECT created_at, service, instance, rule_id, outcome, key_value, ip, path, hits "
-                                    "FROM rate_limit_events").fetchall()
-            self.assertEqual(rows, [("2023-11-14T22:13:20.000Z", None, "i-1", "b", "blocked", None, "10.1.2.3", "/x",
-                                     2)])
+                rows = conn.execute("SELECT created_at, service, environment, instance, rule_id, outcome, key_value, "
+                                    "ip, path, hits FROM rate_limit_events").fetchall()
+            self.assertEqual(rows, [("2023-11-14T22:13:20.000Z", None, "stage", "i-1", "b", "blocked", None, "10.1.2.3",
+                                     "/x", 2)])
 
     def test_d1_insert_uses_nullif(self):
         self.assertEqual(TABLES["ratelimit"], ("rate_limit_events", RATE_LIMIT_COLUMNS))
         sql = D1Backend(object())._sql["ratelimit"]
         self.assertEqual(sql, "INSERT INTO rate_limit_events (%s) VALUES (%s)" % (
-            ", ".join(RATE_LIMIT_COLUMNS), ", ".join(["NULLIF(?, '')"] * 13)))
+            ", ".join(RATE_LIMIT_COLUMNS), ", ".join(["NULLIF(?, '')"] * 14)))
 
 
 CONFIG = json.dumps({"rules": [
@@ -298,8 +300,9 @@ PLAN_BODY = b'{"error":{"code":"rate_limited","key":"plan","message":"Too many r
 class IntegrationCase(unittest.TestCase):
     def setUp(self):
         self.store = FakeStore({"ratelimit.version": "v1", "ratelimit.config": CONFIG})
-        self.agent = Agent(Config(instance="i-1", service="api", system_metrics=False, profile=False, logs=False,
-                                  metrics=False, spans=False, errors=False), backend=self.store).start()
+        self.agent = Agent(Config(instance="i-1", service="api", environment="stage", system_metrics=False,
+                                  profile=False, logs=False, metrics=False, spans=False, errors=False),
+                           backend=self.store).start()
         self.agent.rate_limits.poll()
         self.assertTrue(self.agent.rate_limits.limiter.active())
         self.ran = []
@@ -325,12 +328,12 @@ class IntegrationCase(unittest.TestCase):
         cols = [dict(zip(RATE_LIMIT_COLUMNS, e)) for e in events]
         for c in cols:
             self.assertRegex(c.pop("created_at"), r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$")
-        self.assertEqual(cols[0], {"service": "api", "instance": "i-1", "rule_id": "ip1", "rule_name": "One a minute",
-                                   "outcome": "limited", "key_value": ip, "ip": ip, "country": None, "method": "GET",
-                                   "path": "/limited", "user_id": None, "hits": 1})
-        self.assertEqual(cols[1], {"service": "api", "instance": "i-1", "rule_id": "plan", "rule_name": "plan",
-                                   "outcome": "limited", "key_value": "u1", "ip": ip, "country": None,
-                                   "method": "GET", "path": "/me", "user_id": "u1", "hits": 1})
+        self.assertEqual(cols[0], {"service": "api", "environment": "stage", "instance": "i-1", "rule_id": "ip1",
+                                   "rule_name": "One a minute", "outcome": "limited", "key_value": ip, "ip": ip,
+                                   "country": None, "method": "GET", "path": "/limited", "user_id": None, "hits": 1})
+        self.assertEqual(cols[1], {"service": "api", "environment": "stage", "instance": "i-1", "rule_id": "plan",
+                                   "rule_name": "plan", "outcome": "limited", "key_value": "u1", "ip": ip,
+                                   "country": None, "method": "GET", "path": "/me", "user_id": "u1", "hits": 1})
         logged = {(r[REQUEST_COLUMNS.index("path")], r[REQUEST_COLUMNS.index("status")])
                   for r in self.store.rows("requests")}
         self.assertIn(("/limited", 429), logged)

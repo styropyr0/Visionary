@@ -349,6 +349,9 @@ func (s *Server) serveAs(w http.ResponseWriter, r *http.Request, sess *session, 
 	if sc != nil {
 		ctx = withScope(ctx, sc)
 	}
+	if env := selectedEnvironment(r); env != "" {
+		ctx = withEnvironment(ctx, env)
+	}
 	h(w, r.WithContext(ctx))
 }
 

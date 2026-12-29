@@ -185,8 +185,8 @@ class SettingsTest(unittest.TestCase):
         self.assertFalse(from_env({"VISIONARY_PROFILE": "false"}).profile)
         with tempfile.TemporaryDirectory() as d:
             url = "sqlite:///" + os.path.join(d, "v.db").replace("\\", "/")
-            on = Agent(Config(database_url=url, system_metrics=False))
-            off = Agent(Config(database_url=url, system_metrics=False, profile=False))
+            on = Agent(Config(database_url=url, environment="production", system_metrics=False))
+            off = Agent(Config(database_url=url, environment="production", system_metrics=False, profile=False))
             self.assertIsNotNone(on._profiler)
             self.assertIsNone(off._profiler)
             on._backend.close()
@@ -572,18 +572,21 @@ class StorageTest(unittest.TestCase):
         self.assertEqual(self.backend.read_settings(), [("profile.enabled", "true")])
 
     def test_profiles_written_apart_from_requests(self):
-        cfg = Config(database_url="x", service="api", version="v1", log_requests=False)
+        cfg = Config(database_url="x", service="api", environment="stage", version="v1", log_requests=False)
         w = RequestWriter(cfg, self.backend, quiet, "host-1")
         prof = P.Profile(1_800_000_000.0, 1000.5, 42, '{"GET /": 3}', "main app.py:1 42\n")
         # No profiles table yet: the write fails on its own, nothing raises.
         w._write([prof])
+        with closing(sqlite3.connect(self.path)) as c:
+            self.assertEqual(c.execute("SELECT name FROM sqlite_master WHERE name = 'profiles'").fetchall(), [])
+        # A table from a server older than environments gains the column.
         with closing(sqlite3.connect(self.path)) as c, c:
             c.execute(PROFILES_DDL)
         w._write([prof])
         with closing(sqlite3.connect(self.path)) as c, c:
-            rows = c.execute("SELECT created_at, service, instance, version, sdk, duration_ms, samples, routes, folded "
-                             "FROM profiles").fetchall()
-        self.assertEqual(rows, [(format_ts(1_800_000_000.0), "api", "host-1", "v1", "python", 1000.5, 42,
+            rows = c.execute("SELECT created_at, service, environment, instance, version, sdk, duration_ms, samples, "
+                             "routes, folded FROM profiles").fetchall()
+        self.assertEqual(rows, [(format_ts(1_800_000_000.0), "api", "stage", "host-1", "v1", "python", 1000.5, 42,
                                  '{"GET /": 3}', "main app.py:1 42\n")])
 
 
@@ -593,7 +596,7 @@ class IntegrationTallyTest(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as d:
             url = "sqlite:///" + os.path.join(d, "v.db").replace("\\", "/")
-            agent = Agent(Config(database_url=url, system_metrics=False, path_prefix="/api"))
+            agent = Agent(Config(database_url=url, environment="production", system_metrics=False, path_prefix="/api"))
 
             async def app(scope, receive, send):
                 await send({"type": "http.response.start", "status": 200, "headers": []})

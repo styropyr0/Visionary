@@ -27,7 +27,11 @@ server:
 ```sh
 VISIONARY_DATABASE_URL=postgres://user:pass@host:5432/visionary
 VISIONARY_SERVICE=my-api          # any name; tells services apart
+VISIONARY_ENVIRONMENT=production  # required: production, stage, ...
 ```
+
+Without `VISIONARY_ENVIRONMENT` (or `init({ environment })`) nothing is
+collected: the SDK logs one warning and the app runs as before.
 
 **3. Add the middleware.** Call `init()` once at startup and mount the
 middleware before your routes (Express shown; other frameworks are below):
@@ -493,9 +497,15 @@ To fill the database pool columns:
 visionary.init({ dbStats: visionary.pgPoolStats(pool) }); // or mysqlPoolStats(pool), or your own function
 ```
 
-## Service and release
+## Service, environment and release
 
 `VISIONARY_SERVICE` names the service, so several can share one database.
+`VISIONARY_ENVIRONMENT` says where this copy runs (`production`, `stage`, a
+preview), so one database can hold several environments and the dashboard
+shows them apart. It is required and is never guessed from `NODE_ENV`. The
+name is trimmed and lowercased and may hold letters, digits, `.`, `_` and
+`-`, starting with a letter or digit, 63 characters at most; anything else
+counts as missing.
 The release is `VISIONARY_RELEASE`, else the platform's commit variable
 (`RAILWAY_GIT_COMMIT_SHA`, `RENDER_GIT_COMMIT`, `VERCEL_GIT_COMMIT_SHA`,
 `HEROKU_SLUG_COMMIT`, `SOURCE_VERSION`, `GIT_COMMIT`, `GITHUB_SHA`,
@@ -539,6 +549,7 @@ Everything is optional. Options passed to `init()` win over the environment.
 | `D1_ACCOUNT_ID`, `D1_DATABASE_ID`, `D1_API_TOKEN`, `D1_API_BASE` | `d1: { accountId, databaseId, apiToken, apiBase }` | | Cloudflare D1. `D1_API_BASE` overrides the API URL. |
 | | `db`, `dialect` | | A pool or connection your app already has. |
 | `VISIONARY_SERVICE` | `service` | empty | Service name on every row. |
+| `VISIONARY_ENVIRONMENT` | `environment` | none, required | Where this copy runs: `production`, `stage`, ... On every row. Without it collection is off. |
 | `VISIONARY_RELEASE` | `version` | platform commit | Release on every row and the deploy marker. |
 | `VISIONARY_INSTANCE` | `instance` | hostname, or the service (else `node-app`) when the hostname is a container ID | Labels this process on **System**. |
 | `VISIONARY_LOG_REQUESTS` | `logRequests` | `true` | Request logging on or off. |
@@ -610,6 +621,8 @@ truncated bodies.
 | Symptom | Cause | Fix |
 |---|---|---|
 | Nothing shows up; the log says `no database configured ... collection is off` | `VISIONARY_DATABASE_URL` (or the D1 variables) is not set in the process. | Set it where the service runs, or pass `databaseUrl`/`db` to `init()`. |
+| Nothing shows up; the log says `no environment set ... collection is off` | `VISIONARY_ENVIRONMENT` is unset or not a valid name. | Set it to `production`, `stage` or another name of lowercase letters, digits, `.`, `_` and `-`, or pass `environment` to `init()`. |
+
 | Nothing shows up; no `visionary:` lines at all | `init()` and the middleware are not reached, or the middleware is mounted after the routes. | Call `init()` at startup and mount the middleware first. |
 | Nothing shows up, but the SDK logs fine | The app and the server use different databases. | Point both at the same database (same host, database name and, for D1, the same database id). |
 | `... needs the pg package: npm install pg` (or mysql2, better-sqlite3) | The driver for the URL scheme is missing. | Install it, or use Node 22.5+ for SQLite. |

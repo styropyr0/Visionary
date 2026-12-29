@@ -97,6 +97,7 @@ class Recorder:
         self._disk_path = cfg.disk_path or os.getcwd()
         self._instance = instance
         self._service = cfg.service or None
+        self._environment = cfg.environment
         self._version = cfg.version or None
         self._runtime = _errors.runtime()
         self._backend = backend
@@ -251,6 +252,7 @@ class Recorder:
             "instance": self._instance,
             "interval_s": round(secs, 2),
             "service": self._service,
+            "environment": self._environment,
             "version": self._version,
             "sdk": "python",
             "runtime": self._runtime,

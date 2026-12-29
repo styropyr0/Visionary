@@ -58,7 +58,8 @@ class SwitchTest(unittest.TestCase):
     def test_switch(self):
         b = FakeBackend()
         b.err = RuntimeError("no such table: visionary_settings")
-        cfg = SimpleNamespace(system_interval=15.0, db_stats=None, disk_path="", service="api", version="")
+        cfg = SimpleNamespace(system_interval=15.0, db_stats=None, disk_path="", service="api", environment="stage",
+                              version="")
         r = S.Recorder(cfg, "i", b, S.HttpCounters(), quiet)
         r._prime()
 

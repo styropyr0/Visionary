@@ -55,6 +55,7 @@ type cachedKey struct {
 	id      int64
 	name    string
 	scope   string
+	env     string
 	expires time.Time // zero: never
 }
 
@@ -111,17 +112,17 @@ func (s *Server) reloadKeys(ctx context.Context) {
 	_, _, _ = ks.loads.Do("keys", func() (any, error) {
 		cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
-		rows, err := s.db.Query(cctx, `SELECT id, name, scope, key_hash, expires_at FROM visionary_api_keys WHERE revoked_at IS NULL`)
+		rows, err := s.db.Query(cctx, `SELECT id, name, scope, key_hash, expires_at, environment FROM visionary_api_keys WHERE revoked_at IS NULL`)
 		if err != nil {
 			s.logger.Warn("load api keys", "err", err)
 			return nil, err
 		}
 		next := make(map[string]cachedKey, len(rows.Rows))
 		for _, row := range rows.Rows {
-			if len(row) != 5 {
+			if len(row) != 6 {
 				continue
 			}
-			k := cachedKey{id: toInt(row[0]), name: toString(row[1]), scope: toString(row[2])}
+			k := cachedKey{id: toInt(row[0]), name: toString(row[1]), scope: toString(row[2]), env: normEnvironment(toString(row[5]))}
 			if v := toString(row[4]); v != "" {
 				k.expires, _ = time.Parse(tsLayout, v)
 			}
@@ -187,8 +188,19 @@ func (s *Server) pendingUse(id int64) (time.Time, bool) {
 // mobile apps, Client keys); both lists are comma separated. Keys created
 // under API keys with the same scope are accepted too.
 func (s *Server) ingestKeyValid(key, scope string) bool {
+	_, ok := s.ingestKeyFor(key, scope)
+	return ok
+}
+
+// ingestKey is what an accepted key says about the data sent with it. Keys
+// from the settings lists have no environment of their own.
+type ingestKey struct {
+	Environment string
+}
+
+func (s *Server) ingestKeyFor(key, scope string) (ingestKey, bool) {
 	if key == "" {
-		return false
+		return ingestKey{}, false
 	}
 	name := "ingest_keys"
 	if scope == "client" {
@@ -196,14 +208,14 @@ func (s *Server) ingestKeyValid(key, scope string) bool {
 	}
 	for _, k := range strings.Split(s.conf(name), ",") {
 		if k = strings.TrimSpace(k); k != "" && constantTimeEqual(k, key) {
-			return true
+			return ingestKey{}, true
 		}
 	}
 	if scope != "server" && scope != "client" {
-		return false
+		return ingestKey{}, false
 	}
-	_, ok := s.lookupKey(context.Background(), key, scope)
-	return ok
+	k, ok := s.lookupKey(context.Background(), key, scope)
+	return ingestKey{Environment: k.env}, ok
 }
 
 // bearerKey returns a Visionary API key from the Authorization header.
@@ -266,14 +278,14 @@ func (s *Server) handleListKeys(w http.ResponseWriter, r *http.Request) {
 	}
 	keys := make([]map[string]any, 0, len(rows.Rows))
 	for _, row := range rows.Rows {
-		if len(row) == 9 {
+		if len(row) == 10 {
 			keys = append(keys, s.keyView(row))
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"keys": keys})
 }
 
-const keyColumns = `id, name, scope, prefix, created_by, created_at, expires_at, last_used_at, revoked_at`
+const keyColumns = `id, name, scope, prefix, created_by, created_at, expires_at, last_used_at, revoked_at, environment`
 
 func (s *Server) keyView(row []any) map[string]any {
 	id := toInt(row[0])
@@ -284,7 +296,7 @@ func (s *Server) keyView(row []any) map[string]any {
 	return map[string]any{
 		"id": id, "name": toString(row[1]), "scope": toString(row[2]), "prefix": toString(row[3]),
 		"created_by": toString(row[4]), "created_at": toString(row[5]), "expires_at": nullable(row[6]),
-		"last_used_at": nullable(lastUsed), "revoked_at": nullable(row[8]),
+		"last_used_at": nullable(lastUsed), "revoked_at": nullable(row[8]), "environment": nullable(row[9]),
 	}
 }
 
@@ -302,7 +314,7 @@ func (s *Server) handleGetKey(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	if len(rows.Rows) == 0 || len(rows.Rows[0]) != 9 {
+	if len(rows.Rows) == 0 || len(rows.Rows[0]) != 10 {
 		writeError(w, http.StatusNotFound, "key not found")
 		return
 	}
@@ -324,6 +336,7 @@ func (s *Server) handleCreateKey(w http.ResponseWriter, r *http.Request) {
 		Name        string `json:"name"`
 		Scope       string `json:"scope"`
 		ExpiresDays int    `json:"expires_days"`
+		Environment string `json:"environment"`
 	}
 	if err := readJSON(r, &body); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
@@ -342,6 +355,15 @@ func (s *Server) handleCreateKey(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "expiry must be 0 (never) to 3650 days")
 		return
 	}
+	env := normEnvironment(body.Environment)
+	if strings.TrimSpace(body.Environment) != "" && env == "" {
+		writeError(w, http.StatusBadRequest, "environment must be up to 63 lowercase letters, digits, dots, dashes or underscores, starting with a letter or digit; leave it empty for none")
+		return
+	}
+	if env != "" && body.Scope != "server" && body.Scope != "client" {
+		writeError(w, http.StatusBadRequest, "only server and client keys send data, so only they take an environment; leave it empty for this scope")
+		return
+	}
 	secret, err := newKeySecret()
 	if err != nil {
 		s.fail(w, err)
@@ -355,18 +377,19 @@ func (s *Server) handleCreateKey(w http.ResponseWriter, r *http.Request) {
 	sess := sessionFrom(r)
 	by := fallback(sess.Name, sess.UserID)
 	prefix := secret[:keyVisibleLen]
-	id, err := s.db.InsertID(r.Context(), `INSERT INTO visionary_api_keys (name, scope, prefix, key_hash, created_by, created_at, expires_at)
-VALUES (?, ?, ?, ?, ?, ?, NULLIF(?, ''))`, body.Name, body.Scope, prefix, hashKey(secret), by, now.Format(tsLayout), expires)
+	id, err := s.db.InsertID(r.Context(), `INSERT INTO visionary_api_keys (name, scope, prefix, key_hash, created_by, created_at, expires_at, environment)
+VALUES (?, ?, ?, ?, ?, ?, NULLIF(?, ''), NULLIF(?, ''))`, body.Name, body.Scope, prefix, hashKey(secret), by, now.Format(tsLayout), expires, env)
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
 	s.invalidateKeys()
-	s.audit(r, "api_key.create", strconv.FormatInt(id, 10), map[string]any{"name": body.Name, "scope": body.Scope, "prefix": prefix, "expires_at": nullable(expires)})
+	s.audit(r, "api_key.create", strconv.FormatInt(id, 10), map[string]any{"name": body.Name, "scope": body.Scope, "prefix": prefix, "expires_at": nullable(expires), "environment": nullable(env)})
 	writeJSON(w, http.StatusCreated, map[string]any{
 		"key": map[string]any{
 			"id": id, "name": body.Name, "scope": body.Scope, "prefix": prefix, "created_by": by,
 			"created_at": now.Format(tsLayout), "expires_at": nullable(expires), "last_used_at": nil, "revoked_at": nil,
+			"environment": nullable(env),
 		},
 		// Shown once; only the hash is kept.
 		"secret": secret,

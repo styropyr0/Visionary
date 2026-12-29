@@ -32,6 +32,19 @@ module Visionary
       end
     end
 
+    # Adds the columns a table of the Visionary server lacks, once it exists.
+    # Tried once: a failure is logged and the rows then fail as they would
+    # without the table.
+    def upgrade(table)
+      @mutex.synchronize do
+        return if @ready[table]
+        @ready[table] = true
+        add_columns(table, Schema::ADDED_COLUMNS.fetch(table))
+      rescue StandardError => e
+        @logger.error("visionary: add #{table} columns failed: #{e.message}")
+      end
+    end
+
     private
 
     # CREATE ... IF NOT EXISTS is not race-safe in PostgreSQL: when several
@@ -51,15 +64,20 @@ module Visionary
       dialect = @store.dialect
       @store.exec_script(Schema.statements(dialect, group))
       g = Schema::GROUPS.fetch(group)
-      return if g[:added].empty?
+      g[:tables].each { |table, added| add_columns(table, added) }
+      @store.exec_script([Schema.trace_index(dialect, g[:trace_index])]) if g[:trace_index]
+    end
 
-      existing = @store.column_names(Schema.columns_query(dialect, g[:table]))
-      Schema.missing_columns(dialect, g[:table], g[:added], existing).each do |stmt|
+    def add_columns(table, added)
+      dialect = @store.dialect
+      existing = @store.column_names(Schema.columns_query(dialect, table))
+      return if existing.empty? # no such table yet
+
+      Schema.missing_columns(dialect, table, added, existing).each do |stmt|
         @store.exec(stmt)
       rescue StandardError => e
         raise unless Schema.duplicate_column?(e)
       end
-      @store.exec_script([Schema.trace_index(dialect, g[:table])]) if g[:trace_index]
     end
   end
 end

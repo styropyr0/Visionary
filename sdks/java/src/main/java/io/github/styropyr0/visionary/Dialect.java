@@ -55,8 +55,11 @@ enum Dialect {
         };
     }
 
-    /** ALTER statements for the table's added columns missing from {@code existing} (any case). */
+    /** ALTER statements for the table's added columns missing from {@code existing} (any case); none when the table is. */
     List<String> missingColumns(Table table, Collection<String> existing) {
+        if (existing.isEmpty()) {
+            return List.of(); // no such table yet
+        }
         Set<String> have = new HashSet<>();
         for (String c : existing) {
             have.add(c.toLowerCase(Locale.ROOT));
@@ -64,7 +67,9 @@ enum Dialect {
         List<String> out = new ArrayList<>();
         for (String column : table.addedColumns) {
             if (!have.contains(column)) {
-                out.add("ALTER TABLE " + table.name + " ADD COLUMN " + column + " " + sqlType(table.typeOf(column)));
+                // as in the schema files
+                String type = this == MYSQL && column.equals("environment") ? "VARCHAR(64)" : sqlType(table.typeOf(column));
+                out.add("ALTER TABLE " + table.name + " ADD COLUMN " + column + " " + type);
             }
         }
         return out;

@@ -36,7 +36,8 @@ struct MyApp: App {
     init() {
         Visionary.start(config: VisionaryConfig(
             endpoint: URL(string: "https://visionary.example.com")!,
-            key: "vis_..."
+            key: "vis_...",
+            environment: "production"   // or "stage": where this build runs
         ))
     }
 
@@ -58,7 +59,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         Visionary.start(config: VisionaryConfig(
             endpoint: URL(string: "https://visionary.example.com")!,
-            key: "vis_..."
+            key: "vis_...",
+            environment: "production"   // or "stage": where this build runs
         ))
         return true
     }
@@ -114,7 +116,7 @@ Use it when your screens are `UIViewController`s and you want every one timed wi
 each.
 
 ```swift
-var config = VisionaryConfig(endpoint: url, key: "vis_...")
+var config = VisionaryConfig(endpoint: url, key: "vis_...", environment: "production")
 config.swizzleScreens = true
 Visionary.start(config: config)
 ```
@@ -326,7 +328,7 @@ Visionary.flush()   // sends in the background; returns at once
 ### Release and version tagging
 
 ```swift
-VisionaryConfig(endpoint: url, key: "vis_...",
+VisionaryConfig(endpoint: url, key: "vis_...", environment: "production",
                 appVersion: "2.4.0",          // default: CFBundleShortVersionString
                 version: "a1b2c3d4e5f6")      // default: CFBundleVersion
 ```
@@ -363,17 +365,19 @@ config.debug = true
 ```
 
 Prints what the SDK does to the Xcode console, prefixed `[Visionary]`: the session id and URL
-at start, each batch sent, and every rejection with its status code.
+at start, each batch sent, and every rejection with its status code. Printed without `debug`
+too: the warning that `environment` is missing or invalid.
 
 ## Configuration reference
 
-`VisionaryConfig(endpoint:key:appVersion:version:sampleRate:)`; the other options are
+`VisionaryConfig(endpoint:key:environment:appVersion:version:sampleRate:)`; the other options are
 properties you set before calling `Visionary.start(config:)`.
 
 | Option | Type | Default | What it does |
 |---|---|---|---|
 | `endpoint` | `URL` | required | Your Visionary server, e.g. `https://visionary.example.com`. Events go to `<endpoint>/api/ingest/client` unless the URL already ends with that path. |
 | `key` | `String` | required | A client key (see [Client keys](#client-keys)). Sent as `Authorization: Bearer <key>`. |
+| `environment` | `String` | required | Where this build runs, e.g. `production` or `stage`. Sent with every batch. Missing or invalid: one console warning, nothing is sent. |
 | `appVersion` | `String?` | `CFBundleShortVersionString` | User-facing version. |
 | `version` | `String?` | `CFBundleVersion` | Build or commit that releases are grouped by. |
 | `sampleRate` | `Double` | `1` | Fraction of launches (0 to 1) that send screens, API calls and custom events. Errors and crashes are always sent. |
@@ -413,7 +417,7 @@ A **Server ingest** or **Read** key does not work here; the server answers 401.
 
 ## What is captured
 
-Every batch carries `app: "ios"`, `app_version`, `version`, `session_id`, `user_id` (when set),
+Every batch carries `app: "ios"`, `environment`, `app_version`, `version`, `session_id`, `user_id` (when set),
 `device` (the hardware identifier from `utsname`, e.g. `iPhone15,2`; the simulated device on the
 simulator) and `os` (`UIDevice` name and version, e.g. `iOS 26.1`).
 
@@ -472,6 +476,7 @@ Turn on `config.debug = true` first; most problems show up in the console.
 
 | Symptom | Cause | Fix |
 |---|---|---|
+| Nothing on Frontend, console shows `VisionaryConfig.environment is missing or invalid` | `environment` is empty or not a valid name. | Pass e.g. `"production"` or `"stage"`. |
 | Nothing on Frontend, console shows `offline; N events kept` | The server isn't reachable at `endpoint`. | Open the endpoint URL in Safari on the same device; the dashboard should load. Check the scheme, host and port (default `8090`). |
 | Nothing on Frontend, request fails with an ATS error | App Transport Security blocks plain `http`. | Use HTTPS, or add `NSAllowsLocalNetworking` for debug builds (see [Local development server](#local-development-server)). |
 | Works on the simulator, not on a phone | `localhost` on a phone is the phone itself. | Use the Mac's LAN address and allow Local Network access. |

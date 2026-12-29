@@ -26,6 +26,8 @@ import { background, span } from "./telemetry/spans.js";
 
 export { Agent, SDK_VERSION } from "./agent.js";
 export type { Dialect, LookupResult, Options, User } from "./config.js";
+export { normalizeEnvironment } from "./config.js";
+
 export type { Logger } from "./log.js";
 export type { PinoStream, VisionaryTransport } from "./logs/hooks.js";
 export type { DbStats } from "./system/recorder.js";

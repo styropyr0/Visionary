@@ -200,7 +200,7 @@ class D1SplitTest(unittest.TestCase):
         (ins, ins_args), (upd, upd_args) = stmts[0], stmts[1]
         self.assertEqual(len(ins_args), 100)
         self.assertEqual(ins.count("?"), 100)
-        self.assertTrue(upd.startswith("UPDATE system_metrics SET container_mem_high_events = NULLIF(?, '')"))
+        self.assertTrue(upd.startswith("UPDATE system_metrics SET container_major_faults_ps = NULLIF(?, '')"))
         self.assertTrue(upd.endswith("WHERE id = last_insert_rowid()"))
         self.assertEqual(upd_args, [str(i) for i in range(100, len(SYSTEM_COLUMNS))])
 

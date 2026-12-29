@@ -21,7 +21,7 @@ module Visionary
                   :redact_headers, :redact_fields, :redact_request_fields,
                   :error_code_field, :error_key_field,
                   :system_metrics, :system_interval, :system_retention_days, :disk_path,
-                  :service, :version, :spans, :span_threshold_ms, :span_max, :errors,
+                  :service, :environment, :version, :spans, :span_threshold_ms, :span_max, :errors,
                   :profile, :logs, :log_level, :log_queue_size,
                   :metrics, :metrics_interval, :metrics_max_series, :rate_limit, :packages
 
@@ -60,6 +60,8 @@ module Visionary
       @system_retention_days = 0 # 0: off, as above
       @disk_path = ""
       @service = nil
+      # Required: production, stage, ... (VISIONARY_ENVIRONMENT). Without it collection is off.
+      @environment = nil
       @version = nil
       @spans = true
       @span_threshold_ms = 100.0
@@ -104,6 +106,7 @@ module Visionary
       c.system_interval = parse_duration(s.("VISIONARY_SYSTEM_INTERVAL"), 15.0)
       c.system_retention_days = parse_int(s.("VISIONARY_SYSTEM_RETENTION_DAYS"), 0)
       c.service = s.("VISIONARY_SERVICE").then { |v| v.empty? ? nil : v }
+      c.environment = s.("VISIONARY_ENVIRONMENT").then { |v| v.empty? ? nil : v }
       c.version = release_from(env)
       c.spans = parse_bool(s.("VISIONARY_SPANS"), true)
       c.span_threshold_ms = parse_float(s.("VISIONARY_SPAN_THRESHOLD_MS"), 100.0)
@@ -118,6 +121,16 @@ module Visionary
       c.rate_limit = parse_bool(s.("VISIONARY_RATE_LIMIT"), true)
       c.packages = parse_bool(s.("VISIONARY_PACKAGES"), true)
       c
+    end
+
+    ENVIRONMENT_NAME = /\A[a-z0-9][a-z0-9._-]{0,62}\z/
+
+    # The name trimmed and lowercased, or nil when it is not a usable one:
+    # a-z, 0-9, dots, dashes and underscores, starting with a letter or
+    # digit, 63 characters at most. Nothing is repaired.
+    def self.normalize_environment(v)
+      v = v.to_s.strip.downcase
+      v.match?(ENVIRONMENT_NAME) ? v : nil
     end
 
     # VISIONARY_RELEASE, else the platform's commit variable; commit hashes

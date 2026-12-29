@@ -29,7 +29,7 @@ public sealed class SystemSamplerTests
     public void InstanceOptionWins()
     {
         using var agent = new VisionaryAgent(
-            Options.Create(new VisionaryOptions { Service = "api", Instance = " i-1 " }),
+            Options.Create(new VisionaryOptions { Service = "api", Environment = "test", Instance = " i-1 " }),
             NullLoggerFactory.Instance, null, new SwitchStore());
         Assert.Equal("i-1", agent.Instance);
     }
@@ -39,7 +39,7 @@ public sealed class SystemSamplerTests
     {
         var store = new SwitchStore { Fail = true };
         using var agent = new VisionaryAgent(
-            Options.Create(new VisionaryOptions { Service = "api", Instance = "i" }),
+            Options.Create(new VisionaryOptions { Service = "api", Environment = "test", Instance = "i" }),
             NullLoggerFactory.Instance, null, store);
         var sampler = new SystemSampler(agent);
         sampler.Prime();

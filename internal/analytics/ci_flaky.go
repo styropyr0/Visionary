@@ -227,8 +227,8 @@ func (s *Server) noteFlaky(ctx context.Context, tests map[string]string, up ciUp
 		if known[f.Hash] {
 			continue
 		}
-		err := s.db.Exec(ctx, `INSERT INTO ci_flaky_tests (created_at, test_hash, test, service, repo, reason, commit_sha) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-			fallback(f.evidenceAt, up.at.Format(tsLayout)), f.Hash, f.Test, otlpNullStr(f.Service), otlpNullStr(f.Repo), f.Reason, otlpNullStr(f.evidenceSHA))
+		err := s.db.Exec(ctx, `INSERT INTO ci_flaky_tests (created_at, test_hash, test, service, environment, repo, reason, commit_sha) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+			fallback(f.evidenceAt, up.at.Format(tsLayout)), f.Hash, f.Test, otlpNullStr(f.Service), otlpNullStr(up.env), otlpNullStr(f.Repo), f.Reason, otlpNullStr(f.evidenceSHA))
 		if err != nil && !strings.Contains(strings.ToLower(err.Error()), "unique") && !strings.Contains(strings.ToLower(err.Error()), "duplicate") {
 			return err
 		}

@@ -15,6 +15,7 @@ import sqliteRequests from "../../schema/sqlite/requests.sql";
 import sqliteSystem from "../../schema/sqlite/system.sql";
 import sqliteTelemetry from "../../schema/sqlite/telemetry.sql";
 import {
+  ADDED_COLUMNS,
   ADDED_REQUEST_COLUMNS,
   ADDED_SPAN_COLUMNS,
   ADDED_SYSTEM_COLUMNS,
@@ -55,27 +56,42 @@ const SCHEMAS: Record<Dialect, Record<Schema, string>> = {
   mysql: { requests: mysqlRequests, system: mysqlSystem, telemetry: mysqlTelemetry, logs: mysqlLogs, metrics: mysqlMetrics },
 };
 
-const MIGRATIONS: Partial<Record<Schema, [Table, [string, Kind][]]>> = {
-  requests: ["api_logs", ADDED_REQUEST_COLUMNS],
-  system: ["system_metrics", ADDED_SYSTEM_COLUMNS],
-  telemetry: ["spans", ADDED_SPAN_COLUMNS],
+const ADDED: Partial<Record<Table, [string, Kind][]>> = {
+  ...ADDED_COLUMNS,
+  api_logs: ADDED_REQUEST_COLUMNS,
+  system_metrics: ADDED_SYSTEM_COLUMNS,
+  spans: ADDED_SPAN_COLUMNS,
+};
+
+const SCHEMA_TABLES: Record<Schema, Table[]> = {
+  requests: ["api_logs"],
+  system: ["system_metrics"],
+  telemetry: ["spans", "errors", "releases", "app_packages", "profiles"],
+  logs: ["app_logs"],
+  metrics: ["metrics"],
 };
 
 export async function createSchema(store: Store, schema: Schema): Promise<void> {
   await store.execScript(SCHEMAS[store.dialect][schema]);
-  const migration = MIGRATIONS[schema];
-  if (!migration) return;
-  const [table, added] = migration;
+  for (const table of SCHEMA_TABLES[schema]) {
+    await addColumns(store, table);
+    if (table === "api_logs" || table === "spans") await store.execScript(traceIndexSQL(store.dialect, table));
+  }
+}
+
+/** Adds the columns an older table lacks. A table that does not exist is left alone. */
+export async function addColumns(store: Store, table: Table): Promise<void> {
   const existing = await store.columns(columnsQuery(store.dialect, table));
-  for (const stmt of missingColumns(store.dialect, table, added, existing)) {
+  if (existing.length === 0) return;
+  for (const stmt of missingColumns(store.dialect, table, ADDED[table] ?? [], existing)) {
     try {
       await store.execScript(stmt);
     } catch (e) {
       if (!isDuplicateColumn(e)) throw e;
     }
   }
-  if (table === "api_logs" || table === "spans") await store.execScript(traceIndexSQL(store.dialect, table));
 }
+
 
 export function insertFor(store: Store, table: Table): string {
   return insertSQL(table, store.stringParams);

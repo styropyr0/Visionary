@@ -53,7 +53,8 @@ var errLogBadBody = errors.New("bad body")
 
 func (s *Server) logIngestHandler(parse logIngestFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if !s.ingestKeyValid(logIngestKey(r), "server") {
+		key, ok := s.ingestKeyFor(logIngestKey(r), "server")
+		if !ok {
 			writeError(w, http.StatusUnauthorized, "missing or invalid ingest key")
 			return
 		}
@@ -83,9 +84,13 @@ func (s *Server) logIngestHandler(parse logIngestFunc) http.HandlerFunc {
 			return
 		}
 		q := r.URL.Query()
+		env := s.ingestEnvironment(key, q.Get("environment"))
 		for _, l := range lines {
 			if l.service == "" {
 				l.service = q.Get("service")
+			}
+			if l.env == "" {
+				l.env = env
 			}
 			if l.source == "" {
 				l.source = q.Get("source")

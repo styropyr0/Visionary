@@ -25,15 +25,15 @@ def distributions() -> List[Tuple[str, str]]:
     return out
 
 
-def package_rows(pkgs: Iterable[Tuple[str, str]], created_at: str, service: Optional[str], instance: str,
-                 version: Optional[str]) -> List[Tuple[Any, ...]]:
+def package_rows(pkgs: Iterable[Tuple[str, str]], created_at: str, service: Optional[str], environment: str,
+                 instance: str, version: Optional[str]) -> List[Tuple[Any, ...]]:
     seen = set()
     rows: List[Tuple[Any, ...]] = []
     for name, ver in pkgs:
         if not name or not ver or (name, ver) in seen:
             continue
         seen.add((name, ver))
-        rows.append((created_at, service, instance, version, "PyPI", name, ver))
+        rows.append((created_at, service, environment, instance, version, "PyPI", name, ver))
         if len(rows) == MAX_PACKAGES:
             break
     return rows
@@ -42,11 +42,12 @@ def package_rows(pkgs: Iterable[Tuple[str, str]], created_at: str, service: Opti
 class PackageReport:
     """Writes app_packages once, a while after start, on a daemon thread"""
 
-    def __init__(self, backend: Backend, logger: logging.Logger, service: str, instance: str, version: str,
-                 delay: float = DELAY) -> None:
+    def __init__(self, backend: Backend, logger: logging.Logger, service: str, environment: str, instance: str,
+                 version: str, delay: float = DELAY) -> None:
         self._backend = backend
         self._logger = logger
         self._service = service or None
+        self._environment = environment
         self._instance = instance
         self._version = version or None
         self._delay = delay
@@ -67,8 +68,8 @@ class PackageReport:
 
     def run(self) -> None:
         try:
-            rows = package_rows(distributions(), format_ts(time.time()), self._service, self._instance,
-                                self._version)
+            rows = package_rows(distributions(), format_ts(time.time()), self._service, self._environment,
+                                self._instance, self._version)
             if rows:
                 self._backend.create_schema("telemetry")
                 self._backend.insert("packages", rows)

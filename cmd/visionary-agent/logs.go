@@ -35,18 +35,19 @@ const (
 )
 
 type logEntry struct {
-	Time      string `json:"time"`
-	Message   string `json:"message"`
-	Level     string `json:"level,omitempty"`
-	Service   string `json:"service,omitempty"`
-	Host      string `json:"host"`
-	Container string `json:"container,omitempty"`
-	Source    string `json:"source"`
-	File      string `json:"log.file,omitempty"`
-	Unit      string `json:"systemd.unit,omitempty"`
-	PID       string `json:"pid,omitempty"`
-	Stream    string `json:"stream,omitempty"`
-	Image     string `json:"container.image,omitempty"`
+	Time        string `json:"time"`
+	Message     string `json:"message"`
+	Level       string `json:"level,omitempty"`
+	Service     string `json:"service,omitempty"`
+	Environment string `json:"environment,omitempty"`
+	Host        string `json:"host"`
+	Container   string `json:"container,omitempty"`
+	Source      string `json:"source"`
+	File        string `json:"log.file,omitempty"`
+	Unit        string `json:"systemd.unit,omitempty"`
+	PID         string `json:"pid,omitempty"`
+	Stream      string `json:"stream,omitempty"`
+	Image       string `json:"container.image,omitempty"`
 }
 
 type logShipper struct {
@@ -78,6 +79,7 @@ func (s *logShipper) push(e *logEntry) {
 	if e.Service == "" {
 		e.Service = s.cfg.service
 	}
+	e.Environment = s.cfg.environment
 	select {
 	case s.queue <- e:
 	default:

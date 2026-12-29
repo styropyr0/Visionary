@@ -45,16 +45,21 @@ runtimeOnly("org.postgresql:postgresql")
 ```sh
 VISIONARY_DATABASE_URL=postgres://user:pass@host:5432/visionary
 VISIONARY_SERVICE=orders-api   # any name; tells services apart on the dashboard
+VISIONARY_ENVIRONMENT=production   # required: production, stage, ...
 ```
 
 The same names also work as `-D` system properties or in
 `application.properties` (`VISIONARY_SERVICE=orders-api`; use the names
 exactly as written, not `visionary.service`).
 
+`VISIONARY_ENVIRONMENT` is required and is not taken from
+`spring.profiles.active`. Without it nothing is collected: the starter logs
+one warning and the application runs as before.
+
 **3. Start the application and check the log.** You see one line like:
 
 ```
-visionary: writing to jdbc:postgresql://host:5432/visionary; service orders-api, version (none); requests on (prefix '', bodies true); spans on (threshold 100.0ms, max 100); errors on; app logs where VisionaryLogbackAppender is configured; system metrics every 15000ms
+visionary: writing to jdbc:postgresql://host:5432/visionary; service orders-api, environment production, version (none); requests on (prefix '', bodies true); spans on (threshold 100.0ms, max 100); errors on; app logs where VisionaryLogbackAppender is configured; system metrics every 15000ms
 ```
 
 The starter creates its tables if they don't exist.
@@ -65,8 +70,8 @@ within 15 seconds. If nothing shows up, see
 [Troubleshooting](#troubleshooting).
 
 That is the whole integration. The starter stops with the application and
-flushes what is queued (up to 10 seconds). With no database configured it logs
-one warning and does nothing else; a database that goes down later never
+flushes what is queued (up to 10 seconds). With no database or no environment
+configured it logs one warning and does nothing else; a database that goes down later never
 affects requests.
 
 ## Install from source
@@ -623,6 +628,7 @@ properties, or `application.properties` under the same names. Booleans take
 | `D1_API_BASE` | `https://api.cloudflare.com/client/v4` | Another D1 API URL (a proxy). |
 | `VISIONARY_USE_APP_DATASOURCE` | `false` | Write through the application's own `DataSource` when no URL or D1 is set. |
 | `VISIONARY_SERVICE` | none | Names the service when several share a database. |
+| `VISIONARY_ENVIRONMENT` | none, required | Where this copy runs: `production`, `stage`, ... Lowercased; letters, digits, `.`, `_` and `-`, 63 at most. Without it collection is off. |
 | `VISIONARY_RELEASE` | the platform's commit variable | The version on deploy markers. See [Release markers](#release-markers). |
 | `VISIONARY_INSTANCE` | hostname, or the service (else `java-app`) when the hostname is a container ID | Labels this server on the System page. |
 | `VISIONARY_LOG_REQUESTS` | `true` | Log requests to `api_logs`. |
@@ -660,6 +666,7 @@ the Visionary dashboard under Settings, not in the service.
 | Symptom | Cause | Fix |
 |---|---|---|
 | `visionary: no database configured ...; collection is off` | No database set, or set under another name (`visionary.database-url`). | Set `VISIONARY_DATABASE_URL` or the three `D1_*` variables, with these exact names. |
+| `visionary: no environment set ...; collection is off` | `VISIONARY_ENVIRONMENT` is unset or not a valid name. | Set it to `production`, `stage` or another name of lowercase letters, digits, `.`, `_` and `-`. |
 | `visionary: disabled: no JDBC driver for ...` | The driver for the URL is not on the classpath. | Add the driver from [Databases](#databases). |
 | `visionary: disabled: VISIONARY_USE_APP_DATASOURCE=true but the application has no single DataSource bean` | Zero or several `DataSource` beans. | Use `VISIONARY_DATABASE_URL` instead, or mark one bean `@Primary`. |
 | No `visionary: writing to ...` line at all | The app is not a servlet web application (WebFlux server, or no web server). | Use Spring MVC; this starter needs a servlet container. |

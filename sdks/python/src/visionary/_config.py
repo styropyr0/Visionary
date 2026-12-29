@@ -56,9 +56,12 @@ class Config:
     # Filesystem reported in disk_* columns (default: the working directory).
     disk_path: str = ""
 
-    # Telemetry (SPEC "Telemetry"). service and version label every row;
-    # version defaults to the platform's commit variable (see from_env).
+    # Telemetry (SPEC "Telemetry"). service, environment and version label
+    # every row; version defaults to the platform's commit variable (see
+    # from_env). environment (production, stage, ...) is required: without a
+    # valid one collection is off (see normalize_environment).
     service: str = ""
+    environment: str = ""
     version: str = ""
     spans: bool = True
     span_threshold_ms: float = 100.0
@@ -116,6 +119,7 @@ def from_env(environ: Optional[Dict[str, str]] = None) -> Config:
         system_interval=parse_duration(s("VISIONARY_SYSTEM_INTERVAL"), 15.0),
         system_retention_days=parse_int(s("VISIONARY_SYSTEM_RETENTION_DAYS"), 0),
         service=s("VISIONARY_SERVICE"),
+        environment=s("VISIONARY_ENVIRONMENT"),
         version=release_from_env(env),
         spans=parse_bool(s("VISIONARY_SPANS"), True),
         span_threshold_ms=float(parse_int(s("VISIONARY_SPAN_THRESHOLD_MS"), 100)),
@@ -131,6 +135,17 @@ def from_env(environ: Optional[Dict[str, str]] = None) -> Config:
         rate_limit=parse_bool(s("VISIONARY_RATE_LIMIT"), True),
         packages=parse_bool(s("VISIONARY_PACKAGES"), True),
     )
+
+
+_ENVIRONMENT = re.compile(r"[a-z0-9][a-z0-9._-]{0,62}")
+
+
+def normalize_environment(value: Optional[str]) -> str:
+    """An environment name (production, stage) trimmed and lowercased, or ""
+    when it is empty or not made of a-z, 0-9, dots, dashes and underscores,
+    starting with a letter or digit, 63 at most."""
+    v = (value or "").strip().lower()
+    return v if _ENVIRONMENT.fullmatch(v) else ""
 
 
 # Commit variables set by common platforms, in the order SPEC.md lists them.

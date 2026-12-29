@@ -150,7 +150,7 @@ public sealed class MetricsTests : IDisposable
     [Fact]
     public async Task WriterCreatesTheTableAndWritesRows()
     {
-        var o = new VisionaryOptions { DatabaseUrl = "sqlite:///" + _db.Replace('\\', '/'), Service = "shop" };
+        var o = new VisionaryOptions { Environment = "test", DatabaseUrl = "sqlite:///" + _db.Replace('\\', '/'), Service = "shop" };
         var agent = new VisionaryAgent(Options.Create(o), NullLoggerFactory.Instance);
         _owned.Add(agent);
         var reg = new MetricRegistry();
@@ -172,6 +172,7 @@ public sealed class MetricsTests : IDisposable
         Assert.Equal(new[] { "2026-10-30T12:00:15.000Z", "shop", "w_checkout_ms", "histogram", "ms", "{\"method\":\"card\"}" }, rows[0][..6]);
         Assert.Equal(new[] { "42", "1", "42", "42", "42", "{\"bounds\":[100],\"counts\":[1,0]}" }, rows[0][7..]);
         Assert.Equal(new[] { "w_orders_placed", "counter", null, "{\"region\":\"eu\"}", MetricRegistry.SeriesId("w_orders_placed", "{\"region\":\"eu\"}"), "2", null }, rows[1][2..9]);
+        Assert.All(Query("SELECT environment FROM metrics"), r => Assert.Equal("test", r[0]));
     }
 
     [Fact]

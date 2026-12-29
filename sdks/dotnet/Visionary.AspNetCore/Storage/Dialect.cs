@@ -30,14 +30,14 @@ internal static class Schema
         "user_id", "user_handle", "user_role", "request_headers", "request_content_type", "request_body",
         "request_body_truncated", "request_size", "response_content_type", "response_body",
         "response_body_truncated", "response_size", "error_code", "error_key",
-        "service", "version", "db_count", "db_ms", "http_count", "http_ms", "login_account",
+        "service", "environment", "version", "db_count", "db_ms", "http_count", "http_ms", "login_account",
         "trace_id", "span_id", "parent_span_id",
     };
 
     /// <summary>AddedRequestColumns in sdks/go/migrate.go.</summary>
     public static readonly AddedColumn[] AddedRequestColumns =
     {
-        new("service", "text"), new("version", "text"),
+        new("service", "text"), new("environment", "text"), new("version", "text"),
         new("db_count", "int"), new("db_ms", "real"),
         new("http_count", "int"), new("http_ms", "real"),
         new("login_account", "text"),
@@ -46,7 +46,23 @@ internal static class Schema
 
     public static readonly AddedColumn[] AddedSpanColumns =
     {
+        new("environment", "text"),
         new("trace_id", "text"), new("span_id", "text"), new("parent_span_id", "text"),
+    };
+
+    /// <summary>
+    /// AddedColumns in sdks/go/migrate.go: what the other tables gained after their first release.
+    /// profiles and rate_limit_events are the server's tables, added to only once they exist.
+    /// </summary>
+    public static readonly IReadOnlyDictionary<string, AddedColumn[]> AddedColumns = new Dictionary<string, AddedColumn[]>
+    {
+        ["errors"] = new AddedColumn[] { new("environment", "text") },
+        ["releases"] = new AddedColumn[] { new("environment", "text") },
+        ["app_packages"] = new AddedColumn[] { new("environment", "text") },
+        ["app_logs"] = new AddedColumn[] { new("environment", "text") },
+        ["metrics"] = new AddedColumn[] { new("environment", "text") },
+        ["profiles"] = new AddedColumn[] { new("environment", "text") },
+        ["rate_limit_events"] = new AddedColumn[] { new("environment", "text") },
     };
 
     private static readonly string[] SystemBaseColumns =
@@ -98,6 +114,7 @@ internal static class Schema
         new("proc_write_kbps", "real"),
         new("proc_max_fds", "int"),
         new("service", "text"),
+        new("environment", "text"),
         new("version", "text"),
         new("sdk", "text"),
         new("runtime", "text"),
@@ -144,47 +161,47 @@ internal static class Schema
     {
         "created_at", "request_id", "service", "instance", "kind", "name", "target", "detail",
         "offset_ms", "duration_ms", "status", "error", "row_count",
-        "trace_id", "span_id", "parent_span_id",
+        "environment", "trace_id", "span_id", "parent_span_id",
     };
 
     public static readonly string[] ErrorColumns =
     {
-        "created_at", "service", "instance", "version", "request_id", "method", "route", "path", "user_id",
+        "created_at", "service", "environment", "instance", "version", "request_id", "method", "route", "path", "user_id",
         "type", "message", "stack", "fingerprint", "handled", "runtime",
     };
 
     /// <summary>The profiles table of SPEC.md "CPU profiles"; the Visionary server creates it.</summary>
     public static readonly string[] ProfileColumns =
     {
-        "created_at", "service", "instance", "version", "sdk", "duration_ms", "samples", "routes", "folded",
+        "created_at", "service", "environment", "instance", "version", "sdk", "duration_ms", "samples", "routes", "folded",
     };
 
     public static readonly string[] LogColumns =
     {
-        "created_at", "service", "instance", "version", "source", "host", "container", "level", "severity", "logger",
+        "created_at", "service", "environment", "instance", "version", "source", "host", "container", "level", "severity", "logger",
         "message", "attrs", "request_id", "trace_id", "span_id", "user_id", "session_id", "code_file", "code_line",
         "code_func", "size",
     };
 
     public static readonly string[] MetricColumns =
     {
-        "created_at", "service", "instance", "name", "kind", "unit", "labels", "series", "value", "count", "sum", "min", "max", "buckets",
+        "created_at", "service", "environment", "instance", "name", "kind", "unit", "labels", "series", "value", "count", "sum", "min", "max", "buckets",
     };
 
     public static readonly string[] RateLimitColumns =
     {
-        "created_at", "service", "instance", "rule_id", "rule_name", "outcome", "key_value", "ip",
+        "created_at", "service", "environment", "instance", "rule_id", "rule_name", "outcome", "key_value", "ip",
         "country", "method", "path", "user_id", "hits",
     };
 
     public static readonly string[] ReleaseColumns =
     {
-        "created_at", "service", "instance", "version", "sdk", "sdk_version", "runtime",
+        "created_at", "service", "environment", "instance", "version", "sdk", "sdk_version", "runtime",
     };
 
     public static readonly string[] PackageColumns =
     {
-        "created_at", "service", "instance", "version", "ecosystem", "name", "pkg_version",
+        "created_at", "service", "environment", "instance", "version", "ecosystem", "name", "pkg_version",
     };
 
     /// <summary>The CREATE statements of sdks/go/schema/&lt;dialect&gt;/&lt;name&gt;.sql.</summary>
@@ -239,8 +256,12 @@ internal static class Schema
     {
         var have = new HashSet<string>(existing, StringComparer.OrdinalIgnoreCase);
         return added.Where(c => !have.Contains(c.Name))
-            .Select(c => $"ALTER TABLE {table} ADD COLUMN {c.Name} {SqlType(d, c.Kind)}");
+            .Select(c => $"ALTER TABLE {table} ADD COLUMN {c.Name} {ColumnType(d, c)}");
     }
+
+    // environment is VARCHAR(64) on MySQL, as in the schema files
+    private static string ColumnType(VisionaryDialect d, AddedColumn c) =>
+        c.Name == "environment" && d == VisionaryDialect.MySql ? "VARCHAR(64)" : SqlType(d, c.Kind);
 
     /// <summary>An ALTER that lost a race with another instance.</summary>
     public static bool IsDuplicateColumn(Exception e)

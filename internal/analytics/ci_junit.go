@@ -26,7 +26,7 @@ const (
 )
 
 var ciTestsTable = &otlpTable{"ci_tests", []string{
-	"created_at", "run_key", "provider", "repo", "service", "branch", "commit_sha", "job", "suite", "test", "test_hash", "file", "status", "duration_ms", "message",
+	"created_at", "run_key", "provider", "repo", "service", "branch", "commit_sha", "job", "suite", "test", "test_hash", "file", "status", "duration_ms", "message", "environment",
 }}
 
 type junitIssue struct {
@@ -236,7 +236,8 @@ func readJUnitUpload(w http.ResponseWriter, r *http.Request) ([][]byte, url.Valu
 }
 
 func (s *Server) handleJUnit(w http.ResponseWriter, r *http.Request) {
-	if !s.ingestKeyValid(logIngestKey(r), "server") {
+	key, ok := s.ingestKeyFor(logIngestKey(r), "server")
+	if !ok {
 		writeError(w, http.StatusUnauthorized, "missing or invalid ingest key")
 		return
 	}
@@ -265,6 +266,7 @@ func (s *Server) handleJUnit(w http.ResponseWriter, r *http.Request) {
 		provider: strings.ToLower(fallback(strings.TrimSpace(f.Get("provider")), "ci")), repo: strings.TrimSpace(f.Get("repo")),
 		runID: strings.TrimSpace(f.Get("run_id")), branch: strings.TrimSpace(f.Get("branch")), commit: strings.ToLower(strings.TrimSpace(f.Get("commit"))),
 		service: strings.TrimSpace(f.Get("service")), job: ciClip(f.Get("job"), 300), at: time.Now().UTC(),
+		env: s.ingestEnvironment(key, f.Get("environment"), r.URL.Query().Get("environment")),
 	}
 	up.attempt, _ = strconv.ParseInt(f.Get("attempt"), 10, 64)
 	if v := f.Get("at"); v != "" {
@@ -288,6 +290,7 @@ func (s *Server) handleJUnit(w http.ResponseWriter, r *http.Request) {
 
 type ciUpload struct {
 	provider, repo, runID, branch, commit, service, job string
+	env                                                 string
 	attempt                                             int64
 	at                                                  time.Time
 }
@@ -318,7 +321,7 @@ func (s *Server) saveTests(ctx context.Context, up ciUpload, cases []ciTestCase)
 		}
 		rows.add(ciTestsTable, []any{at, otlpNullStr(runKey), otlpNullStr(up.provider), otlpNullStr(up.repo), otlpNullStr(up.service),
 			otlpNullStr(up.branch), otlpNullStr(up.commit), otlpNullStr(up.job), otlpNullStr(c.Suite), c.Test, h, otlpNullStr(c.File),
-			c.Status, dur, otlpNullStr(c.Message)})
+			c.Status, dur, otlpNullStr(c.Message), otlpNullStr(up.env)})
 		counts["tests"]++
 		counts[c.Status]++
 	}

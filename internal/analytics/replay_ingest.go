@@ -27,11 +27,11 @@ const (
 var replaySessionID = regexp.MustCompile(`^[A-Za-z0-9._:-]{1,128}$`)
 
 type replayChunk struct {
-	sessionID, app, userID, url, reason string
-	seq                                 int64
-	start, end                          time.Time
-	events                              int64
-	gz                                  []byte
+	sessionID, app, env, userID, url, reason string
+	seq                                      int64
+	start, end                               time.Time
+	events                                   int64
+	gz                                       []byte
 }
 
 func (s *Server) handleReplayIngest(w http.ResponseWriter, r *http.Request) {
@@ -49,7 +49,8 @@ func (s *Server) handleReplayIngest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	key := clientKey(r)
-	if !s.ingestKeyValid(key, "client") {
+	ik, ok := s.ingestKeyFor(key, "client")
+	if !ok {
 		writeError(w, http.StatusUnauthorized, "invalid client key")
 		return
 	}
@@ -80,6 +81,7 @@ func (s *Server) handleReplayIngest(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	c.env = s.ingestEnvironment(ik, c.env)
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 30*time.Second)
 	defer cancel()
 	if err := s.storeReplayChunk(ctx, c); err != nil {
@@ -100,6 +102,7 @@ func parseReplayChunk(q map[string][]string, body []byte, now time.Time) (replay
 	c := replayChunk{
 		sessionID: get("sid"),
 		app:       strings.ToLower(strings.TrimSpace(get("app"))),
+		env:       normEnvironment(get("environment")),
 		userID:    clip(get("user"), 128),
 		url:       clip(stripQuery(get("url")), 2048),
 		reason:    "sample",
@@ -190,7 +193,7 @@ func (s *Server) storeReplayChunk(ctx context.Context, c replayChunk) error {
 	}
 	// created_at follows the last chunk, so retention and deletes go by the session's last activity,
 	// and archived goes back to 0 so it is archived again
-	upsert := `INSERT INTO replay_sessions (session_id, started_at, created_at, app, user_id, url, reason, chunks, bytes, archived) VALUES (?, ?, ?, ?, NULLIF(?, ''), NULLIF(?, ''), ?, 1, ?, 0)`
+	upsert := `INSERT INTO replay_sessions (session_id, started_at, created_at, app, environment, user_id, url, reason, chunks, bytes, archived) VALUES (?, ?, ?, ?, NULLIF(?, ''), NULLIF(?, ''), NULLIF(?, ''), ?, 1, ?, 0)`
 	if s.q.d == sdk.MySQL {
 		upsert += ` ON DUPLICATE KEY UPDATE started_at = LEAST(started_at, VALUES(started_at)), created_at = GREATEST(created_at, VALUES(created_at)),
   user_id = COALESCE(VALUES(user_id), user_id), chunks = chunks + 1, bytes = bytes + VALUES(bytes), archived = 0`
@@ -200,7 +203,7 @@ func (s *Server) storeReplayChunk(ctx context.Context, c replayChunk) error {
   created_at = CASE WHEN excluded.created_at > replay_sessions.created_at THEN excluded.created_at ELSE replay_sessions.created_at END,
   user_id = COALESCE(excluded.user_id, replay_sessions.user_id), chunks = replay_sessions.chunks + 1, bytes = replay_sessions.bytes + excluded.bytes, archived = 0`
 	}
-	if err := s.db.Exec(ctx, upsert, c.sessionID, start, end, c.app, c.userID, c.url, c.reason, size); err != nil {
+	if err := s.db.Exec(ctx, upsert, c.sessionID, start, end, c.app, c.env, c.userID, c.url, c.reason, size); err != nil {
 		return dbErr(err)
 	}
 	s.replay().bytes.Add(size)

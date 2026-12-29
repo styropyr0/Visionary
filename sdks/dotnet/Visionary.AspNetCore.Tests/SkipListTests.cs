@@ -35,7 +35,7 @@ public sealed class SkipListTests : IDisposable
 
     private VisionaryAgent Agent(string prefix = "")
     {
-        var o = new VisionaryOptions { DatabaseUrl = "sqlite:///" + _db.Replace('\\', '/'), PathPrefix = prefix };
+        var o = new VisionaryOptions { Environment = "test", DatabaseUrl = "sqlite:///" + _db.Replace('\\', '/'), PathPrefix = prefix };
         var agent = new VisionaryAgent(Options.Create(o), NullLoggerFactory.Instance);
         _owned.Add(agent);
         return agent;

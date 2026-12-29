@@ -12,19 +12,19 @@ import (
 // {{from}} and {{to}} are filled in by the build and by rawRowsSQL.
 const edgesSource = `(
 SELECT c.created_at, COALESCE(p.service, '') AS src, 'service' AS kind, COALESCE(c.service, '') AS dst, c.route, c.path, p.duration_ms,
-  CASE WHEN c.status >= 500 OR p.status = 'error' THEN 1 ELSE 0 END AS failed
+  CASE WHEN c.status >= 500 OR p.status = 'error' THEN 1 ELSE 0 END AS failed, COALESCE(c.environment, '') AS environment
 FROM api_logs c JOIN spans p ON p.trace_id = c.trace_id AND p.span_id = c.parent_span_id
 WHERE c.created_at >= {{from}} AND c.created_at < {{to}} AND c.parent_span_id IS NOT NULL
   AND COALESCE(p.service, '') <> COALESCE(c.service, '')
 UNION ALL
 SELECT c.created_at, COALESCE(p.service, ''), 'service', COALESCE(c.service, ''), c.route, c.path, c.duration_ms,
-  CASE WHEN c.status >= 500 THEN 1 ELSE 0 END
+  CASE WHEN c.status >= 500 THEN 1 ELSE 0 END, COALESCE(c.environment, '')
 FROM api_logs c JOIN api_logs p ON p.trace_id = c.trace_id AND p.span_id = c.parent_span_id
 WHERE c.created_at >= {{from}} AND c.created_at < {{to}} AND c.parent_span_id IS NOT NULL
   AND COALESCE(p.service, '') <> COALESCE(c.service, '')
 UNION ALL
 SELECT s.created_at, COALESCE(s.service, ''), s.kind, COALESCE(NULLIF(s.target, ''), s.name), NULL, NULL, s.duration_ms,
-  CASE WHEN s.status = 'error' THEN 1 ELSE 0 END
+  CASE WHEN s.status = 'error' THEN 1 ELSE 0 END, COALESCE(s.environment, '')
 FROM spans s
 WHERE s.created_at >= {{from}} AND s.created_at < {{to}} AND s.kind IN ('db', 'http', 'cache', 'queue')
   AND (s.trace_id IS NULL OR NOT EXISTS (
@@ -45,6 +45,7 @@ func edgesTable(routes []string) rollupTable {
 		name:   "rollup_edges",
 		source: edgesSource,
 		keys: []rollupKey{
+			{"environment", colText, 64, "environment"},
 			{"src", colText, 64, "src"},
 			{"kind", colText, 16, "kind"},
 			{"dst", colText, 255, "dst"},

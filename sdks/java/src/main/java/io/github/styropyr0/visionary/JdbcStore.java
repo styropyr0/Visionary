@@ -77,7 +77,7 @@ final class JdbcStore implements Store {
         run(conn -> {
             conn.setAutoCommit(true);
             try (Statement st = conn.createStatement()) {
-                for (String sql : dialect.schema(table.schemaName)) {
+                for (String sql : table.schemaName == null ? List.<String>of() : dialect.schema(table.schemaName)) {
                     try {
                         st.execute(sql);
                     } catch (SQLException e) {

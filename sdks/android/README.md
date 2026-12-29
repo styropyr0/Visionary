@@ -39,10 +39,17 @@ class App : Application() {
         Visionary.init(this, VisionaryConfig(
             endpoint = "https://visionary.example.com",
             key = "vis_...",
+            environment = "production",   // or "stage": where this build runs
         ))
     }
 }
 ```
+
+`environment` is required. It names where this build runs (`production`, `stage`, …) so one
+Visionary server keeps several environments apart. It is trimmed and lowercased, starts with a
+letter or digit and holds up to 63 letters, digits, `.`, `_` or `-`. Without a valid one the SDK
+logs one warning to Logcat and sends nothing; every call is then a no-op. A `buildConfigField`
+per build type is a handy way to set it.
 
 Register the class in `AndroidManifest.xml` if you don't have one yet:
 
@@ -144,7 +151,7 @@ goes to the background.
 public class App extends Application {
     @Override public void onCreate() {
         super.onCreate();
-        VisionaryConfig config = new VisionaryConfig("https://visionary.example.com", "vis_...");
+        VisionaryConfig config = new VisionaryConfig("https://visionary.example.com", "vis_...", "production");
         config.setDebug(true);
         Visionary.init(this, config);
     }
@@ -340,6 +347,7 @@ Visionary.flush()   // sends on the SDK's background thread; returns at once
 VisionaryConfig(
     endpoint = "https://visionary.example.com",
     key = "vis_...",
+    environment = "production",
     appVersion = BuildConfig.VERSION_NAME,   // default: the package's versionName
     version = BuildConfig.GIT_SHA,           // default: none
 )
@@ -398,22 +406,23 @@ type.
 ### Debug logging
 
 ```kotlin
-Visionary.init(this, VisionaryConfig(endpoint, key).apply { debug = true })
+Visionary.init(this, VisionaryConfig(endpoint, key, environment).apply { debug = true })
 ```
 
 Logs what the SDK does to Logcat under the tag `Visionary`: the session id and URL at start,
 each batch sent, and every rejection with its status code. Also logged without `debug`: a
-warning if `init` itself fails.
+warning if `init` itself fails or `environment` is missing or invalid.
 
 ## Configuration reference
 
-`VisionaryConfig(endpoint, key, appVersion, version, sampleRate)`; the other options are
+`VisionaryConfig(endpoint, key, environment, appVersion, version, sampleRate)`; the other options are
 properties you set before calling `Visionary.init` (`.apply { ... }` in Kotlin, setters in Java).
 
 | Option | Type | Default | What it does |
 |---|---|---|---|
 | `endpoint` | `String` | required | Your Visionary server, e.g. `https://visionary.example.com`. Events go to `<endpoint>/api/ingest/client` unless the URL already ends with that path. |
 | `key` | `String` | required | A client key (see [Client keys](#client-keys)). Sent as `Authorization: Bearer <key>`. |
+| `environment` | `String` | required | Where this build runs, e.g. `production` or `stage`. Sent with every batch. Missing or invalid: one Logcat warning, nothing is sent. |
 | `appVersion` | `String?` | the package's `versionName` | User-facing version. |
 | `version` | `String?` | none | Build or commit that releases are grouped by. |
 | `sampleRate` | `Double` | `1.0` | Fraction of launches (0.0 to 1.0) that send screens, API calls and custom events. Errors and crashes are always sent. |
@@ -450,7 +459,7 @@ A **Server ingest** or **Read** key does not work here; the server answers 401.
 
 ## What is captured
 
-Every batch carries `app: "android"`, `app_version`, `version`, `session_id`, `user_id` (when
+Every batch carries `app: "android"`, `environment`, `app_version`, `version`, `session_id`, `user_id` (when
 set), `device` (`Build.MODEL`, e.g. `Pixel 8`) and `os` (e.g. `Android 16`).
 
 | Event | Recorded by | Fields |
@@ -498,6 +507,7 @@ Turn on `debug = true` first and filter Logcat by the tag `Visionary`.
 
 | Symptom | Cause | Fix |
 |---|---|---|
+| Nothing on Frontend, Logcat shows `VisionaryConfig.environment is missing or invalid` | `environment` is empty or not a valid name. | Pass e.g. `"production"` or `"stage"`. |
 | Nothing on Frontend, Logcat shows `offline; N events kept` | The server isn't reachable at `endpoint`. | Open the endpoint URL in the device's browser; the dashboard should load. Check the scheme, host and port (default `8090`). |
 | Works against production, not against your computer | `localhost` in the emulator is the emulator. | Use `http://10.0.2.2:8090`, or `adb reverse` on a real device. |
 | `offline` against an `http://` endpoint, `CLEARTEXT communication ... not permitted` in Logcat | Cleartext traffic is blocked. | Use HTTPS, or allow your dev host in a debug network security config (see [Local development server](#local-development-server)). |

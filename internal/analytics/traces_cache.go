@@ -42,7 +42,7 @@ func (s *Server) traceCached(h http.HandlerFunc) http.HandlerFunc {
 		snapRange(q)
 		r2 := r.Clone(r.Context())
 		r2.URL.RawQuery = q.Encode()
-		key := scopeFrom(r.Context()).key() + "\x00" + r.URL.Path + "?" + r2.URL.RawQuery
+		key := filterKey(r.Context()) + "\x00" + r.URL.Path + "?" + r2.URL.RawQuery
 		if a, ok := c.get(key); ok {
 			a.write(w)
 			return

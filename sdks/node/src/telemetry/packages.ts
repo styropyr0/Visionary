@@ -13,6 +13,7 @@ const MAX_DEPTH = 10;
 
 export interface PackageIdentity {
   service: string;
+  environment: string;
   instance: string;
   version: string;
 }
@@ -78,7 +79,8 @@ export async function npmPackages(root: string): Promise<[string, string][]> {
 export function packageRows(pkgs: [string, string][], at: string, id: PackageIdentity): Value[][] {
   return pkgs
     .slice(0, MAX_PACKAGES)
-    .map(([name, version]) => [at, id.service || null, id.instance, id.version || null, "npm", name, version]);
+    .map(([name, version]) => [at, id.service || null, id.environment, id.instance,
+ id.version || null, "npm", name, version]);
 }
 
 /** Writes app_packages once, logging failures instead of throwing */

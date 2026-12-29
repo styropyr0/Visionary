@@ -32,20 +32,20 @@ func (q sqlDialect) ruleSources() map[string]ruleSource {
 			sample: "created_at, request_id, method, path, status, ip, " + nn(accountExpr(q)) + " AS account, user_agent",
 			fields: map[string]string{
 				"ip": nn("ip"), "user": nn(accountExpr(q)), "account": nn(loginAccountExpr(q)), "route": nn("COALESCE(route, path)"),
-				"path": "path", "method": "method", "status": q.text("status"), "service": nn("service"), "user_agent": nn("user_agent"),
+				"path": "path", "method": "method", "status": q.text("status"), "service": nn("service"), "environment": nn("environment"), "user_agent": nn("user_agent"),
 				"role": nn("user_role"), "version": nn("version"), "country": nn("ip"),
 			}},
 		"logs": {table: "app_logs", label: "App logs", count: "1",
 			sample: "created_at, id, level, service, host, message, request_id, trace_id, user_id",
 			fields: map[string]string{
-				"service": nn("service"), "host": nn("host"), "container": nn("container"), "user": nn("user_id"), "session": nn("session_id"),
+				"service": nn("service"), "environment": nn("environment"), "host": nn("host"), "container": nn("container"), "user": nn("user_id"), "session": nn("session_id"),
 				"level": nn("level"), "logger": nn("logger"), "pattern": nn("pattern"), "request": nn("request_id"), "trace": nn("trace_id"),
 				"source": nn("source"), "version": nn("version"),
 			}},
 		"events": {table: "security_events", label: "Security events", count: "count",
 			sample: "created_at, id, source, kind, severity, host, actor, ip, target",
 			fields: map[string]string{
-				"ip": nn("ip"), "user": nn("actor"), "host": nn("host"), "kind": "kind", "target": nn("target"), "service": nn("service"),
+				"ip": nn("ip"), "user": nn("actor"), "host": nn("host"), "kind": "kind", "target": nn("target"), "service": nn("service"), "environment": nn("environment"),
 				"source": "source", "country": nn("ip"),
 			}},
 		"audit": {table: "audit_log", label: "Visionary audit log", count: "1",
@@ -57,9 +57,9 @@ func (q sqlDialect) ruleSources() map[string]ruleSource {
 }
 
 var ruleFilterKeys = map[string][]string{
-	"requests": {"status", "method", "route", "path", "ip", "user", "role", "service", "user_agent", "login", "auth_failed"},
+	"requests": {"status", "method", "route", "path", "ip", "user", "role", "service", "environment", "user_agent", "login", "auth_failed"},
 	"logs":     {"query"},
-	"events":   {"kind", "source", "host", "user", "ip", "target", "min_severity"},
+	"events":   {"kind", "source", "host", "user", "ip", "target", "min_severity", "environment"},
 	"audit":    {"action", "user", "role", "ip", "target"},
 }
 
@@ -189,6 +189,9 @@ func (s *Server) filterSQL(src string, f map[string]string, tr timeRange) (strin
 		if v := splitList(get("service")); len(v) > 0 {
 			add(inList("service", v, &args))
 		}
+		if v := splitList(get("environment")); len(v) > 0 {
+			add(inList("environment", v, &args))
+		}
 		if v := splitList(get("user_agent")); len(v) > 0 {
 			add(likeList("COALESCE(user_agent, '')", v, &args))
 		}
@@ -229,6 +232,9 @@ func (s *Server) filterSQL(src string, f map[string]string, tr timeRange) (strin
 		}
 		if v := splitList(get("target")); len(v) > 0 {
 			add(likeList("COALESCE(target, '')", v, &args))
+		}
+		if v := splitList(get("environment")); len(v) > 0 {
+			add(inList("environment", v, &args))
 		}
 		if v := get("min_severity"); v != "" {
 			levels := severitiesFrom(v)

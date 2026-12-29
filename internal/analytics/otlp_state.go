@@ -9,8 +9,8 @@ import (
 
 	"golang.org/x/time/rate"
 
-	"github.com/styropyr0/visionary/sdks/go/d1"
 	sdk "github.com/styropyr0/visionary/sdks/go"
+	"github.com/styropyr0/visionary/sdks/go/d1"
 )
 
 // otlpState is the ingestion's memory: spans waiting for their request span,
@@ -187,7 +187,7 @@ func (o *otlpState) store(ctx context.Context, rows *otlpRows) error {
 		keys = append(keys, key)
 	}
 	for _, row := range rows.releases {
-		known, err := o.releaseStored(ctx, row[1], row[3].(string))
+		known, err := o.releaseStored(ctx, row[1], row[7], row[3].(string))
 		if err != nil {
 			o.mu.Lock()
 			for _, k := range keys {
@@ -217,7 +217,7 @@ func (o *otlpState) noteRelease(rows *otlpRows, res *otlpResource, ns uint64) {
 	if res.version == "" || ns == 0 {
 		return
 	}
-	key := res.service + "\n" + res.version
+	key := res.service + "\n" + res.environment + "\n" + res.version
 	at := otlpTime(ns)
 	if old, ok := rows.releases[key]; ok {
 		if at < old[0].(string) {
@@ -237,18 +237,22 @@ func (o *otlpState) noteRelease(rows *otlpRows, res *otlpResource, ns uint64) {
 	// Claimed now, so concurrent exports do not add it twice; store gives
 	// it back if the write fails.
 	o.releases[key] = true
-	rows.releases[key] = []any{at, otlpNullStr(res.service), res.instance, res.version, "otlp", otlpNullStr(res.sdkVersion), otlpNullStr(res.runtime)}
+	rows.releases[key] = []any{at, otlpNullStr(res.service), res.instance, res.version, "otlp", otlpNullStr(res.sdkVersion), otlpNullStr(res.runtime), otlpNullStr(res.environment)}
 }
 
-func (o *otlpState) releaseStored(ctx context.Context, service any, version string) (bool, error) {
-	q, args := "SELECT 1 FROM releases WHERE version = ? AND service IS NULL LIMIT 1", []any{version}
+func (o *otlpState) releaseStored(ctx context.Context, service, env any, version string) (bool, error) {
+	q, args := "SELECT 1 FROM releases WHERE version = ? AND service IS NULL", []any{version}
 	if service != nil {
-		q, args = "SELECT 1 FROM releases WHERE version = ? AND service = ? LIMIT 1", []any{version, service}
+		q, args = "SELECT 1 FROM releases WHERE version = ? AND service = ?", []any{version, service}
 	}
-	res, err := o.s.db.Query(ctx, q, args...)
+	if env != nil {
+		q, args = q+" AND environment = ?", append(args, env)
+	} else {
+		q += " AND environment IS NULL"
+	}
+	res, err := o.s.db.Query(ctx, q+" LIMIT 1", args...)
 	if err != nil {
 		return false, err
 	}
 	return len(res.Rows) > 0, nil
 }
-

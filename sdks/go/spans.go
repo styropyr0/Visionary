@@ -317,6 +317,7 @@ func (w *writer) spanParams(s *spanRecord) []any {
 		status,
 		nullable(s.err),
 		rows,
+		nullable(w.ident.environment),
 		nullable(s.traceID), nullable(s.spanID), nullable(s.parentID),
 	}
 }

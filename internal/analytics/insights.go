@@ -68,6 +68,7 @@ CREATE TABLE IF NOT EXISTS profiles (
     id          {id},
     created_at  {ts} NOT NULL,
     service     {key},
+    environment {env},
     instance    TEXT NOT NULL,
     version     TEXT,
     sdk         TEXT,
@@ -82,5 +83,5 @@ CREATE TABLE IF NOT EXISTS profiles (
 	} else if q.d == sdk.MySQL {
 		ddl = strings.ReplaceAll(ddl, "DOUBLE PRECISION", "DOUBLE")
 	}
-	return strings.NewReplacer("{id}", id, "{ts}", ts, "{key}", key, "{big}", big, "{tail}", tail, "{index}", index).Replace(ddl)
+	return strings.NewReplacer("{id}", id, "{ts}", ts, "{key}", key, "{env}", envType(q.d), "{big}", big, "{tail}", tail, "{index}", index).Replace(ddl)
 }

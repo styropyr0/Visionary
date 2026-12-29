@@ -31,8 +31,8 @@ import org.springframework.web.servlet.HandlerMapping;
 
 /**
  * Wires Visionary into a servlet Spring Boot application. Nothing here may
- * fail startup: a missing or broken database configuration logs one warning
- * and leaves the application exactly as it was.
+ * fail startup: a missing or broken database configuration, or a missing
+ * environment, logs one warning and leaves the application exactly as it was.
  */
 @AutoConfiguration(afterName = "org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration")
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
@@ -53,6 +53,12 @@ public class VisionaryAutoConfiguration {
             if (!cfg.databaseConfigured()) {
                 log.warn("visionary: no database configured (set VISIONARY_DATABASE_URL, the D1_* variables, "
                         + "or VISIONARY_USE_APP_DATASOURCE=true); collection is off");
+                return new VisionaryAgent(cfg);
+            }
+            if (!cfg.environmentConfigured()) {
+                log.warn("visionary: no environment set (set VISIONARY_ENVIRONMENT, for example production or stage: "
+                        + "lowercase letters, digits, dots, dashes and underscores, 63 characters at most); "
+                        + "collection is off");
                 return new VisionaryAgent(cfg);
             }
             if (!cfg.logRequests() && !cfg.systemEnabled() && !cfg.spans() && !cfg.errors() && !cfg.logs()
@@ -129,7 +135,7 @@ public class VisionaryAutoConfiguration {
         boolean on;
         try {
             VisionaryConfig cfg = VisionaryConfig.from(environment);
-            on = cfg.databaseConfigured() && cfg.spans();
+            on = cfg.databaseConfigured() && cfg.environmentConfigured() && cfg.spans();
         } catch (RuntimeException e) {
             on = false;
         }

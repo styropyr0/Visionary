@@ -68,7 +68,7 @@ func TestSystemGroupsRebuiltContainers(t *testing.T) {
 	for _, row := range res.Rows {
 		keys[toString(row[len(row)-1])]++
 	}
-	if len(res.Columns) != 7 || keys["app:go"] != 3 || keys["laptop"] != 1 || keys["ffffffffffff"] != 1 {
+	if len(res.Columns) != 8 || keys["app:go"] != 3 || keys["laptop"] != 1 || keys["ffffffffffff"] != 1 {
 		t.Fatalf("columns %v, systems %v", res.Columns, keys)
 	}
 

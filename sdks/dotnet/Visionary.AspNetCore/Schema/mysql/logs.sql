@@ -2,6 +2,7 @@ CREATE TABLE IF NOT EXISTS app_logs (
     id          BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
     created_at  VARCHAR(32) NOT NULL,
     service     VARCHAR(255),
+    environment VARCHAR(64),
     instance    VARCHAR(255),
     version     VARCHAR(255),
     source      VARCHAR(32) NOT NULL,

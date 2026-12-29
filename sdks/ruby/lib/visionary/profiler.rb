@@ -454,7 +454,7 @@ module Visionary
       routes = busy.transform_values { |ms| [ms.round, 1].max }
       return nil if samples < min_samples || stopped?
 
-      row = [Visionary.timestamp(started_at), @cfg.service, @instance, @cfg.version, "ruby",
+      row = [Visionary.timestamp(started_at), @cfg.service, @cfg.environment, @instance, @cfg.version, "ruby",
              elapsed_ms, samples, JSON.generate(routes), folded]
       @writer.enqueue([:profile, row])
       row

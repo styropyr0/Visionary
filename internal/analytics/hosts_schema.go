@@ -48,6 +48,7 @@ func (q sqlDialect) hostsTables() string {
 	ddl := `CREATE TABLE IF NOT EXISTS host_inventory (
     host          {key} NOT NULL PRIMARY KEY,
     service       TEXT,
+    environment   {env},
     os            TEXT,
     kernel        TEXT,
     arch          TEXT,
@@ -104,6 +105,7 @@ CREATE TABLE IF NOT EXISTS security_events (
     severity   {key} NOT NULL,
     host       {key},
     service    TEXT,
+    environment {env},
     actor      TEXT,
     ip         {key},
     target     TEXT,
@@ -230,5 +232,5 @@ CREATE TABLE IF NOT EXISTS host_storage (
 ){tail};
 {index} idx_host_storage_host_created ON host_storage (host, created_at);
 {index} idx_host_storage_created ON host_storage (created_at)`
-	return strings.NewReplacer("{id}", id, "{key}", key, "{ts}", ts, "{real}", real, "{big}", big, "{tail}", tail, "{index}", index).Replace(ddl)
+	return strings.NewReplacer("{id}", id, "{env}", envType(q.d), "{key}", key, "{ts}", ts, "{real}", real, "{big}", big, "{tail}", tail, "{index}", index).Replace(ddl)
 }

@@ -96,7 +96,9 @@ type alertScope struct {
 	Method   string `json:"method,omitempty"`
 	Instance string `json:"instance,omitempty"`
 	Service  string `json:"service,omitempty"`
-	Check    string `json:"check,omitempty"`
+	// Environment narrows every kind of rule; empty watches all of them.
+	Environment string `json:"environment,omitempty"`
+	Check       string `json:"check,omitempty"`
 	// Service map arrow rules: the called service or dependency. Service is
 	// the caller.
 	Callee string `json:"callee,omitempty"`

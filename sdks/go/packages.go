@@ -13,7 +13,7 @@ const (
 	maxPackages   = 5000
 )
 
-var packageColumns = []string{"created_at", "service", "instance", "version", "ecosystem", "name", "pkg_version"}
+var packageColumns = []string{"created_at", "service", "environment", "instance", "version", "ecosystem", "name", "pkg_version"}
 
 type modulePackage struct{ name, version string }
 
@@ -52,7 +52,7 @@ func packageRows(pkgs []modulePackage, at string, id identity) [][]any {
 			continue
 		}
 		seen[p] = true
-		rows = append(rows, []any{at, nullable(id.service), id.instance, nullable(id.version), "Go", p.name, p.version})
+		rows = append(rows, []any{at, nullable(id.service), nullable(id.environment), id.instance, nullable(id.version), "Go", p.name, p.version})
 		if len(rows) == maxPackages {
 			break
 		}

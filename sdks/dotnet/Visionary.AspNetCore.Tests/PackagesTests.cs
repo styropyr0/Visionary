@@ -54,15 +54,15 @@ public sealed class PackagesTests : IDisposable
         var deps = Path.Combine(_dir, "MyApp.deps.json");
         await File.WriteAllTextAsync(deps, Deps);
         var db = Path.Combine(_dir, "v.db");
-        var o = new VisionaryOptions { DatabaseUrl = "sqlite:///" + db.Replace('\\', '/'), Service = "api", SystemMetrics = false };
+        var o = new VisionaryOptions { Environment = " Stage ", DatabaseUrl = "sqlite:///" + db.Replace('\\', '/'), Service = "api", SystemMetrics = false };
         using var agent = new VisionaryAgent(Options.Create(o), NullLoggerFactory.Instance);
 
         await new PackageReporter(agent).ReportAsync(deps, CancellationToken.None);
 
         var rows = await agent.Store!.RowsAsync(
-            "SELECT service, ecosystem, name, pkg_version, version FROM app_packages ORDER BY name", CancellationToken.None);
+            "SELECT service, environment, ecosystem, name, pkg_version, version FROM app_packages ORDER BY name", CancellationToken.None);
         Assert.Equal(2, rows.Count);
-        Assert.Equal(new[] { "api", "NuGet", "Npgsql", "8.0.5", null }, rows[0]);
+        Assert.Equal(new[] { "api", "stage", "NuGet", "Npgsql", "8.0.5", null }, rows[0]);
         var times = await agent.Store.RowsAsync("SELECT COUNT(DISTINCT created_at) FROM app_packages", CancellationToken.None);
         Assert.Equal("1", times[0][0]);
     }

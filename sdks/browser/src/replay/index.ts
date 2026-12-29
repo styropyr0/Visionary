@@ -7,6 +7,7 @@ export interface ReplayContext {
   key: string;
   sid: string;
   app: string;
+  environment: string;
   /** See replayMode in replay-load.ts */
   mode: string;
   user: () => string | undefined;
@@ -75,6 +76,7 @@ export function record(ctx: ReplayContext): ReplayHandle {
       end: String(batch[batch.length - 1][0]),
       n: String(batch.length),
       app: ctx.app,
+      environment: ctx.environment,
       reason,
       enc,
       url: location.origin + location.pathname,

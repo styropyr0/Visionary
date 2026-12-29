@@ -18,7 +18,7 @@ import (
 )
 
 var errorColumns = []string{
-	"created_at", "service", "instance", "version", "request_id", "method", "route", "path", "user_id",
+	"created_at", "service", "environment", "instance", "version", "request_id", "method", "route", "path", "user_id",
 	"type", "message", "stack", "fingerprint", "handled", "runtime",
 }
 
@@ -144,6 +144,7 @@ func (w *writer) errorParams(e *errorRecord) []any {
 	return []any{
 		e.at.UTC().Format(tsLayout),
 		nullable(w.ident.service),
+		nullable(w.ident.environment),
 		w.ident.instance,
 		nullable(w.ident.version),
 		nullable(e.requestID),

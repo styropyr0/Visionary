@@ -2,7 +2,10 @@
 # Installs the Visionary host agent as a systemd service.
 #
 #   curl -fsSL https://raw.githubusercontent.com/styropyr0/Visionary/main/deploy/agent/install.sh \
-#     | sudo VISIONARY_URL=https://visionary.example.com VISIONARY_KEY=<server key> sh
+#     | sudo VISIONARY_URL=https://visionary.example.com VISIONARY_KEY=<server key> VISIONARY_ENVIRONMENT=production sh
+#
+# VISIONARY_ENVIRONMENT is where this machine runs (production, stage, ...).
+# A reinstall keeps the one already in /etc/visionary-agent.env.
 #
 # VISIONARY_AGENT_BINARY=/path/to/visionary-agent installs a binary you built
 # (go build ./cmd/visionary-agent) instead of downloading the release.
@@ -10,6 +13,11 @@ set -eu
 
 : "${VISIONARY_URL:?set VISIONARY_URL to the Visionary server URL}"
 : "${VISIONARY_KEY:?set VISIONARY_KEY to a server ingest key}"
+ENV=/etc/visionary-agent.env
+if [ -z "${VISIONARY_ENVIRONMENT:-}" ] && ! grep -q -e '^VISIONARY_ENVIRONMENT=.' -e '^VISIONARY_AGENT_LOCATION=.' "$ENV" 2>/dev/null; then
+  echo "set VISIONARY_ENVIRONMENT to where this machine runs, such as production or stage" >&2
+  exit 1
+fi
 REPO="${VISIONARY_AGENT_REPO:-styropyr0/Visionary}"
 VERSION="${VISIONARY_AGENT_VERSION:-latest}"
 
@@ -38,14 +46,13 @@ else
 fi
 
 # Settings: kept on reinstall except URL and key, which are replaced.
-ENV=/etc/visionary-agent.env
 touch "$ENV"
 chmod 0600 "$ENV"
 grep -v -e '^VISIONARY_URL=' -e '^VISIONARY_KEY=' "$ENV" > "$ENV.tmp" || true
 {
   echo "VISIONARY_URL=$VISIONARY_URL"
   echo "VISIONARY_KEY=$VISIONARY_KEY"
-  for v in VISIONARY_HOST VISIONARY_SERVICE VISIONARY_AGENT_UNITS VISIONARY_AGENT_INTERVAL VISIONARY_AGENT_REPORT VISIONARY_AGENT_SECURITY VISIONARY_AGENT_AUTH_LOG VISIONARY_AGENT_DOCKER VISIONARY_AGENT_FIREWALL VISIONARY_DISK_PATHS; do
+  for v in VISIONARY_HOST VISIONARY_SERVICE VISIONARY_ENVIRONMENT VISIONARY_AGENT_UNITS VISIONARY_AGENT_INTERVAL VISIONARY_AGENT_REPORT VISIONARY_AGENT_SECURITY VISIONARY_AGENT_AUTH_LOG VISIONARY_AGENT_DOCKER VISIONARY_AGENT_FIREWALL VISIONARY_DISK_PATHS; do
     eval "val=\${$v:-}"
     if [ -n "$val" ]; then
       sed -i "/^$v=/d" "$ENV.tmp"

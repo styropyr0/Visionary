@@ -299,8 +299,8 @@ class MetricsWriter(RequestWriter):
         count = total = lo = hi = buckets = None
         if r.histogram is not None:
             count, total, lo, hi, buckets = r.histogram
-        return (format_ts(r.at), self._service, self._instance or None, r.name, r.kind, r.unit or None, r.labels,
-                r.series, r.value, count, total, lo, hi, buckets)
+        return (format_ts(r.at), self._service, self._environment, self._instance or None, r.name, r.kind,
+                r.unit or None, r.labels, r.series, r.value, count, total, lo, hi, buckets)
 
 
 class MetricsRecorder:

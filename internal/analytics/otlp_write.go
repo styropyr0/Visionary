@@ -30,19 +30,19 @@ var (
 		"request_body_truncated", "request_size", "response_content_type", "response_body",
 		"response_body_truncated", "response_size", "error_code", "error_key",
 		"service", "version", "db_count", "db_ms", "http_count", "http_ms", "login_account",
-		"trace_id", "span_id", "parent_span_id",
+		"trace_id", "span_id", "parent_span_id", "environment",
 	}}
 	otlpSpansTable = &otlpTable{"spans", []string{
 		"created_at", "request_id", "service", "instance", "kind", "name", "target", "detail",
 		"offset_ms", "duration_ms", "status", "error", "row_count",
-		"trace_id", "span_id", "parent_span_id",
+		"trace_id", "span_id", "parent_span_id", "environment",
 	}}
 	otlpErrorsTable = &otlpTable{"errors", []string{
 		"created_at", "service", "instance", "version", "request_id", "method", "route", "path", "user_id",
-		"type", "message", "stack", "fingerprint", "handled", "runtime",
+		"type", "message", "stack", "fingerprint", "handled", "runtime", "environment",
 	}}
 	otlpReleasesTable = &otlpTable{"releases", []string{
-		"created_at", "service", "instance", "version", "sdk", "sdk_version", "runtime",
+		"created_at", "service", "instance", "version", "sdk", "sdk_version", "runtime", "environment",
 	}}
 )
 

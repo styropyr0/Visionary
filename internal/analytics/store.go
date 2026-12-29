@@ -51,11 +51,18 @@ func (s *Server) ensureSchema(ctx context.Context) error {
 	if err := s.addColumns(ctx, "spans", sdk.AddedSpanColumns); err != nil {
 		errs = append(errs, fmt.Errorf("spans columns: %w", err))
 	}
+	errs = append(errs, s.dropOldRollups(ctx)...)
 	for _, schema := range s.featureSchemas() {
 		if err := s.db.ExecScript(ctx, schema); err != nil {
 			errs = append(errs, err)
 		}
 	}
+	for table, cols := range sdk.AddedColumns {
+		if err := s.addColumns(ctx, table, cols); err != nil {
+			errs = append(errs, fmt.Errorf("%s columns: %w", table, err))
+		}
+	}
+	errs = append(errs, s.addEnvironmentColumns(ctx)...)
 	for table, cols := range securityAddedColumns {
 		if err := s.addColumns(ctx, table, cols); err != nil {
 			errs = append(errs, fmt.Errorf("%s columns: %w", table, err))
@@ -223,7 +230,7 @@ func (s *Server) deletePanel(ctx context.Context, id int64) error {
 // knownRoutes lists recent route patterns for the model's prompt and the logs
 // filter, cached for ten minutes.
 func (s *Server) knownRoutes(ctx context.Context) []string {
-	if scopeFrom(ctx) != nil {
+	if filtered(ctx) {
 		return s.loadRoutes(ctx)
 	}
 	s.routesMu.Lock()
@@ -274,7 +281,7 @@ var sourceTables = map[string]string{
 // that has rows stays known; one that has none (or doesn't exist yet) is
 // asked again next time.
 func (s *Server) sources(ctx context.Context) map[string]bool {
-	if scopeFrom(ctx) != nil {
+	if filtered(ctx) {
 		out := make(map[string]bool, len(sourceTables))
 		for key, table := range sourceTables {
 			res, err := s.db.Query(ctx, `SELECT 1 FROM `+table+` LIMIT 1`)

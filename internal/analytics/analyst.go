@@ -423,6 +423,7 @@ Table api_logs: one row per HTTP request.
 - error_code TEXT, error_key TEXT: the application's error identifiers, set on error responses
 - request_headers, request_body, response_body TEXT (hidden from you)
 - service TEXT, version TEXT: which service and release (deploy) served the request; NULL from older SDKs
+- environment TEXT: where the service runs ('production', 'stage', …), NULL when the sender named none. Every table with a service column has it too (system_metrics, spans, errors, releases, app_packages, app_logs, log_patterns, metrics, job_runs, profiles, rate_limit_events, security_events, the ci_ tables), client_events and replay_sessions have it beside app, and host_inventory has one per host: join the host tables to it on host. Filter on environment when the question names one, and group by it to compare them
 - db_count INTEGER, db_ms REAL: database calls the request made and their total time; http_count INTEGER, http_ms REAL: the same for outbound HTTP calls (NULL from older SDKs)
 
 Table system_metrics: one row per server instance every ~15 seconds. May be empty or missing if the recorder is off.
@@ -440,7 +441,7 @@ Table system_metrics: one row per server instance every ~15 seconds. May be empt
 - thermals (Linux): cpu_temp_c (hottest CPU sensor), cpu_mhz (average current clock), cpu_max_mhz, cpu_throttle_events (per sample)
 - GPUs (NVIDIA through nvidia-smi on Linux and Windows, AMD on Linux): gpu_count, gpu_util_percent, gpu_mem_percent (memory in use), gpu_temp_c, each the highest across GPUs
 - Columns a platform cannot report are NULL (iowait, steal, TCP and disk busy are Linux-only).
-- service, version: the service and release that sent the sample
+- service, version: the service and release that sent the sample; environment: where it runs. The same instance name in two environments is two machines
 - sdk TEXT (go, python, java, node, ruby, dotnet, otlp, or agent for the host agent) and runtime TEXT (e.g. go1.26.2, CPython 3.13.1, OpenJDK 21.0.4): the language that wrote the row, NULL from older SDKs. Name runtime columns in that language's words.
 - language runtime: goroutines (goroutines in Go; live threads in Python, Ruby and the JVM; thread-pool threads in .NET; active event-loop handles in Node), heap_alloc_mb, heap_inuse_mb (Go heap, JVM heap, V8 heap, .NET GC heap; Python only while tracemalloc is on), heap_objects, gc_count, gc_pause_ms (both per sample), gc_cpu_percent
 - database pool: db_total_conns, db_idle_conns, db_acquired_conns (in use), db_max_conns, db_acquires, db_empty_acquires (had to wait), db_acquire_wait_ms (per sample)

@@ -117,9 +117,9 @@ func (w *rumWriter) write(ctx context.Context, rows []clientRow) {
 }
 
 const clientColumns = `created_at, received_at, app, app_version, version, session_id, user_id, device, os, country,
-	kind, name, url, method, status, duration_ms, value, message, stack, fingerprint, attrs`
+	kind, name, url, method, status, duration_ms, value, message, stack, fingerprint, attrs, environment`
 
-const clientColumnCount = 21
+const clientColumnCount = 22
 
 // values is the row in clientColumns order: text, integer, float or nil.
 func (r clientRow) values() []any {
@@ -142,7 +142,7 @@ func (r clientRow) values() []any {
 	return []any{
 		r.CreatedAt, r.ReceivedAt, r.App, str(r.AppVersion), str(r.Version), str(r.SessionID), str(r.UserID),
 		str(r.Device), str(r.OS), str(r.Country), r.Kind, str(r.Name), str(r.URL), str(r.Method),
-		status, dur, val, str(r.Message), str(r.Stack), str(r.Fingerprint), str(r.Attrs),
+		status, dur, val, str(r.Message), str(r.Stack), str(r.Fingerprint), str(r.Attrs), str(r.Environment),
 	}
 }
 
@@ -173,7 +173,7 @@ func (s *Server) insertClientRows(ctx context.Context, rows []clientRow) error {
 
 // insertClientJSON writes SQLite and D1 rows with one statement per chunk:
 // the rows travel as a single JSON array parameter that json_each unpacks.
-// D1 caps a statement at 100 bound parameters (about four rows of 21
+// D1 caps a statement at 100 bound parameters (about four rows of 22
 // columns) and only takes string parameters, so this avoids both limits,
 // and JSON keeps the integers, floats and NULLs typed.
 func (s *Server) insertClientJSON(ctx context.Context, rows []clientRow) error {

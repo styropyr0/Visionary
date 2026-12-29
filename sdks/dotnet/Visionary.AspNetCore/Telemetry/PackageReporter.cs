@@ -94,11 +94,12 @@ internal sealed class PackageReporter : BackgroundService
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(60));
         await store.CreateAsync("telemetry", null, null, timeout.Token).ConfigureAwait(false);
+        await store.AddColumnsAsync(new[] { "app_packages" }, timeout.Token).ConfigureAwait(false);
         var insert = Schema.InsertSql("app_packages", Schema.PackageColumns, store.StringParams);
         var at = RowBuilder.Timestamp(DateTime.UtcNow);
         var stmts = packages.Select(p => new Stmt(insert, new object?[]
         {
-            at, _agent.Service, _agent.Instance, _agent.Version, "NuGet", p.Name, p.Version,
+            at, _agent.Service, _agent.Environment, _agent.Instance, _agent.Version, "NuGet", p.Name, p.Version,
         })).ToList();
         var combined = Batches.Combine(store, stmts);
         for (var i = 0; i < combined.Count; i += Batches.D1Size)

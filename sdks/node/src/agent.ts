@@ -33,8 +33,8 @@ export const SDK_VERSION: string = typeof __SDK_VERSION__ === "string" ? __SDK_V
 
 /**
  * Runs request logging, metrics, spans, errors and app logs for one process
- * With no database configured it logs one warning and every method is a
- * no-op; it never throws into the application once constructed.
+ * With no database or no environment configured it logs one warning and
+ * every method is a no-op; it never throws into the application once constructed.
  */
 export class Agent {
   readonly config: Config;
@@ -82,6 +82,15 @@ export class Agent {
       return;
     }
     const cfg = this.config;
+    if (!cfg.environment) {
+      void this.store.close().catch(() => undefined);
+      this.store = undefined;
+      this.logger.warn(
+        "visionary: no environment set (set VISIONARY_ENVIRONMENT or pass `environment`, for example production or stage: " +
+          "lowercase letters, digits, dots, dashes and underscores, 63 characters at most); collection is off",
+      );
+      return;
+    }
     if (cfg.logRequests || cfg.spans || cfg.errors) {
       this.writer = new Writer(cfg, this.store, () => this.writerReady(), this.logger);
       if (cfg.logRequests) {
@@ -90,7 +99,12 @@ export class Agent {
       }
     }
     if (cfg.rateLimit) {
-      this.rateLimits = new RateLimits(this.store, { service: cfg.service, instance: this.instance }, cfg.redactHeaders, this.logger);
+      this.rateLimits = new RateLimits(
+        this.store,
+        { service: cfg.service, environment: cfg.environment, instance: this.instance },
+        cfg.redactHeaders,
+        this.logger,
+      );
     }
     if (cfg.systemMetrics && cfg.systemInterval > 0) {
       this.recorder = new Recorder(
@@ -98,6 +112,7 @@ export class Agent {
           intervalS: cfg.systemInterval,
           instance: this.instance,
           service: cfg.service,
+          environment: cfg.environment,
           version: cfg.version,
           diskPath: cfg.diskPath || cwd(),
           dbStats: cfg.dbStats,
@@ -110,7 +125,7 @@ export class Agent {
     }
     if (cfg.logs) {
       const store = this.store;
-      const ident = { service: cfg.service, instance: this.instance, version: cfg.version };
+      const ident = { service: cfg.service, environment: cfg.environment, instance: this.instance, version: cfg.version };
       const secrets = secretKeys(cfg.redactFields);
       this.logWriter = new Writer(cfg, store, () => this.ready("logs"), this.logger, {
         queueSize: 10_000,
@@ -192,7 +207,7 @@ export class Agent {
       if (cfg.profile && this.store) {
         const store = this.store;
         this.profiler = new Profiler(
-          { service: cfg.service, instance: this.instance, version: cfg.version },
+          { service: cfg.service, environment: cfg.environment, instance: this.instance, version: cfg.version },
           () => store.rows(`SELECT name, value FROM visionary_settings WHERE name LIKE 'profile.%'`, []),
           (args) => this.writer?.push({ table: "profiles", args }),
           this.logger,
@@ -213,7 +228,7 @@ export class Agent {
     }
     if (cfg.packages && this.store) {
       const store = this.store;
-      const id = { service: cfg.service, instance: this.instance, version: cfg.version };
+      const id = { service: cfg.service, environment: cfg.environment, instance: this.instance, version: cfg.version };
       this.packagesTimer = setTimeout(() => void reportPackages(store, () => this.ready("telemetry"), id, this.logger), PACKAGES_DELAY_MS);
       this.packagesTimer.unref();
     }
@@ -322,11 +337,12 @@ export class Agent {
       this.logger.warn(`visionary: metric series dropped over the limit (metric=${name}, dropped=${n}, limit=${metricsLimit()})`);
     }
     const service = this.config.service || null;
-    for (const [at, ...rest] of rows) this.metricWriter.push({ table: "metrics", args: [at!, service, this.instance, ...rest] });
+    const environment = this.config.environment;
+    for (const [at, ...rest] of rows) this.metricWriter.push({ table: "metrics", args: [at!, service, environment, this.instance, ...rest] });
   }
 
   private pushSpan(row: SpanRow, requestId: string | null): void {
-    this.writer?.push({ table: "spans", args: spanValues(row, requestId, this.config.service, this.instance) });
+    this.writer?.push({ table: "spans", args: spanValues(row, requestId, this.config.service, this.config.environment, this.instance) });
   }
 
   /** Records an error; inside a request it links to it. */
@@ -354,6 +370,7 @@ export class Agent {
       return [
         formatTs(Date.now()),
         cfg.service || null,
+        cfg.environment,
         this.instance,
         cfg.version || null,
         state?.requestId ?? null,
@@ -389,7 +406,8 @@ export class Agent {
     const cfg = this.config;
     this.writer?.push({
       table: "releases",
-      args: [formatTs(Date.now()), cfg.service || null, this.instance, cfg.version, "node", SDK_VERSION, RUNTIME],
+      args: [formatTs(Date.now()), cfg.service || null, cfg.environment, this.instance, cfg.version, "node", SDK_VERSION, RUNTIME],
+
     });
   }
 }

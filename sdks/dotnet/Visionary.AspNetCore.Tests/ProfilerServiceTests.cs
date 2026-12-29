@@ -52,7 +52,7 @@ public sealed class ProfilerServiceTests : IDisposable
 
     private (VisionaryAgent Agent, ProfilerService Service) Make(string? service = "api", bool profile = true)
     {
-        var o = new VisionaryOptions { DatabaseUrl = "sqlite:///" + _db.Replace('\\', '/'), Service = service, Profile = profile, ProfilingAdded = true };
+        var o = new VisionaryOptions { Environment = "test", DatabaseUrl = "sqlite:///" + _db.Replace('\\', '/'), Service = service, Profile = profile, ProfilingAdded = true };
         var agent = new VisionaryAgent(Options.Create(o), NullLoggerFactory.Instance);
         Assert.True(agent.Enabled);
         var svc = new ProfilerService(agent, () => _now,

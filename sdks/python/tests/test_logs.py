@@ -460,14 +460,15 @@ class RecordTest(unittest.TestCase):
 
 class RowTest(unittest.TestCase):
     def test_row_matches_columns(self):
-        w = L.LogWriter(Config(service="api", version="v2"), None, quiet, "i-1")
+        w = L.LogWriter(Config(service="api", environment="stage", version="v2"), None, quiet, "i-1")
         line = L.LogLine(time.time(), L.WARN, "hi password=x", "app", {"a": 1})
         line.line = 3
         row = w.row(line)
         self.assertEqual(len(row), len(LOG_COLUMNS))
         self.assertEqual(TABLES["logs"], ("app_logs", LOG_COLUMNS))
         r = dict(zip(LOG_COLUMNS, row))
-        self.assertEqual((r["service"], r["instance"], r["version"], r["source"]), ("api", "i-1", "v2", "python"))
+        self.assertEqual((r["service"], r["environment"], r["instance"], r["version"], r["source"]),
+                         ("api", "stage", "i-1", "v2", "python"))
         self.assertEqual((r["level"], r["severity"], r["code_line"], r["container"]), ("warn", L.WARN, 3, None))
         self.assertEqual(r["message"], "hi password=[REDACTED]")
         self.assertEqual(r["attrs"], '{"a":1}')
@@ -545,7 +546,7 @@ class AgentTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "v.db")
             cfg = Config(connection_factory=lambda: sqlite3.connect(path, timeout=10, check_same_thread=False),
-                         dialect="sqlite", system_metrics=False, profile=False, service="api")
+                         dialect="sqlite", system_metrics=False, profile=False, service="api", environment="stage")
             agent = Agent(cfg).start()
             self.assertIs(agent.logs, L.active())
             lg = logging.getLogger("app.agent")

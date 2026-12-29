@@ -114,6 +114,7 @@ var confDefs = []confDef{
 
 	{Key: "ingest_keys", Group: "ingest", Label: "Server keys", Help: "Comma-separated keys SDKs, OpenTelemetry and host agents may send with.", Kind: confSecret},
 	{Key: "client_keys", Group: "ingest", Label: "Client keys", Help: "Comma-separated keys for browser and mobile apps.", Kind: confSecret},
+	{Key: "default_environment", Group: "ingest", Label: "Default environment", Help: "The environment (production, stage) given to data that names none and whose key has none: OpenTelemetry, shipped logs, syslog, remote write and CI. Empty leaves it unset. SDKs and host agents always send their own.", Kind: confText},
 	{Key: "client_origins", Group: "ingest", Label: "Allowed web origins", Help: "Comma-separated, e.g. https://app.example.com. Empty allows any.", Kind: confText},
 	{Key: "client_rate_per_ip", Group: "ingest", Label: "Frontend events per IP per minute", Help: "0 turns the limit off.", Kind: confInt, Default: "120", Max: 1000000},
 	{Key: "client_rate_per_key", Group: "ingest", Label: "Frontend events per key per minute", Help: "0 turns the limit off.", Kind: confInt, Default: "6000", Max: 10000000},
@@ -315,6 +316,13 @@ func (d *confDef) normalize(v string) (string, error) {
 		if n, perr := strconv.Atoi(port); err != nil || perr != nil || n < 1 || n > 65535 {
 			return "", fmt.Errorf("%s must be host:port or :port", d.Label)
 		}
+	}
+	if d.Key == "default_environment" && v != "" {
+		e := normEnvironment(v)
+		if e == "" {
+			return "", fmt.Errorf("%q is not an environment name: use up to 63 letters, digits, dots, dashes or underscores, starting with a letter or digit", v)
+		}
+		v = e
 	}
 	if d.Key == "digest_tz" && v != "" {
 		if _, err := time.LoadLocation(v); err != nil {

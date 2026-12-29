@@ -21,12 +21,12 @@ func TestGoVersion(t *testing.T) {
 
 func TestPackageRows(t *testing.T) {
 	pkgs := []modulePackage{{"a", "v1.0.0"}, {"a", "v1.0.0"}, {"b", ""}, {"a", "v1.1.0"}}
-	rows := packageRows(pkgs, "2026-01-01T00:00:00.000Z", identity{instance: "i", version: "abc"})
+	rows := packageRows(pkgs, "2026-01-01T00:00:00.000Z", identity{environment: "stage", instance: "i", version: "abc"})
 	if len(rows) != 2 {
 		t.Fatalf("rows = %d, want 2", len(rows))
 	}
 	r := rows[0]
-	if len(r) != len(packageColumns) || r[1] != nil || r[2] != "i" || r[3] != "abc" || r[4] != "Go" || r[5] != "a" || r[6] != "v1.0.0" {
+	if len(r) != len(packageColumns) || r[1] != nil || r[2] != "stage" || r[3] != "i" || r[4] != "abc" || r[5] != "Go" || r[6] != "a" || r[7] != "v1.0.0" {
 		t.Fatalf("row = %v", r)
 	}
 

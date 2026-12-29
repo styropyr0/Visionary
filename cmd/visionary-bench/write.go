@@ -81,6 +81,7 @@ func runWrite(ctx context.Context, o options) (*writeResult, error) {
 	agent, err := visionary.New(visionary.Config{
 		DatabaseURL: o.db,
 		Service:     "bench",
+		Environment: "bench",
 		Instance:    "bench-1",
 		Release:     "bench",
 		Spans:       true,

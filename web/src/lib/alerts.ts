@@ -52,6 +52,8 @@ export interface AlertsMeta {
   routes: string[];
   instances: string[];
   services: string[];
+  /** Environments that sent data lately; a rule can be limited to one. */
+  environments?: string[];
   can_edit: boolean;
 }
 
@@ -60,6 +62,8 @@ export interface Scope {
   method?: string;
   instance?: string;
   service?: string;
+  /** Only data from this environment; empty means every environment. */
+  environment?: string;
   check?: string;
   /** security_events rules: finding kind, minimum severity, source (api or host) and host. */
   event_kind?: string;
@@ -505,7 +509,7 @@ export function ruleUnit(rule: { kind: RuleKind; spec: RuleSpec }, metrics: Metr
 export function describeCondition(rule: AlertRule, metrics: MetricDef[]): string {
   const m = metrics.find((x) => x.id === rule.spec.metric);
   const sc = rule.spec.scope ?? {};
-  const where = [sc.method && sc.route ? `${sc.method} ${sc.route}` : sc.route || sc.method, sc.service && `service ${sc.service}`, sc.instance, sc.check && `check ${sc.check}`,
+  const where = [sc.method && sc.route ? `${sc.method} ${sc.route}` : sc.route || sc.method, sc.service && `service ${sc.service}`, sc.environment && `in ${sc.environment}`, sc.instance, sc.check && `check ${sc.check}`,
     sc.event_kind && sc.event_kind.replace(/_/g, " "), sc.event_severity && `${sc.event_severity} and up`, sc.source && `from ${sc.source}`, sc.host && `host ${sc.host}`,
     sc.container && `container ${sc.container}`, sc.app && `app ${sc.app}`]
     .filter(Boolean)

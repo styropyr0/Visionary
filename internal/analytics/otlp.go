@@ -107,23 +107,25 @@ func otlpUnmarshal(body []byte, m proto.Message) error {
 	return nil
 }
 
-// When it admits the export, release must be called once the export is done
-func (s *Server) otlpAdmit(key string) (o *otlpState, release func(), err error) {
-	if !s.ingestKeyValid(key, "server") {
-		return nil, nil, errOTLPKey
+// When it admits the export, release must be called once the export is done.
+// env is the environment of what the export leaves unnamed.
+func (s *Server) otlpAdmit(key string) (o *otlpState, env string, release func(), err error) {
+	k, ok := s.ingestKeyFor(key, "server")
+	if !ok {
+		return nil, "", nil, errOTLPKey
 	}
 	o = s.otlp()
 	select {
 	case o.inflight <- struct{}{}:
 	default:
-		return nil, nil, errOTLPBusy
+		return nil, "", nil, errOTLPBusy
 	}
 	syncLimit(o.limiter, o.s.confInt("otlp_rate"))
 	if !o.limiter.Allow() {
 		<-o.inflight
-		return nil, nil, errOTLPRate
+		return nil, "", nil, errOTLPRate
 	}
-	return o, func() { <-o.inflight }, nil
+	return o, s.ingestEnvironment(k), func() { <-o.inflight }, nil
 }
 
 func (s *Server) otlpIngest(ctx context.Context, o *otlpState, sig otlpSignal, decode func(proto.Message) error) (int64, error) {
@@ -142,7 +144,7 @@ func (s *Server) otlpHandler(sig otlpSignal) http.HandlerFunc {
 			req.fail(w, http.StatusUnsupportedMediaType, "Content-Type must be application/x-protobuf or application/json")
 			return
 		}
-		o, release, err := s.otlpAdmit(otlpKey(r))
+		o, env, release, err := s.otlpAdmit(otlpKey(r))
 		switch {
 		case errors.Is(err, errOTLPKey):
 			req.fail(w, http.StatusUnauthorized, err.Error())
@@ -160,7 +162,7 @@ func (s *Server) otlpHandler(sig otlpSignal) http.HandlerFunc {
 		}
 		req.body = body
 
-		rejected, err := s.otlpIngest(r.Context(), o, sig, req.decode)
+		rejected, err := s.otlpIngest(withIngestEnv(r.Context(), env), o, sig, req.decode)
 		switch {
 		case errors.Is(err, errOTLPBadData):
 			req.fail(w, http.StatusBadRequest, "the body is not a valid OTLP export")

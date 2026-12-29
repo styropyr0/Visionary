@@ -66,6 +66,7 @@ class LogsTest < Minitest::Test
   def pipeline(rows = [], service: "api")
     cfg = Visionary::Config.new.tap do |c|
       c.service = service
+      c.environment = "stage"
       c.version = "v2"
       c.capture_bodies = false
     end
@@ -479,11 +480,12 @@ class LogsTest < Minitest::Test
     rec.line = 3
     row = pipe.row(rec)
     cols = Visionary::Schema::LOG_COLUMNS
-    assert_equal 21, cols.size
+    assert_equal 22, cols.size
     assert_equal cols.size, row.size
     assert_equal cols.size, Visionary::Schema.insert_sql("app_logs", false).count("?")
     at = ->(c) { row[cols.index(c)] }
-    assert_equal %w[api i-1 v2 ruby], [at.("service"), at.("instance"), at.("version"), at.("source")]
+    assert_equal %w[api stage i-1 v2 ruby],
+                 [at.("service"), at.("environment"), at.("instance"), at.("version"), at.("source")]
     assert_equal ["warn", L::WARN, 3], [at.("level"), at.("severity"), at.("code_line")]
     assert_equal "hi password=[REDACTED]", at.("message")
     assert_equal '{"a":1}', at.("attrs")
@@ -506,6 +508,6 @@ class LogsTest < Minitest::Test
     rows = w.send(:statements, :log, L::Record.new(Time.now, L::INFO, nil, "x"), {})
     sql, args = w.send(:inserts, rows).first
     assert sql.start_with?("INSERT INTO app_logs ("), sql
-    assert_equal 21, args.size
+    assert_equal 22, args.size
   end
 end

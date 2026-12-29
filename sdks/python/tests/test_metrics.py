@@ -133,7 +133,8 @@ class AgentTest(MetricsTestCase):
             path = os.path.join(d, "v.db")
             cfg = Config(connection_factory=lambda: sqlite3.connect(path, timeout=10, check_same_thread=False),
                          dialect="sqlite", system_metrics=False, profile=False, logs=False, log_requests=False,
-                         spans=False, errors=False, service="shop", instance="i1", metrics_interval=3600)
+                         spans=False, errors=False, service="shop", environment="stage", instance="i1",
+                         metrics_interval=3600)
             agent = Agent(cfg).start()
             with closing(sqlite3.connect(path)) as conn:
                 none = conn.execute("SELECT name FROM sqlite_master WHERE name = 'metrics'").fetchall()
@@ -142,12 +143,12 @@ class AgentTest(MetricsTestCase):
             visionary.histogram("took_ms").observe(7)
             agent.close()
             with closing(sqlite3.connect(path)) as conn:
-                rows = conn.execute("SELECT service, instance, name, kind, labels, series, value, count, buckets "
-                                    "FROM metrics ORDER BY name").fetchall()
-        self.assertEqual(rows[0], ("shop", "i1", "orders_placed", "counter", '{"region":"eu"}', "da4f5c6244c4f3e4",
-                                   3.0, None, None))
-        self.assertEqual(rows[1][2:4] + rows[1][6:8], ("took_ms", "histogram", 7.0, 1))
-        self.assertTrue(rows[1][8].startswith('{"bounds":[0,5,10,'))
+                rows = conn.execute("SELECT service, environment, instance, name, kind, labels, series, value, count, "
+                                    "buckets FROM metrics ORDER BY name").fetchall()
+        self.assertEqual(rows[0], ("shop", "stage", "i1", "orders_placed", "counter", '{"region":"eu"}',
+                                   "da4f5c6244c4f3e4", 3.0, None, None))
+        self.assertEqual(rows[1][3:5] + rows[1][7:9], ("took_ms", "histogram", 7.0, 1))
+        self.assertTrue(rows[1][9].startswith('{"bounds":[0,5,10,'))
 
 
 if __name__ == "__main__":

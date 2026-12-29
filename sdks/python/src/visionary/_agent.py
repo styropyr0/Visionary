@@ -11,7 +11,7 @@ import weakref
 from typing import Callable, Optional
 
 from . import _context, _errors, _logs, _metrics, _spans
-from ._config import Config, from_env
+from ._config import Config, from_env, normalize_environment
 from ._context import RequestInfo
 from ._entry import Entry
 from ._packages import PackageReport
@@ -40,9 +40,9 @@ class Agent:
     """Runs request logging, telemetry (spans, errors, releases) and system
     metrics for one process.
 
-    With no database configured the agent is a no-op: it logs one warning
-    and every method does nothing. It never raises into the host app once
-    constructed.
+    With no database or no environment configured the agent is a no-op: it
+    logs one warning and every method does nothing. It never raises into the
+    host app once constructed.
     """
 
     def __init__(self, config: Optional[Config] = None, *, backend: Optional[Backend] = None) -> None:
@@ -75,6 +75,13 @@ class Agent:
         if self._backend is None:
             logger.warning("visionary: no database configured (set VISIONARY_DATABASE_URL or D1_*); collection is off")
             return
+        cfg.environment = normalize_environment(cfg.environment)
+        if not cfg.environment:
+            self._close_backend()
+            logger.warning("visionary: no environment set (set VISIONARY_ENVIRONMENT or Config.environment, for "
+                           "example production or stage: lowercase letters, digits, dots, dashes and underscores, "
+                           "63 characters at most); collection is off")
+            return
 
         instance = cfg.instance or default_instance(socket.gethostname(), cfg.service)
         self.instance = instance
@@ -95,9 +102,11 @@ class Agent:
         if cfg.metrics:
             self._metrics = _metrics.MetricsRecorder(cfg, self._backend, logger, instance)
         if cfg.rate_limit:
-            self._ratelimit = RateLimits(self._backend, logger, cfg.service, instance, cfg.redact_headers)
+            self._ratelimit = RateLimits(self._backend, logger, cfg.service, cfg.environment, instance,
+                                         cfg.redact_headers)
         if cfg.packages:
-            self._packages = PackageReport(self._backend, logger, cfg.service, instance, cfg.version)
+            self._packages = PackageReport(self._backend, logger, cfg.service, cfg.environment, instance,
+                                           cfg.version)
         if cfg.system_metrics and cfg.system_interval > 0:
             self._system = Recorder(cfg, instance, self._backend, self.http, logger)
         retention = {}
@@ -114,6 +123,13 @@ class Agent:
         if self._metrics is not None:
             retention["metrics"] = cfg.log_retention_days
         self._retention = Retention(self._backend, logger, retention)
+
+    def _close_backend(self) -> None:
+        backend, self._backend = self._backend, None
+        try:
+            backend.close()
+        except Exception:
+            pass
 
     @property
     def enabled(self) -> bool:
@@ -369,8 +385,9 @@ def init(config: Optional[Config] = None) -> Agent:
             agent.start()
         except Exception:
             logger.exception("visionary: init failed; collection is off")
+            # Everything is off, so the environment is never written.
             agent = Agent(Config(log_requests=False, system_metrics=False, spans=False, errors=False, logs=False,
-                                 metrics=False, rate_limit=False),
+                                 metrics=False, rate_limit=False, packages=False, environment="off"),
                           backend=_NoBackend())
         atexit.register(agent.close)
         _default = agent

@@ -26,7 +26,19 @@ type dataKind struct {
 	Label       string `json:"label"`
 	Description string `json:"description"`
 	Service     bool   `json:"service"` // the service filter applies
+	// Environment says the environment filter applies; set from the tables below.
+	Environment bool `json:"environment"`
 	tables      []dataTable
+}
+
+func (t dataTable) hasEnvironment() bool {
+	return envColumnTables[strings.ToUpper(t.name)] || t.name == "replay_chunks"
+}
+
+func init() {
+	for i, k := range dataKinds {
+		dataKinds[i].Environment = slices.ContainsFunc(k.tables, dataTable.hasEnvironment)
+	}
 }
 
 var dataKinds = []dataKind{
@@ -86,6 +98,8 @@ type dataRequest struct {
 	From    string   `json:"from"` // empty: from the beginning
 	To      string   `json:"to"`   // empty: up to now
 	Service *string  `json:"service"`
+	// Environment "" means the rows that have none
+	Environment *string `json:"environment"`
 }
 
 // dataTimeColumns is for tables without created_at; a row is in range only when its whole span is.
@@ -120,6 +134,17 @@ func (d dataRequest) where(t dataTable) (string, []any, bool) {
 		}
 		conds, args = append(conds, "COALESCE(service, '') = ?"), append(args, *d.Service)
 	}
+	if d.Environment != nil {
+		switch {
+		case t.name == "replay_chunks":
+			conds = append(conds, "session_id IN (SELECT session_id FROM replay_sessions WHERE COALESCE(environment, '') = ?)")
+		case t.hasEnvironment():
+			conds = append(conds, "COALESCE(environment, '') = ?")
+		default:
+			return "", nil, false
+		}
+		args = append(args, *d.Environment)
+	}
 	if len(conds) == 0 {
 		return "1 = 1", nil, true
 	}
@@ -145,6 +170,14 @@ func (s *Server) readDataRequest(w http.ResponseWriter, r *http.Request) (dataRe
 			return d, nil, false
 		}
 		*ts = t.UTC().Format(tsLayout)
+	}
+	if d.Environment != nil && *d.Environment != "" {
+		env := normEnvironment(*d.Environment)
+		if env == "" {
+			writeError(w, http.StatusBadRequest, "environment must be a name like production or stage, or empty for rows that have none")
+			return d, nil, false
+		}
+		d.Environment = &env
 	}
 	if d.From != "" && d.To != "" && d.From >= d.To {
 		writeError(w, http.StatusBadRequest, "the range ends before it starts")
@@ -180,6 +213,11 @@ func (s *Server) countData(ctx context.Context, d dataRequest, kinds []dataKind)
 			out = append(out, c)
 			continue
 		}
+		if d.Environment != nil && !k.Environment {
+			c.Skipped = "not kept per environment"
+			out = append(out, c)
+			continue
+		}
 		for _, t := range k.tables {
 			cond, args, ok := d.where(t)
 			if !ok {
@@ -207,7 +245,8 @@ func (s *Server) handleDataPreview(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	counts, err := s.countData(r.Context(), d, kinds)
+	// What is counted and deleted is what was asked for, not the selected environment
+	counts, err := s.countData(withEnvironment(r.Context(), ""), d, kinds)
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -223,7 +262,7 @@ func (s *Server) handleDataDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// A delete can take a while; it finishes even if the browser goes away.
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 10*time.Minute)
+	ctx, cancel := context.WithTimeout(withEnvironment(context.WithoutCancel(r.Context()), ""), 10*time.Minute)
 	defer cancel()
 	counts, err := s.countData(ctx, d, kinds)
 	if err != nil {
@@ -231,7 +270,7 @@ func (s *Server) handleDataDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, k := range kinds {
-		if d.Service != nil && !k.Service {
+		if d.Service != nil && !k.Service || d.Environment != nil && !k.Environment {
 			continue
 		}
 		var instances []string
@@ -261,7 +300,7 @@ func (s *Server) handleDataDelete(w http.ResponseWriter, r *http.Request) {
 	if d.Service != nil {
 		service = *d.Service
 	}
-	s.audit(r, "data.delete", strings.Join(d.Kinds, ","), map[string]any{"from": d.From, "to": d.To, "service": service, "rows": total})
+	s.audit(r, "data.delete", strings.Join(d.Kinds, ","), map[string]any{"from": d.From, "to": d.To, "service": service, "environment": d.Environment, "rows": total})
 	writeJSON(w, http.StatusOK, map[string]any{"counts": counts, "rows": total})
 }
 
@@ -360,6 +399,9 @@ func (s *Server) deleteRollups(ctx context.Context, d dataRequest, kind string, 
 	}
 	if d.To != "" {
 		cond, args = cond+" AND created_at < ?", append(args, d.To)
+	}
+	if d.Environment != nil {
+		cond, args = cond+" AND environment = ?", append(args, *d.Environment)
 	}
 	err := s.db.Exec(ctx, `DELETE FROM `+table+` WHERE `+cond+extra, append(args, extraArgs...)...)
 	if err != nil && !missingTable(err, table) {

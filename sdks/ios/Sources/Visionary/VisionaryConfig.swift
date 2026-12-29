@@ -7,6 +7,10 @@ public struct VisionaryConfig {
     public var endpoint: URL
     /// A public client key (Settings → API keys, scope Client ingest).
     public var key: String
+    /// Where this build runs, e.g. `production` or `stage`. Required: it is trimmed and lowercased,
+    /// and must start with a letter or digit and hold up to 63 letters, digits, `.`, `_` or `-`.
+    /// Without a valid one the SDK prints one warning and sends nothing.
+    public var environment: String
     /// The user-facing version; defaults to `CFBundleShortVersionString`.
     public var appVersion: String?
     /// The build or commit releases are grouped by; defaults to `CFBundleVersion`.
@@ -28,11 +32,18 @@ public struct VisionaryConfig {
     /// Print what the SDK does to the console.
     public var debug = false
 
-    public init(endpoint: URL, key: String, appVersion: String? = nil, version: String? = nil, sampleRate: Double = 1) {
+    public init(endpoint: URL, key: String, environment: String, appVersion: String? = nil, version: String? = nil, sampleRate: Double = 1) {
         self.endpoint = endpoint
         self.key = key
+        self.environment = environment
         self.appVersion = appVersion
         self.version = version
         self.sampleRate = sampleRate
+    }
+
+    /// Trimmed and lowercased, or nil when it is not a valid name. Nothing is repaired.
+    static func normalizeEnvironment(_ value: String) -> String? {
+        let v = value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return v.range(of: "^[a-z0-9][a-z0-9._-]{0,62}$", options: .regularExpression) == nil ? nil : v
     }
 }

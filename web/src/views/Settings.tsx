@@ -17,6 +17,7 @@ import {
   type Members,
   type Role,
 } from "../lib/team";
+import { validEnvironment } from "../lib/environment";
 import { CopyButton, Modal } from "../components/Modal";
 import { Select } from "../components/Select";
 import { useToast } from "../components/Toast";
@@ -407,6 +408,7 @@ function KeysTab() {
                   <th>Name</th>
                   <th>Scope</th>
                   <th>Key</th>
+                  <th>Environment</th>
                   <th>Created</th>
                   <th>Expires</th>
                   <th>Last used</th>
@@ -426,6 +428,7 @@ function KeysTab() {
                         </span>
                       </td>
                       <td className="mono">{k.prefix}…</td>
+                      <td>{k.environment || <span className="dim">Any</span>}</td>
                       <td>
                         <When iso={k.created_at} /> <span className="dim">by {k.created_by}</span>
                       </td>
@@ -494,13 +497,21 @@ function CreateKey({ onClose, onCreated }: { onClose: () => void; onCreated: () 
   const [name, setName] = useState("");
   const [scope, setScope] = useState<KeyScope>("read");
   const [expires, setExpires] = useState("90");
+  const [environment, setEnvironment] = useState("");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const [secret, setSecret] = useState<string | null>(null);
 
+  const ingest = scope === "server" || scope === "client";
+  const env = environment.trim().toLowerCase();
+
   const submit = async () => {
     if (!name.trim()) {
       setErr("Name the key after what will use it.");
+      return;
+    }
+    if (ingest && env && !validEnvironment(env)) {
+      setErr("An environment is lowercase letters, digits, dots, dashes and underscores, such as production or stage.");
       return;
     }
     setBusy(true);
@@ -508,7 +519,7 @@ function CreateKey({ onClose, onCreated }: { onClose: () => void; onCreated: () 
     try {
       const res = await api<{ key: ApiKey; secret: string }>("/api/team/keys", {
         method: "POST",
-        json: { name: name.trim(), scope, expires_days: Number(expires) },
+        json: { name: name.trim(), scope, expires_days: Number(expires), ...(ingest && env ? { environment: env } : {}) },
       });
       setSecret(res.secret);
       onCreated();
@@ -582,6 +593,13 @@ function CreateKey({ onClose, onCreated }: { onClose: () => void; onCreated: () 
           <span>Expiry</span>
           <Select label="Expiry" align="left" value={expires} options={EXPIRY} onChange={setExpires} />
         </div>
+        {ingest && (
+          <label className="field">
+            <span>Environment (optional)</span>
+            <input className="input mono" value={environment} maxLength={63} onChange={(e) => setEnvironment(e.target.value)} placeholder="production" spellCheck={false} />
+            <span className="settings-desc">Data sent with this key that doesn't name its own environment is filed under this one. Use it for log shippers, syslog and OpenTelemetry senders that can't set it.</span>
+          </label>
+        )}
         {err && <span className="form-error">{err}</span>}
       </div>
     </Modal>

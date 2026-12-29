@@ -34,6 +34,7 @@ func (s *Server) rateLimitSchema() []string {
     id         {id},
     created_at {ts} NOT NULL,
     service    {key},
+    environment {env},
     instance   TEXT,
     rule_id    {key} NOT NULL,
     rule_name  TEXT,
@@ -48,7 +49,7 @@ func (s *Server) rateLimitSchema() []string {
 ){tail};
 {index} idx_rate_limit_events_created_at ON rate_limit_events (created_at);
 {index} idx_rate_limit_events_rule ON rate_limit_events (rule_id, created_at)`
-	return []string{strings.NewReplacer("{id}", id, "{key}", key, "{ts}", ts, "{tail}", tail, "{index}", index).Replace(ddl)}
+	return []string{strings.NewReplacer("{id}", id, "{env}", envType(s.q.d), "{key}", key, "{ts}", ts, "{tail}", tail, "{index}", index).Replace(ddl)}
 }
 
 func (s *Server) rateLimitRoutes(mux *http.ServeMux) {

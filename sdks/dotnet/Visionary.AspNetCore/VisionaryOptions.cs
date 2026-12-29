@@ -93,6 +93,12 @@ public sealed class VisionaryOptions
     /// <summary>VISIONARY_SERVICE: lets several services share a database.</summary>
     public string? Service { get; set; }
 
+    /// <summary>
+    /// VISIONARY_ENVIRONMENT, required: where this copy runs, such as production or stage. Lowercase
+    /// letters, digits, dots, dashes and underscores, 63 characters at most; without one collection is off.
+    /// </summary>
+    public string? Environment { get; set; }
+
     /// <summary>VISIONARY_RELEASE, else the platform's commit variable (Railway, Render, Vercel, Heroku, GitHub...).</summary>
     public string? Release { get; set; }
 
@@ -185,7 +191,7 @@ public sealed class VisionaryOptions
             var v = config?[key];
             if (string.IsNullOrWhiteSpace(v))
             {
-                v = Environment.GetEnvironmentVariable(key);
+                v = System.Environment.GetEnvironmentVariable(key);
             }
             return string.IsNullOrWhiteSpace(v) ? null : v.Trim();
         }
@@ -222,6 +228,7 @@ public sealed class VisionaryOptions
         SystemInterval = Duration(Get("VISIONARY_SYSTEM_INTERVAL"), TimeSpan.FromSeconds(15));
         SystemRetentionDays = Int("VISIONARY_SYSTEM_RETENTION_DAYS", 0);
         Service = Get("VISIONARY_SERVICE");
+        Environment = Get("VISIONARY_ENVIRONMENT");
         Release = Get("VISIONARY_RELEASE") ?? CommitVariables.Select(Get).FirstOrDefault(v => v is not null);
         Spans = Bool("VISIONARY_SPANS", true);
         SpanThresholdMs = Double("VISIONARY_SPAN_THRESHOLD_MS", 100);
@@ -269,6 +276,15 @@ public sealed class VisionaryOptions
             };
         }
         return ms > 0 ? TimeSpan.FromMilliseconds(ms) : def;
+    }
+
+    private static readonly Regex EnvironmentName = new(@"^[a-z0-9][a-z0-9._-]{0,62}\z", RegexOptions.CultureInvariant);
+
+    /// <summary>The environment as stored, trimmed and lowercased; null when it is missing or not a valid name.</summary>
+    internal static string? NormalizeEnvironment(string? v)
+    {
+        v = (v ?? "").Trim().ToLowerInvariant();
+        return EnvironmentName.IsMatch(v) ? v : null;
     }
 
     /// <summary>The release as stored: commit hashes are shortened to 12 characters.</summary>

@@ -46,6 +46,7 @@ public sealed class BackgroundTests : IDisposable
         var o = new VisionaryOptions
         {
             DatabaseUrl = "sqlite:///" + _db.Replace('\\', '/'),
+            Environment = "test",
             SpanMax = spanMax,
             SpanThresholdMs = thresholdMs,
         };

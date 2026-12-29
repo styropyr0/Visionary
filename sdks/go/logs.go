@@ -38,7 +38,7 @@ const (
 var logHost = hostname()
 
 var logColumns = []string{
-	"created_at", "service", "instance", "version", "source", "host", "container", "level", "severity", "logger",
+	"created_at", "service", "environment", "instance", "version", "source", "host", "container", "level", "severity", "logger",
 	"message", "attrs", "request_id", "trace_id", "span_id", "user_id", "session_id", "code_file", "code_line",
 	"code_func", "size",
 }
@@ -253,6 +253,7 @@ func (w *writer) logParams(r *logRecord) []any {
 	return []any{
 		r.at.UTC().Format(tsLayout),
 		nullable(w.ident.service),
+		nullable(w.ident.environment),
 		nullable(w.ident.instance),
 		nullable(w.ident.version),
 		"go",

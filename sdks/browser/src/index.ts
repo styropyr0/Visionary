@@ -52,6 +52,11 @@ export function init(options: InitOptions): void {
   started = true;
   safe(() => {
     if (!options?.endpoint || !options.key) throw new Error("endpoint and key are required");
+    const environment = normalizeEnvironment(options.environment);
+    if (!environment) {
+      console.warn(ENVIRONMENT_WARNING);
+      return;
+    }
     const base = trimSlashes(options.endpoint);
     const url = /\/api\/ingest\/client$/.test(base) ? base : `${base}/api/ingest/client`;
     const sid = sessionId();
@@ -64,6 +69,7 @@ export function init(options: InitOptions): void {
       options.key,
       {
         app: options.app ?? "web",
+        environment,
         app_version: options.app_version,
         version: options.version,
         session_id: sid,
@@ -96,6 +102,7 @@ export function init(options: InitOptions): void {
         key: options.key,
         sid,
         app: transport.envelope.app,
+        environment,
         user: () => transport?.envelope.user_id,
         fetch: originalFetch,
         options: options.replay,
@@ -136,6 +143,16 @@ export function flush(): void {
 
 const Visionary = { init, setUser, track, captureException, log, flush };
 export default Visionary;
+
+const ENVIRONMENT_WARNING =
+  'visionary: the "environment" option is missing or invalid, so nothing is sent. Pass it to init(), e.g. environment: "production" or "stage" (letters, digits, ".", "_" and "-", up to 63 characters)';
+
+/** Trimmed and lowercased, or "" when it is not a valid name. Nothing is repaired. */
+function normalizeEnvironment(value: unknown): string {
+  if (typeof value !== "string") return "";
+  const v = value.trim().toLowerCase();
+  return /^[a-z0-9][a-z0-9._-]{0,62}$/.test(v) ? v : "";
+}
 
 function trimSlashes(s: string): string {
   let end = s.length;

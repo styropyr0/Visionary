@@ -170,7 +170,7 @@ function settingsStore(stringParams = false) {
 test("the config is read only when the version changes", async () => {
   const { s, store } = settingsStore();
   const warned: string[] = [];
-  const rl = new RateLimits(store, { service: "", instance: "i" }, [], { ...quiet, warn: (m: string) => warned.push(m) });
+  const rl = new RateLimits(store, { service: "", environment: "stage", instance: "i" }, [], { ...quiet, warn: (m: string) => warned.push(m) });
   s.version = "v1";
   s.config = JSON.stringify({ rules: [{ id: "b", action: "block" }] });
   await rl.poll();
@@ -209,12 +209,12 @@ test("the config is read only when the version changes", async () => {
 
 test("D1 writes take NULLIF placeholders, at most 50 statements a call", async () => {
   const { s, store } = settingsStore(true);
-  const rl = new RateLimits(store, { service: "", instance: "i" }, [], quiet);
+  const rl = new RateLimits(store, { service: "", environment: "stage", instance: "i" }, [], quiet);
   rl.limiter.load({ rules: [{ id: "b", action: "block" }] });
   for (let i = 0; i < 60; i++) rl.limiter.checkRequest(req(`10.0.0.${i}`), 1);
   await rl.flush();
   assert.deepEqual(s.written.map((b) => b.length), [50, 10]);
-  assert.match(s.written[0]![0]!.sql, /VALUES \(NULLIF\(\?, ''\)(, NULLIF\(\?, ''\)){12}\)/);
+  assert.match(s.written[0]![0]!.sql, /VALUES \(NULLIF\(\?, ''\)(, NULLIF\(\?, ''\)){13}\)/);
 });
 
 const nodeSqlite = createRequire(import.meta.url)("node:sqlite") as { DatabaseSync?: new (path: string) => any } | undefined;
@@ -223,7 +223,7 @@ test("VISIONARY_RATE_LIMIT=false turns it off", async () => {
   assert.equal(resolveConfig({}, { VISIONARY_RATE_LIMIT: "false" }).rateLimit, false);
   assert.equal(resolveConfig({}, {}).rateLimit, true);
   if (!nodeSqlite?.DatabaseSync) return;
-  const opts = { db: new nodeSqlite.DatabaseSync(":memory:"), logger: quiet };
+  const opts = { db: new nodeSqlite.DatabaseSync(":memory:"), environment: "stage", logger: quiet };
   assert.equal(new Agent({ ...opts, rateLimit: false }).rateLimits, undefined);
   const on = new Agent(opts);
   assert.ok(on.rateLimits);
@@ -235,6 +235,7 @@ test("the middleware answers before the handler, and the user check after setUse
   const agent = new Agent({
     db,
     service: "shop",
+    environment: "production",
     instance: "i-1",
     systemMetrics: false,
     spans: false,
@@ -253,7 +254,7 @@ test("the middleware answers before the handler, and the user check after setUse
       { id: "plan", action: "limit", key: "user", limit: 5, window_s: 60, algorithm: "fixed", limit_by: "attr:plan", limits: { free: 1 } },
     ],
   });
-  const rl = new RateLimits(store, { service: "shop", instance: "i-1" }, [], quiet);
+  const rl = new RateLimits(store, { service: "shop", environment: "production", instance: "i-1" }, [], quiet);
   (agent as unknown as { rateLimits: RateLimits }).rateLimits = rl;
   agent.start();
   await rl.poll();
@@ -301,14 +302,14 @@ test("the middleware answers before the handler, and the user check after setUse
   assert.equal(rows.length, 1);
   assert.equal(rows[0]!.sql, `INSERT INTO rate_limit_events (${RATE_LIMIT_COLUMNS.join(", ")}) VALUES (${RATE_LIMIT_COLUMNS.map(() => "?").join(", ")}), (${RATE_LIMIT_COLUMNS.map(() => "?").join(", ")})`);
   assert.deepEqual(RATE_LIMIT_COLUMNS, [
-    "created_at", "service", "instance", "rule_id", "rule_name", "outcome", "key_value", "ip",
+    "created_at", "service", "environment", "instance", "rule_id", "rule_name", "outcome", "key_value", "ip",
     "country", "method", "path", "user_id", "hits",
   ]);
   const args = rows[0]!.args;
-  const [ip1, plan] = [args.slice(0, 13), args.slice(13)];
+  const [ip1, plan] = [args.slice(0, 14), args.slice(14)];
   assert.match(String(ip1[0]), /^\d{4}-\d\d-\d\dT/);
-  assert.deepEqual(ip1.slice(1), ["shop", "i-1", "ip1", "Export", "limited", "127.0.0.1", "127.0.0.1", null, "GET", "/export", null, 1]);
-  assert.deepEqual(plan.slice(1), ["shop", "i-1", "plan", "plan", "limited", "u1", "127.0.0.1", null, "GET", "/me", "u1", 1]);
+  assert.deepEqual(ip1.slice(1), ["shop", "production", "i-1", "ip1", "Export", "limited", "127.0.0.1", "127.0.0.1", null, "GET", "/export", null, 1]);
+  assert.deepEqual(plan.slice(1), ["shop", "production", "i-1", "plan", "plan", "limited", "u1", "127.0.0.1", null, "GET", "/me", "u1", 1]);
 
   // The denied request is still logged.
   const logged = db.prepare("SELECT path, status, error_code FROM api_logs ORDER BY id").all() as Record<string, unknown>[];

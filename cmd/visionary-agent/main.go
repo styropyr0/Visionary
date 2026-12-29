@@ -45,17 +45,18 @@ import (
 var version = "dev"
 
 type config struct {
-	url      string
-	key      string
-	host     string
-	service  string
-	interval time.Duration
-	report   time.Duration
-	units    []string
-	security bool
-	disks    []string
-	authLog  string // a log file, "journald", "off", or "" to pick one
-	docker   string // the engine's socket, "off", or "" to find one
+	url         string
+	key         string
+	host        string
+	service     string
+	environment string
+	interval    time.Duration
+	report      time.Duration
+	units       []string
+	security    bool
+	disks       []string
+	authLog     string // a log file, "journald", "off", or "" to pick one
+	docker      string // the engine's socket, "off", or "" to find one
 	// journald, docker, or file globs
 	logs     []string
 	stateDir string
@@ -120,6 +121,7 @@ func loadConfig(args []string) (config, error) {
 	fs.StringVar(&c.key, "key", os.Getenv("VISIONARY_KEY"), "server ingest key (VISIONARY_KEY)")
 	fs.StringVar(&c.host, "host", os.Getenv("VISIONARY_HOST"), "host name to report (VISIONARY_HOST, default the machine's)")
 	fs.StringVar(&c.service, "service", os.Getenv("VISIONARY_SERVICE"), "service the host belongs to (VISIONARY_SERVICE)")
+	fs.StringVar(&c.environment, "environment", os.Getenv("VISIONARY_ENVIRONMENT"), "environment the host runs in, such as production or stage; required (VISIONARY_ENVIRONMENT)")
 	fs.DurationVar(&c.interval, "interval", envDuration("VISIONARY_AGENT_INTERVAL", 15*time.Second), "sample interval (VISIONARY_AGENT_INTERVAL)")
 	fs.DurationVar(&c.report, "report", envDuration("VISIONARY_AGENT_REPORT", time.Minute), "report interval (VISIONARY_AGENT_REPORT)")
 	units := fs.String("units", os.Getenv("VISIONARY_AGENT_UNITS"), "comma-separated systemd units to watch (VISIONARY_AGENT_UNITS)")
@@ -184,6 +186,17 @@ func loadConfig(args []string) (config, error) {
 		return c, errors.New("VISIONARY_KEY must be a server ingest key, or a location key with VISIONARY_AGENT_LOCATION")
 	}
 	c.location = strings.ToLower(strings.TrimSpace(c.location))
+	// A location only runs uptime checks: it reports no host
+	if c.location == "" {
+		env, ok := visionary.NormalizeEnvironment(c.environment)
+		switch {
+		case env == "":
+			return c, errors.New("set VISIONARY_ENVIRONMENT (or --environment) to where this machine runs, such as production or stage")
+		case !ok:
+			return c, fmt.Errorf("VISIONARY_ENVIRONMENT (--environment) %q is not a valid name: use up to 63 lowercase letters, digits, dots, dashes or underscores, starting with a letter or digit", c.environment)
+		}
+		c.environment = env
+	}
 	switch c.allowPrivate = strings.ToLower(strings.TrimSpace(c.allowPrivate)); c.allowPrivate {
 	case "", "true", "false":
 	case "1", "yes", "on":

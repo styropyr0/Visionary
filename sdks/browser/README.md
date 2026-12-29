@@ -40,6 +40,7 @@ import Visionary from "visionary-browser";
 Visionary.init({
   endpoint: "https://visionary.example.com", // your Visionary server
   key: "pk_live_…",                           // the client key from step 1
+  environment: "production",                  // or "stage": where this build runs
   app_version: "2.4.1",                       // optional
 });
 ```
@@ -49,9 +50,15 @@ Or with a script tag, as early in `<head>` as possible:
 ```html
 <script src="https://unpkg.com/visionary-browser@0.1.0/dist/visionary.min.js"></script>
 <script>
-  Visionary.init({ endpoint: "https://visionary.example.com", key: "pk_live_…", app_version: "2.4.1" });
+  Visionary.init({ endpoint: "https://visionary.example.com", key: "pk_live_…", environment: "production", app_version: "2.4.1" });
 </script>
 ```
+
+`environment` is required. It names where this build runs (`production`,
+`stage`, …) so one Visionary server keeps several environments apart. It is
+trimmed and lowercased, starts with a letter or digit and holds up to 63
+letters, digits, `.`, `_` or `-`. Without a valid one, `init()` logs one
+warning to the console and sends nothing.
 
 Call `init()` once, as early as possible, so the page load and early errors
 are seen.
@@ -87,7 +94,7 @@ import Visionary from "visionary-browser";
 
 export function Monitoring() {
   useEffect(() => {
-    Visionary.init({ endpoint: process.env.NEXT_PUBLIC_VISIONARY_URL, key: process.env.NEXT_PUBLIC_VISIONARY_KEY });
+    Visionary.init({ endpoint: process.env.NEXT_PUBLIC_VISIONARY_URL, key: process.env.NEXT_PUBLIC_VISIONARY_KEY, environment: process.env.NEXT_PUBLIC_VISIONARY_ENVIRONMENT });
   }, []);
   return null;
 }
@@ -283,7 +290,7 @@ Installing from npm and bundling avoids the `script-src` entry.
 | `error` | uncaught errors, unhandled rejections, `captureException` | type, message, stack |
 | `custom` | `track()` | name, value, attributes |
 
-Every batch also carries the app name, `app_version`, `version`, a session
+Every batch also carries the app name, the environment, `app_version`, `version`, a session
 id, the user id and the device and OS.
 
 URLs never include query strings or fragments. A path segment becomes `:id`
@@ -304,6 +311,7 @@ offline.
 |---|---|---|
 | `endpoint` | required | The Visionary server's URL. `/api/ingest/client` is added unless it is already there. |
 | `key` | required | A client ingest key. |
+| `environment` | required | Where this build runs, e.g. `production` or `stage`. Sent with every batch and replay chunk. Missing or invalid: one console warning, nothing is sent. |
 | `app_version` | | Your app's version name, e.g. `2.4.1`. |
 | `version` | | Build or commit. |
 | `user_id` | | The signed-in user, if known at startup. |
@@ -348,7 +356,7 @@ Open the browser's developer tools, Network tab, and filter on
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| No `ingest/client` requests at all | `init()` is not called, or is called without `endpoint` or `key` (it then does nothing, silently). Or the tab was not sampled (`sampleRate` below 1). | Check the call and its options. Wait 5 s or hide the tab to force a flush. |
+| No `ingest/client` requests at all | `init()` is not called, or is called without `endpoint` or `key` (it then does nothing, silently), or without a valid `environment` (one console warning says so). Or the tab was not sampled (`sampleRate` below 1). | Check the call and its options. Wait 5 s or hide the tab to force a flush. |
 | `401 invalid client key` | Wrong key, a revoked or expired key, or a server ingest or read key. | Create a key with the **Client ingest** scope in **Settings → API keys**. |
 | `403 origin not allowed` | Your site's origin is not in **Allowed web origins**, or it was added but the server has not restarted since. | Add it exactly (scheme, host and port if any, no path), or `https://*.example.com` for subdomains, then restart the server. |
 | CORS error in the console, no status | The endpoint is wrong (it points at your app, not the Visionary server), or a proxy in front of the server strips the CORS headers. | Use the Visionary server's public URL. Let `OPTIONS` and `POST` to `/api/ingest/client` through untouched. |

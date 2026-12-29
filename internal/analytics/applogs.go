@@ -43,6 +43,7 @@ func (q sqlDialect) logTables() string {
 	ddl := `CREATE TABLE IF NOT EXISTS log_patterns (
     id            {key} NOT NULL PRIMARY KEY,
     service       {key},
+    environment   {env},
     template      TEXT NOT NULL,
     sample        TEXT,
     level         {key},
@@ -80,7 +81,7 @@ CREATE TABLE IF NOT EXISTS log_archives (
 		// MySQL can't index TEXT without a length
 		ddl = strings.Replace(ddl, "id            {key} NOT NULL PRIMARY KEY", "id            VARCHAR(16) NOT NULL PRIMARY KEY", 1)
 	}
-	return strings.NewReplacer("{lines}", q.ident("lines"), "{id}", id, "{key}", key, "{ts}", ts, "{tail}", tail, "{index}", index).Replace(ddl)
+	return strings.NewReplacer("{lines}", q.ident("lines"), "{id}", id, "{env}", envType(q.d), "{key}", key, "{ts}", ts, "{tail}", tail, "{index}", index).Replace(ddl)
 }
 
 // applogsStart also adds a trigram index on PostgreSQL when it can, so text search doesn't scan the range.

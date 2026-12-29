@@ -58,6 +58,7 @@ func previewBucket(w time.Duration) int64 {
 }
 
 func (s *Server) preview(ctx context.Context, rule alertRule, now time.Time) (*previewResponse, error) {
+	ctx = ruleEnvironment(ctx, rule.Spec.Scope)
 	sp := rule.Spec
 	day := []timeSpan{{now.Add(-previewSpan), now}}
 	out := &previewResponse{Unit: "none"}

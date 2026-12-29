@@ -58,6 +58,7 @@ final class RequestWriter implements VisionaryWriterStats.Source {
     private final Thread thread;
     private boolean requestsReady;
     private boolean telemetryReady;
+    private volatile boolean profilesReady;
 
     RequestWriter(VisionaryConfig cfg, Origin origin, Store store, ObjectMapper json, VisionaryUserLookup userLookup) {
         this.store = store;
@@ -259,6 +260,10 @@ final class RequestWriter implements VisionaryWriterStats.Source {
      */
     private void writeProfiles(List<Object[]> profiles) {
         try {
+            if (!profilesReady) {
+                store.createSchema(Table.PROFILES);
+                profilesReady = true;
+            }
             store.insert(Table.PROFILES, profiles);
         } catch (Exception e) {
             log.warn("visionary: CPU profile write failed; " + profiles.size() + " dropped: " + e);
@@ -271,8 +276,10 @@ final class RequestWriter implements VisionaryWriterStats.Source {
             requestsReady = true;
         }
         if (!telemetryReady) {
-            // One script creates spans, errors and releases.
+            // One script creates all four; each table then gets its added columns.
             store.createSchema(Table.SPANS);
+            store.createSchema(Table.ERRORS);
+            store.createSchema(Table.RELEASES);
             telemetryReady = true;
         }
     }
@@ -355,6 +362,7 @@ final class RequestWriter implements VisionaryWriterStats.Source {
             err.code(),
             err.key(),
             origin.service(),
+            origin.environment(),
             origin.version(),
             t == null ? null : t.dbCount(),
             t == null ? null : Values.round(t.dbMs(), 3),
@@ -391,6 +399,7 @@ final class RequestWriter implements VisionaryWriterStats.Source {
             s.failed ? "error" : "ok",
             Values.cap(s.error, 500),
             rows < 0 ? null : rows,
+            origin.environment(),
             s.context == null ? null : s.context.traceId,
             s.context == null ? null : s.context.spanId,
             s.parentSpanId,
@@ -401,6 +410,7 @@ final class RequestWriter implements VisionaryWriterStats.Source {
         return new Object[] {
             Values.timestamp(e.createdAt()),
             origin.service(),
+            origin.environment(),
             origin.instance(),
             origin.version(),
             e.requestId(),
@@ -421,6 +431,7 @@ final class RequestWriter implements VisionaryWriterStats.Source {
         return new Object[] {
             Values.timestamp(e.createdAt()),
             origin.service(),
+            origin.environment(),
             origin.instance(),
             origin.version(),
             "java",

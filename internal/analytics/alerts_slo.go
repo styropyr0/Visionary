@@ -57,6 +57,7 @@ func (s *Server) sloBad() string {
 var sloMetric = metricDef{Scopes: []string{"route", "method", "service"}}
 
 func (s *Server) sloStatus(ctx context.Context, r alertRule, now time.Time) (*sloStatus, error) {
+	ctx = ruleEnvironment(ctx, r.Spec.Scope)
 	st := &sloStatus{Target: sloTarget(r.Spec, s.sloTarget()), Burn: map[string]float64{}, Requests: map[string]int64{}}
 	budget := 1 - st.Target/100
 	scope, sargs := scopeClause(sloMetric, r.Spec.Scope)

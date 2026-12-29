@@ -62,14 +62,14 @@ internal sealed class RowBuilder
                 case ReleaseRecord r:
                     stmts.Add(new Stmt(_releaseInsert, new object?[]
                     {
-                        Timestamp(r.CreatedAt), _agent.Service, _agent.Instance, _agent.Version,
+                        Timestamp(r.CreatedAt), _agent.Service, _agent.Environment, _agent.Instance, _agent.Version,
                         VisionaryAgent.Sdk, _agent.SdkVersion, _agent.Runtime,
                     }));
                     break;
                 case ProfileRecord r:
                     stmts.Add(new Stmt(_profileInsert, new object?[]
                     {
-                        Timestamp(r.CreatedAt), _agent.Service, _agent.Instance, _agent.Version,
+                        Timestamp(r.CreatedAt), _agent.Service, _agent.Environment, _agent.Instance, _agent.Version,
                         VisionaryAgent.Sdk, Math.Round(r.DurationMs, 3), r.Samples, r.Routes, r.Folded,
                     }));
                     break;
@@ -114,6 +114,7 @@ internal sealed class RowBuilder
             Null(code),
             Null(key),
             _agent.Service,
+            _agent.Environment,
             _agent.Version,
             e.Totals?.DbCount,
             e.Totals?.DbMs,
@@ -136,6 +137,7 @@ internal sealed class RowBuilder
         {
             Timestamp(r.At),
             _agent.Service,
+            _agent.Environment,
             _agent.Instance,
             _agent.Version,
             VisionaryAgent.Sdk,
@@ -164,6 +166,7 @@ internal sealed class RowBuilder
     {
         Timestamp(r.At),
         _agent.Service,
+        _agent.Environment,
         _agent.Instance,
         r.Name,
         r.Kind,
@@ -193,6 +196,7 @@ internal sealed class RowBuilder
         s.Error is null ? "ok" : "error",
         Null(s.Error),
         s.RowCount,
+        _agent.Environment,
         Null(s.TraceId),
         Null(s.SpanId),
         Null(s.ParentSpanId),
@@ -202,6 +206,7 @@ internal sealed class RowBuilder
     {
         Timestamp(r.CreatedAt),
         _agent.Service,
+        _agent.Environment,
         _agent.Instance,
         _agent.Version,
         r.RequestId,

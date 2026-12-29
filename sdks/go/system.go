@@ -292,6 +292,7 @@ func (r *recorder) values() map[string]any {
 	v["created_at"] = now.UTC().Format(tsLayout)
 	v["instance"] = r.ident.instance
 	v["service"] = nullable(r.ident.service)
+	v["environment"] = nullable(r.ident.environment)
 	v["version"] = nullable(r.ident.version)
 	v["sdk"] = "go"
 	v["runtime"] = runtime.Version()

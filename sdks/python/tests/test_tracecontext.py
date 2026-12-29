@@ -167,8 +167,8 @@ class AgentTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "v.db")
             cfg = Config(connection_factory=lambda: sqlite3.connect(path, timeout=10, check_same_thread=False),
-                         dialect="sqlite", system_metrics=False, profile=False, logs=False, metrics=False,
-                         instrument_http=True, span_threshold_ms=0)
+                         dialect="sqlite", environment="production", system_metrics=False, profile=False, logs=False,
+                         metrics=False, instrument_http=True, span_threshold_ms=0)
             level = quiet.level
             quiet.setLevel(logging.WARNING)
             agent = Agent(cfg).start()

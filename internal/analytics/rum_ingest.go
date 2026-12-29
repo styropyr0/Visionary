@@ -70,7 +70,8 @@ func (s *Server) handleClientIngest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	key := clientKey(r)
-	if !s.ingestKeyValid(key, "client") {
+	ik, ok := s.ingestKeyFor(key, "client")
+	if !ok {
 		writeError(w, http.StatusUnauthorized, "invalid client key")
 		return
 	}
@@ -101,6 +102,13 @@ func (s *Server) handleClientIngest(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
+	}
+	if env := s.ingestEnvironment(ik); env != "" {
+		for i := range rows {
+			if rows[i].Environment == "" {
+				rows[i].Environment = env
+			}
+		}
 	}
 	rows, lines := clientLogLines(rows)
 	s.ingestClientLogs(lines)
@@ -217,7 +225,7 @@ func clientCountry(r *http.Request) string {
 type clientRow struct {
 	CreatedAt, ReceivedAt                                   string
 	App, AppVersion, Version, SessionID, UserID, Device, OS string
-	Country                                                 string
+	Country, Environment                                    string
 	Kind, Name, URL, Method                                 string
 	Status                                                  *int64
 	DurationMs, Value                                       *float64
@@ -225,14 +233,15 @@ type clientRow struct {
 }
 
 type clientBatch struct {
-	App        string            `json:"app"`
-	AppVersion string            `json:"app_version"`
-	Version    string            `json:"version"`
-	SessionID  string            `json:"session_id"`
-	UserID     json.RawMessage   `json:"user_id"`
-	Device     string            `json:"device"`
-	OS         string            `json:"os"`
-	Events     []json.RawMessage `json:"events"`
+	App         string            `json:"app"`
+	Environment string            `json:"environment"`
+	AppVersion  string            `json:"app_version"`
+	Version     string            `json:"version"`
+	SessionID   string            `json:"session_id"`
+	UserID      json.RawMessage   `json:"user_id"`
+	Device      string            `json:"device"`
+	OS          string            `json:"os"`
+	Events      []json.RawMessage `json:"events"`
 }
 
 type clientEvent struct {
@@ -275,15 +284,16 @@ func parseClientBatch(body []byte, now time.Time, country string) ([]clientRow, 
 	}
 	received := now.Format(tsLayout)
 	base := clientRow{
-		ReceivedAt: received,
-		App:        app,
-		AppVersion: clip(b.AppVersion, 64),
-		Version:    clip(b.Version, 64),
-		SessionID:  clip(b.SessionID, 128),
-		UserID:     clip(jsonScalar(b.UserID), 128),
-		Device:     clip(b.Device, 128),
-		OS:         clip(b.OS, 64),
-		Country:    country,
+		ReceivedAt:  received,
+		App:         app,
+		Environment: normEnvironment(b.Environment),
+		AppVersion:  clip(b.AppVersion, 64),
+		Version:     clip(b.Version, 64),
+		SessionID:   clip(b.SessionID, 128),
+		UserID:      clip(jsonScalar(b.UserID), 128),
+		Device:      clip(b.Device, 128),
+		OS:          clip(b.OS, 64),
+		Country:     country,
 	}
 	rows := make([]clientRow, 0, len(b.Events))
 	for _, raw := range b.Events {

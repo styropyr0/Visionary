@@ -174,7 +174,7 @@ public sealed class RateLimitTests
     }
 
     private VisionaryAgent Agent(RateLimitStore store, bool on = true) => new(
-        Options.Create(new VisionaryOptions { Service = "api", Instance = "i-1", RateLimit = on }),
+        Options.Create(new VisionaryOptions { Service = "api", Environment = "test", Instance = "i-1", RateLimit = on }),
         NullLoggerFactory.Instance, null, store);
 
     private static DefaultHttpContext Http(string method, string target)
@@ -266,11 +266,11 @@ public sealed class RateLimitTests
         var stmts = store.Written;
         Assert.Single(stmts);
         Assert.Equal(2, stmts[0].Rows);
-        Assert.StartsWith("INSERT INTO rate_limit_events (created_at, service, instance, rule_id, rule_name, outcome, key_value, ip, country, method, path, user_id, hits) VALUES (", stmts[0].Sql);
+        Assert.StartsWith("INSERT INTO rate_limit_events (created_at, service, environment, instance, rule_id, rule_name, outcome, key_value, ip, country, method, path, user_id, hits) VALUES (", stmts[0].Sql);
         var a = stmts[0].Args;
-        Assert.Equal(26, a.Length);
-        Assert.Equal(new object?[] { "api", "i-1", "r1", "Export", "limited", "203.0.113.1", "203.0.113.1", null, "POST", "/export/2", null, 1L }, a[1..13]);
-        Assert.Equal(new object?[] { "api", "i-1", "r2", "r2", "limited", "u1", "203.0.113.1", null, "GET", "/other", "u1", 1L }, a[14..26]);
+        Assert.Equal(28, a.Length);
+        Assert.Equal(new object?[] { "api", "test", "i-1", "r1", "Export", "limited", "203.0.113.1", "203.0.113.1", null, "POST", "/export/2", null, 1L }, a[1..14]);
+        Assert.Equal(new object?[] { "api", "test", "i-1", "r2", "r2", "limited", "u1", "203.0.113.1", null, "GET", "/other", "u1", 1L }, a[15..28]);
         Assert.Matches(@"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$", (string)a[0]!);
     }
 

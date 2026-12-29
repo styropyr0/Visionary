@@ -91,16 +91,17 @@ var (
 // literal; the rendered statement still goes through validateReadOnly.
 var (
 	dashVarPatterns = map[string]*regexp.Regexp{
-		"instance": instanceName,
-		"service":  regexp.MustCompile(`^[A-Za-z0-9._:/@-]{1,128}$`),
-		"route":    regexp.MustCompile(`^[A-Za-z0-9/_.:{}*~@+$!,=<>()\[\] -]{1,256}$`),
+		"instance":    instanceName,
+		"environment": regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,62}$`),
+		"service":     regexp.MustCompile(`^[A-Za-z0-9._:/@-]{1,128}$`),
+		"route":       regexp.MustCompile(`^[A-Za-z0-9/_.:{}*~@+$!,=<>()\[\] -]{1,256}$`),
 	}
 	// {{var.route}} is the value as a string literal ('' when unset);
 	// {{filter.route}} is " AND route = '...'", or nothing when unset.
 	dashPlaceholder = regexp.MustCompile(`\{\{\s*(var|filter)\.([A-Za-z_]+)\s*\}\}`)
 )
 
-func dashVarNames() []string { return []string{"instance", "route", "service"} }
+func dashVarNames() []string { return []string{"instance", "route", "service", "environment"} }
 
 // renderVariables substitutes dashboard variables into sql. A placeholder
 // inside a string literal ('%{{var.route}}%') gets the bare value, which the
@@ -131,7 +132,7 @@ func renderVariables(sql string, values map[string]string) (string, error) {
 		form, name := sql[m[2]:m[3]], strings.ToLower(sql[m[4]:m[5]])
 		pattern, ok := dashVarPatterns[name]
 		if !ok {
-			return "", fmt.Errorf("unknown variable %q: use instance, route or service", name)
+			return "", fmt.Errorf("unknown variable %q: use instance, route, service or environment", name)
 		}
 		v := values[name]
 		if v != "" && !pattern.MatchString(v) {
@@ -219,7 +220,7 @@ func (s *Server) validateDashboard(d *dashboard) error {
 	for _, v := range l.Variables {
 		pattern, ok := dashVarPatterns[v.Name]
 		if !ok || vars[v.Name] {
-			return errors.New("variables must be instance, route or service, each once")
+			return errors.New("variables must be instance, route, service or environment, each once")
 		}
 		vars[v.Name] = true
 		if v.Default != "" && !pattern.MatchString(v.Default) {

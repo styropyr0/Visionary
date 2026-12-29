@@ -75,10 +75,10 @@ class PackagesTest {
 
     @Test
     void rowsCarryTheOriginAndCap() {
-        InstalledPackages packages = new InstalledPackages(null, new Origin(null, "abc", "i", "Java", null));
+        InstalledPackages packages = new InstalledPackages(null, new Origin(null, "production", "abc", "i", "Java", null));
         List<Object[]> rows = packages.rows(List.<String[]>of(new String[] {"g:a", "1.0"}),
                 Instant.parse("2026-01-01T00:00:00Z"));
-        assertArrayEquals(new Object[] {"2026-01-01T00:00:00.000Z", null, "i", "abc", "Maven", "g:a", "1.0"},
+        assertArrayEquals(new Object[] {"2026-01-01T00:00:00.000Z", null, "production", "i", "abc", "Maven", "g:a", "1.0"},
                 rows.get(0));
         assertEquals(Table.APP_PACKAGES.columns.size(), rows.get(0).length);
 

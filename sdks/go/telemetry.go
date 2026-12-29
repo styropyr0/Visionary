@@ -16,9 +16,20 @@ import (
 // sdkModule is the module this package ships in, for the releases row.
 const sdkModule = "github.com/styropyr0/visionary"
 
-// identity labels every row: which service, which running copy, which release.
+// identity labels every row: which service, in which environment, which
+// running copy, which release.
 type identity struct {
-	service, instance, version string
+	service, environment, instance, version string
+}
+
+var environmentName = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,62}$`)
+
+// NormalizeEnvironment trims and lowercases an environment name (production,
+// stage). It reports false for one that is empty or not made of a-z, 0-9,
+// dots, dashes and underscores, starting with a letter or digit, 63 at most.
+func NormalizeEnvironment(s string) (string, bool) {
+	s = strings.ToLower(strings.TrimSpace(s))
+	return s, environmentName.MatchString(s)
 }
 
 // releaseVars are the platform variables that carry the deployed commit, in
@@ -54,7 +65,7 @@ func shortRelease(v string) string {
 	return strings.ToLower(v[:12])
 }
 
-var releaseColumns = []string{"created_at", "service", "instance", "version", "sdk", "sdk_version", "runtime"}
+var releaseColumns = []string{"created_at", "service", "environment", "instance", "version", "sdk", "sdk_version", "runtime"}
 
 // writeRelease records the deploy marker for this start.
 func (a *Agent) writeRelease(ctx context.Context) {
@@ -64,7 +75,7 @@ func (a *Agent) writeRelease(ctx context.Context) {
 	st := stmt{
 		sql: insertSQL("releases", releaseColumns, a.db.stringParams()),
 		args: []any{
-			time.Now().UTC().Format(tsLayout), nullable(a.ident.service), a.ident.instance, a.ident.version,
+			time.Now().UTC().Format(tsLayout), nullable(a.ident.service), a.ident.environment, a.ident.instance, a.ident.version,
 			"go", nullable(sdkVersion()), runtime.Version(),
 		},
 	}

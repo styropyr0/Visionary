@@ -76,7 +76,7 @@ public sealed class WriterTests : IDisposable
     [Fact]
     public async Task D1KeepsOneInsertPerRow()
     {
-        var o = new VisionaryOptions { D1AccountId = "acct", D1DatabaseId = "db", D1ApiToken = "token", D1ApiBase = "http://127.0.0.1:9", BatchSize = 500 };
+        var o = new VisionaryOptions { Environment = "test", D1AccountId = "acct", D1DatabaseId = "db", D1ApiToken = "token", D1ApiBase = "http://127.0.0.1:9", BatchSize = 500 };
         var agent = new VisionaryAgent(Options.Create(o), NullLoggerFactory.Instance);
         _agents.Add(agent);
         Assert.IsType<D1Store>(agent.Store);
@@ -99,7 +99,7 @@ public sealed class WriterTests : IDisposable
     [Fact]
     public async Task WritesNullsAndCountsRowsOnSqlite()
     {
-        var o = new VisionaryOptions { DatabaseUrl = "sqlite:///" + _db.Replace('\\', '/'), SystemMetrics = false };
+        var o = new VisionaryOptions { Environment = "test", DatabaseUrl = "sqlite:///" + _db.Replace('\\', '/'), SystemMetrics = false };
         var agent = new VisionaryAgent(Options.Create(o), NullLoggerFactory.Instance);
         _agents.Add(agent);
         var writer = new TelemetryWriter(agent);

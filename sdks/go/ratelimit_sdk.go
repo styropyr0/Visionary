@@ -15,7 +15,7 @@ import (
 
 const rateLimitPoll = 15 * time.Second
 
-var rateLimitColumns = []string{"created_at", "service", "instance", "rule_id", "rule_name", "outcome", "key_value", "ip",
+var rateLimitColumns = []string{"created_at", "service", "environment", "instance", "rule_id", "rule_name", "outcome", "key_value", "ip",
 	"country", "method", "path", "user_id", "hits"}
 
 func (a *Agent) rateLimitLoop(ctx context.Context) {
@@ -80,7 +80,7 @@ func (a *Agent) flushRateLimits(ctx context.Context, failed *bool) {
 	g := &rowGroup{table: "rate_limit_events", columns: rateLimitColumns, insert: insertSQL("rate_limit_events", rateLimitColumns, a.db.stringParams())}
 	for _, e := range events {
 		key := nullable(e.KeyValue)
-		g.rows = append(g.rows, []any{e.CreatedAt.UTC().Format(tsLayout), nullable(a.ident.service), a.ident.instance, e.RuleID, e.RuleName,
+		g.rows = append(g.rows, []any{e.CreatedAt.UTC().Format(tsLayout), nullable(a.ident.service), nullable(a.ident.environment), a.ident.instance, e.RuleID, e.RuleName,
 			e.Outcome, key, nullable(e.IP), nullable(e.Country), nullable(e.Method), nullable(e.Path), nullable(e.UserID), e.Hits})
 	}
 	stmts := g.statements(nil, a.db.stringParams())

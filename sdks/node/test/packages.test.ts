@@ -32,9 +32,9 @@ test("walks node_modules, nested and scoped, once per name and version", async (
 });
 
 test("rows carry the identity and cap at 5000", () => {
-  const rows = packageRows([["a", "1.0.0"]], "2026-01-01T00:00:00.000Z", { service: "", instance: "i", version: "abc" });
-  assert.deepEqual(rows, [["2026-01-01T00:00:00.000Z", null, "i", "abc", "npm", "a", "1.0.0"]]);
+  const rows = packageRows([["a", "1.0.0"]], "2026-01-01T00:00:00.000Z", { service: "", environment: "stage", instance: "i", version: "abc" });
+  assert.deepEqual(rows, [["2026-01-01T00:00:00.000Z", null, "stage", "i", "abc", "npm", "a", "1.0.0"]]);
   assert.equal(rows[0]!.length, PACKAGE_COLUMNS.length);
   const many = Array.from({ length: 6000 }, (_, i): [string, string] => [`p${i}`, "1.0.0"]);
-  assert.equal(packageRows(many, "", { service: "", instance: "i", version: "" }).length, 5000);
+  assert.equal(packageRows(many, "", { service: "", environment: "stage", instance: "i", version: "" }).length, 5000);
 });

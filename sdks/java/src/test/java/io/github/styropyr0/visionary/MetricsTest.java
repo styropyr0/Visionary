@@ -138,7 +138,7 @@ class MetricsTest {
     @Test
     void theWriterCreatesTheTableOnlyWhenThereIsSomethingToWrite() {
         RecordingStore store = new RecordingStore();
-        MetricsWriter w = new MetricsWriter(store, new Origin("api", null, "host-1", "Java 17", null), reg,
+        MetricsWriter w = new MetricsWriter(store, new Origin("api", "production", null, "host-1", "Java 17", null), reg,
                 Duration.ofHours(1), 0);
         w.flush();
         assertTrue(store.schemas.isEmpty());
@@ -151,16 +151,17 @@ class MetricsTest {
         for (Object[] row : store.rows) {
             assertEquals(Table.METRICS.columns.size(), row.length);
             assertEquals("api", row[1]);
-            assertEquals("host-1", row[2]);
+            assertEquals("production", row[2]);
+            assertEquals("host-1", row[3]);
         }
-        Object[] counter = store.rows.stream().filter(r -> "counter".equals(r[4])).findFirst().orElseThrow();
-        assertEquals("orders", counter[3]);
-        assertEquals("{}", counter[6]);
-        assertEquals(2.0, counter[8]);
-        assertNull(counter[9]);
-        Object[] hist = store.rows.stream().filter(r -> "histogram".equals(r[4])).findFirst().orElseThrow();
-        assertEquals(1L, hist[9]);
-        assertArrayEquals(new Object[] {7.0, 7.0, 7.0}, new Object[] {hist[10], hist[11], hist[12]});
+        Object[] counter = store.rows.stream().filter(r -> "counter".equals(r[5])).findFirst().orElseThrow();
+        assertEquals("orders", counter[4]);
+        assertEquals("{}", counter[7]);
+        assertEquals(2.0, counter[9]);
+        assertNull(counter[10]);
+        Object[] hist = store.rows.stream().filter(r -> "histogram".equals(r[5])).findFirst().orElseThrow();
+        assertEquals(1L, hist[10]);
+        assertArrayEquals(new Object[] {7.0, 7.0, 7.0}, new Object[] {hist[11], hist[12], hist[13]});
     }
 
     @Test

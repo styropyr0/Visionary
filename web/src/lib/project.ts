@@ -70,7 +70,8 @@ export function integrations(origin: string, latest: string): Integration[] {
   const db = `# The same database this Visionary server reads
 VISIONARY_DATABASE_URL=postgres://user:pass@host:5432/app
 # or, for Cloudflare D1: D1_ACCOUNT_ID, D1_DATABASE_ID, D1_API_TOKEN
-VISIONARY_SERVICE=my-api`;
+VISIONARY_SERVICE=my-api
+VISIONARY_ENVIRONMENT=production`;
   return [
     {
       key: "go",

@@ -14,7 +14,8 @@ export function ConnectCard({ title, text }: { title: string; text: string }) {
   const [lang, pick] = usePref("helpLang", load<string>("va.help.lang", "go")) as [Lang, (l: Lang) => void];
   const setup = TOPICS.sdk.langs?.[lang];
   const env = `VISIONARY_DATABASE_URL=<the database this server reads>
-VISIONARY_SERVICE=my-api`;
+VISIONARY_SERVICE=my-api
+VISIONARY_ENVIRONMENT=production`;
   return (
     <SetupCard icon={<Cable size={20} />} title={title} text={text} topic="sdk">
       <SetupOption title="1. Add the SDK to your service" text={setup?.note ? rich(setup.note) : "Install the package, then add its middleware first, before your routes."}>

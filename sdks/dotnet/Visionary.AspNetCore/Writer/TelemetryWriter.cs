@@ -47,9 +47,9 @@ internal sealed class TelemetryWriter : BackgroundService
         await Task.Yield();
         var o = _agent.Options;
         _agent.Logger.LogInformation(
-            "visionary: writing to {Store}; requests {Requests} (path prefix \"{Prefix}\", bodies {Bodies}), spans {Spans}, errors {Errors}, service {Service}, version {Version}",
+            "visionary: writing to {Store}; requests {Requests} (path prefix \"{Prefix}\", bodies {Bodies}), spans {Spans}, errors {Errors}, service {Service}, environment {Environment}, version {Version}",
             _agent.Store!.Describe, o.LogRequests ? "on" : "off", o.PathPrefix, o.LogBodies, o.Spans, o.Errors,
-            _agent.Service ?? "-", _agent.Version ?? "-");
+            _agent.Service ?? "-", _agent.Environment, _agent.Version ?? "-");
 
         await EnsureSchemaAsync(stoppingToken).ConfigureAwait(false);
         if (_agent.Version is not null)
@@ -176,12 +176,27 @@ internal sealed class TelemetryWriter : BackgroundService
             if (TelemetryTables)
             {
                 await store.CreateAsync("telemetry", "spans", Schema.AddedSpanColumns, timeout.Token).ConfigureAwait(false);
+                await store.AddColumnsAsync(new[] { "errors", "releases", "app_packages" }, timeout.Token).ConfigureAwait(false);
             }
             _schemaReady = true;
         }
         catch (Exception e) when (!ct.IsCancellationRequested)
         {
             _agent.Logger.LogError("visionary: create tables failed (retrying on the next write): {Error}", e.Message);
+            return;
+        }
+        if (!Profiles)
+        {
+            return;
+        }
+        // The server's table: tried once, and nothing else waits on it.
+        try
+        {
+            await store.AddColumnsAsync(new[] { "profiles" }, timeout.Token).ConfigureAwait(false);
+        }
+        catch (Exception e) when (!ct.IsCancellationRequested)
+        {
+            _agent.Logger.LogError("visionary: add profiles columns failed: {Error}", e.Message);
         }
     }
 

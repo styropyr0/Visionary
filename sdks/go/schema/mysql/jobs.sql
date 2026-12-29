@@ -3,6 +3,7 @@ CREATE TABLE IF NOT EXISTS job_runs (
     created_at        VARCHAR(32) NOT NULL,
     ended_at          VARCHAR(32),
     service           VARCHAR(255),
+    environment       VARCHAR(64),
     instance          VARCHAR(255) NOT NULL,
     version           VARCHAR(255),
     name              VARCHAR(255) NOT NULL,

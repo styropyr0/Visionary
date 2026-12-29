@@ -178,7 +178,7 @@ func (s *Server) brokerMetrics(rep *agentapi.Report, rows *otlpRows) {
 		default:
 			return
 		}
-		mi.add(rows, metricPoint{at: at, instance: rep.Host, name: name, kind: "gauge", unit: unit, labels: labels, value: f})
+		mi.add(rows, metricPoint{at: at, env: normEnvironment(rep.Environment), instance: rep.Host, name: name, kind: "gauge", unit: unit, labels: labels, value: f})
 	}
 	for _, b := range capped(rep.Brokers, brokerMaxPerHost) {
 		if !dbServerName.MatchString(b.Name) || !brokerKinds[b.Kind] {

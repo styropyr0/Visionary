@@ -40,7 +40,8 @@ CREATE TABLE IF NOT EXISTS visionary_api_keys (
     created_at   TEXT NOT NULL,
     expires_at   TEXT,
     last_used_at TEXT,
-    revoked_at   TEXT
+    revoked_at   TEXT,
+    environment  TEXT
 )`}
 	case sdk.MySQL:
 		return []string{`CREATE TABLE IF NOT EXISTS dashboards (
@@ -75,7 +76,8 @@ CREATE TABLE IF NOT EXISTS visionary_api_keys (
     created_at   VARCHAR(32) NOT NULL,
     expires_at   VARCHAR(32),
     last_used_at VARCHAR(32),
-    revoked_at   VARCHAR(32)
+    revoked_at   VARCHAR(32),
+    environment  VARCHAR(64)
 ) CHARACTER SET utf8mb4`}
 	}
 	return []string{`CREATE TABLE IF NOT EXISTS dashboards (
@@ -110,6 +112,7 @@ CREATE TABLE IF NOT EXISTS visionary_api_keys (
     created_at   TEXT NOT NULL,
     expires_at   TEXT,
     last_used_at TEXT,
-    revoked_at   TEXT
+    revoked_at   TEXT,
+    environment  TEXT
 )`}
 }

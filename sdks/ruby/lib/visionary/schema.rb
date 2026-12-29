@@ -16,8 +16,8 @@ module Visionary
 
     # api_logs columns added after the first release, in insert order.
     ADDED_REQUEST_COLUMNS = [
-      %w[service text], %w[version text], %w[db_count int], %w[db_ms real], %w[http_count int], %w[http_ms real],
-      %w[login_account text], %w[trace_id text], %w[span_id text], %w[parent_span_id text]
+      %w[service text], %w[environment text], %w[version text], %w[db_count int], %w[db_ms real], %w[http_count int],
+      %w[http_ms real], %w[login_account text], %w[trace_id text], %w[span_id text], %w[parent_span_id text]
     ].freeze
 
     SYSTEM_BASE_COLUMNS = %w[
@@ -47,7 +47,7 @@ module Visionary
       %w[tcp_established int], %w[tcp_retrans int],
       %w[host_procs int], %w[procs_running int], %w[procs_blocked int],
       %w[ctx_switches_ps real], %w[proc_read_kbps real], %w[proc_write_kbps real],
-      %w[proc_max_fds int], %w[service text], %w[version text],
+      %w[proc_max_fds int], %w[service text], %w[environment text], %w[version text],
       %w[sdk text], %w[runtime text],
       %w[container_cpu_cores real], %w[container_cpu_limit real],
       %w[container_cpu_throttled_percent real], %w[container_mem_used_mb real],
@@ -70,29 +70,42 @@ module Visionary
     ].freeze
 
     # Added after the first release, in insert order
-    ADDED_SPAN_COLUMNS = [%w[trace_id text], %w[span_id text], %w[parent_span_id text]].freeze
+    ADDED_SPAN_COLUMNS = [%w[environment text], %w[trace_id text], %w[span_id text], %w[parent_span_id text]].freeze
 
     ERROR_COLUMNS = %w[
-      created_at service instance version request_id method route path user_id
+      created_at service environment instance version request_id method route path user_id
       type message stack fingerprint handled runtime
     ].freeze
 
-    RELEASE_COLUMNS = %w[created_at service instance version sdk sdk_version runtime].freeze
+    RELEASE_COLUMNS = %w[created_at service environment instance version sdk sdk_version runtime].freeze
 
-    PACKAGE_COLUMNS = %w[created_at service instance version ecosystem name pkg_version].freeze
+    PACKAGE_COLUMNS = %w[created_at service environment instance version ecosystem name pkg_version].freeze
 
     # Created by the Visionary server, never by the SDK.
-    PROFILE_COLUMNS = %w[created_at service instance version sdk duration_ms samples routes folded].freeze
+    PROFILE_COLUMNS = %w[
+      created_at service environment instance version sdk duration_ms samples routes folded
+    ].freeze
+
+    # Created by the Visionary server too.
+    RATE_LIMIT_COLUMNS = %w[
+      created_at service environment instance rule_id rule_name outcome key_value ip country method path user_id
+      hits
+    ].freeze
 
     LOG_COLUMNS = %w[
-      created_at service instance version source host container level severity logger
+      created_at service environment instance version source host container level severity logger
       message attrs request_id trace_id span_id user_id session_id code_file code_line
       code_func size
     ].freeze
 
     METRIC_COLUMNS = %w[
-      created_at service instance name kind unit labels series value count sum min max buckets
+      created_at service environment instance name kind unit labels series value count sum min max buckets
     ].freeze
+
+    # What the other tables gained after their first release. profiles and
+    # rate_limit_events are the server's: they only get columns once they exist.
+    ADDED_COLUMNS = %w[errors releases app_packages app_logs metrics profiles rate_limit_events]
+                    .to_h { |t| [t, [%w[environment text]]] }.freeze
 
     TABLES = {
       "api_logs" => REQUEST_COLUMNS + ADDED_REQUEST_COLUMNS.map(&:first),
@@ -102,16 +115,22 @@ module Visionary
       "releases" => RELEASE_COLUMNS,
       "app_packages" => PACKAGE_COLUMNS,
       "profiles" => PROFILE_COLUMNS,
+      "rate_limit_events" => RATE_LIMIT_COLUMNS,
       "app_logs" => LOG_COLUMNS,
       "metrics" => METRIC_COLUMNS
     }.freeze
 
+    # tables: each table of the script with the columns older copies lack.
     GROUPS = {
-      requests: { file: "requests.sql", table: "api_logs", added: ADDED_REQUEST_COLUMNS, trace_index: true },
-      system: { file: "system.sql", table: "system_metrics", added: ADDED_SYSTEM_COLUMNS },
-      telemetry: { file: "telemetry.sql", table: "spans", added: ADDED_SPAN_COLUMNS, trace_index: true },
-      logs: { file: "logs.sql", table: "app_logs", added: [] },
-      metrics: { file: "metrics.sql", table: "metrics", added: [] }
+      requests: { file: "requests.sql", tables: { "api_logs" => ADDED_REQUEST_COLUMNS }, trace_index: "api_logs" },
+      system: { file: "system.sql", tables: { "system_metrics" => ADDED_SYSTEM_COLUMNS } },
+      telemetry: {
+        file: "telemetry.sql",
+        tables: { "spans" => ADDED_SPAN_COLUMNS }.merge(ADDED_COLUMNS.slice("errors", "releases", "app_packages")),
+        trace_index: "spans"
+      },
+      logs: { file: "logs.sql", tables: ADDED_COLUMNS.slice("app_logs") },
+      metrics: { file: "metrics.sql", tables: ADDED_COLUMNS.slice("metrics") }
     }.freeze
 
     PURGE_CHUNK = 5000
@@ -138,7 +157,9 @@ module Visionary
       end
     end
 
-    def sql_type(dialect, kind)
+    def sql_type(dialect, kind, name = nil)
+      return "VARCHAR(64)" if name == "environment" && dialect == "mysql" # as in the schema files
+
       case kind
       when "text" then dialect == "mysql" ? "VARCHAR(255)" : "TEXT"
       when "int" then %w[postgres mysql].include?(dialect) ? "BIGINT" : "INTEGER"
@@ -156,7 +177,7 @@ module Visionary
     def missing_columns(dialect, table, added, existing)
       have = existing.map { |c| c.to_s.downcase }
       added.reject { |name, _| have.include?(name) }
-           .map { |name, kind| "ALTER TABLE #{table} ADD COLUMN #{name} #{sql_type(dialect, kind)}" }
+           .map { |name, kind| "ALTER TABLE #{table} ADD COLUMN #{name} #{sql_type(dialect, kind, name)}" }
     end
 
     # An ALTER that lost a race with another instance.

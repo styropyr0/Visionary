@@ -75,7 +75,7 @@ module Visionary
       def span_row(span)
         [Visionary.timestamp(span.started_at), span.request_id, @cfg.service, @instance, span.kind, span.name,
          span.target, span.detail, span.offset_ms, span.duration_ms, span.status, span.error, span.row_count,
-         span.trace_id, span.span_id, span.parent_span_id]
+         @cfg.environment, span.trace_id, span.span_id, span.parent_span_id]
       end
 
       # Rows for a finished request's spans, kept for every request.
@@ -106,8 +106,8 @@ module Visionary
 
       # route and user come from the request when it has finished.
       def error_row(row, ctx, route, user_id = nil)
-        [row[:created_at], @cfg.service, @instance, @cfg.version, ctx&.request_id, ctx&.method, nonempty(route),
-         ctx&.path, nonempty(user_id), row[:type], nonempty(row[:message]), nonempty(row[:stack]),
+        [row[:created_at], @cfg.service, @cfg.environment, @instance, @cfg.version, ctx&.request_id, ctx&.method,
+         nonempty(route), ctx&.path, nonempty(user_id), row[:type], nonempty(row[:message]), nonempty(row[:stack]),
          row[:fingerprint], row[:handled], Telemetry.runtime]
       end
 

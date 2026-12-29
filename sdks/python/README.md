@@ -30,8 +30,12 @@ server:
 
 ```sh
 VISIONARY_DATABASE_URL=postgres://user:pass@host:5432/visionary
+VISIONARY_ENVIRONMENT=production  # required: production, stage, ...
 VISIONARY_SERVICE=my-api          # any name; tells services apart
 ```
+
+`VISIONARY_ENVIRONMENT` is required. Without it the SDK logs one warning and
+collects nothing; your app runs as usual.
 
 **3. Add the middleware.** Django shown; Flask and FastAPI are below.
 
@@ -130,9 +134,9 @@ import visionary
 agent = visionary.init()   # reads the environment, starts, flushes at exit
 ```
 
-`init()` never raises. With no database configured it logs one warning and
-returns an agent that does nothing, and the integrations pass requests
-straight through.
+`init()` never raises. With no database or no environment configured it logs
+one warning and returns an agent that does nothing, and the integrations pass
+requests straight through.
 
 For explicit control (tests, several agents, config in code):
 
@@ -484,9 +488,22 @@ Each label set is one series; past 1000 per metric name
 (`VISIONARY_METRICS_MAX_SERIES`) new ones are dropped with a warning, so keep
 ids out of labels. The table is created when the first row is written.
 
-## Service and release
+## Service, environment and release
 
 `VISIONARY_SERVICE` names the service, so several can share one database.
+
+`VISIONARY_ENVIRONMENT` (or `Config.environment`) says where it runs:
+`production`, `stage`, a preview name. It is on every row, so one Visionary
+can hold several environments and show them apart. It is required and never
+guessed from `DJANGO_SETTINGS_MODULE`, `FLASK_ENV` or the like. The value is
+trimmed and lowercased, and must be 1 to 63 characters of `a-z`, `0-9`, `.`,
+`_` and `-`, starting with a letter or digit. When it is missing or not valid
+the SDK logs `no environment set ... collection is off` once and does nothing
+else: no table is created, nothing is written, and the app is not affected.
+Tables made by an older SDK gain the `environment` column at start; their
+earlier rows keep it empty. Dashboard rules that name a service (log levels,
+profiling, rate limits) apply to it in every environment.
+
 The release is `VISIONARY_RELEASE`, else the first of
 `RAILWAY_GIT_COMMIT_SHA`, `RENDER_GIT_COMMIT`, `VERCEL_GIT_COMMIT_SHA`,
 `HEROKU_SLUG_COMMIT`, `SOURCE_VERSION`, `GIT_COMMIT`, `GITHUB_SHA`,
@@ -547,6 +564,7 @@ result of `visionary.from_env()` and pass that to `init()`.
 | `D1_ACCOUNT_ID`, `D1_DATABASE_ID`, `D1_API_TOKEN`, `D1_API_BASE` | `d1_account_id`, `d1_database_id`, `d1_api_token`, `d1_api_base` | | Cloudflare D1. |
 | | `connection_factory`, `dialect` | | Your own connection; see above. |
 | `VISIONARY_SERVICE` | `service` | empty | Service name on every row. |
+| `VISIONARY_ENVIRONMENT` | `environment` | none, required | Environment on every row: `production`, `stage`, ... Without a valid one collection is off. |
 | `VISIONARY_RELEASE` | `version` | platform commit | Release on every row and the deploy marker. |
 | `VISIONARY_INSTANCE` | `instance` | hostname | Labels this process on **System**. When the hostname is a Docker container ID (new on each rebuild), the service name, else `python-app`. |
 | `VISIONARY_LOG_REQUESTS` | `log_requests` | `true` | Request logging on or off. |
@@ -638,6 +656,7 @@ time and kept (up to an hour) while the database is unreachable.
 | Symptom | Cause | Fix |
 |---|---|---|
 | Nothing shows up; the log says `no database configured ... collection is off` | `VISIONARY_DATABASE_URL` (or the D1 variables) is not set in the process. | Set it where the service runs (check the gunicorn/uvicorn environment, not only your shell). |
+| Nothing shows up; the log says `no environment set ... collection is off` | `VISIONARY_ENVIRONMENT` is not set, or is not a valid name (`a-z`, `0-9`, `.`, `_`, `-`, at most 63 characters). | Set it where the service runs, for example `VISIONARY_ENVIRONMENT=production` or `stage`. |
 | Nothing shows up; no `visionary:` lines at all | The middleware is not installed, or INFO logs are hidden. | Check the middleware is listed first. Turn on INFO for the `visionary` logger to see its start lines. |
 | Nothing shows up, but the SDK logs fine | The app and the server use different databases. | Point both at the same database (same host, database name and, for D1, the same database id). |
 | `PostgreSQL needs psycopg: pip install 'visionary-sdk[postgres]'` (or MySQL / PyMySQL) | The driver for the URL scheme is missing. | Install the extra. |

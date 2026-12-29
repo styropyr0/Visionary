@@ -168,11 +168,11 @@ test("logValues match the insert's columns", () => {
   const r = logRecord(WARN, "hi password=x", Date.parse("2026-10-28T09:30:00Z"));
   r.attrs = { a: 1, token: "t" };
   r.requestId = "rid";
-  const v = logValues(r, { service: "api", instance: "i-1", version: "" }, secretKeys());
+  const v = logValues(r, { service: "api", environment: "stage", instance: "i-1", version: "" }, secretKeys());
   assert.equal(v.length, LOG_COLUMNS.length);
-  assert.equal(LOG_COLUMNS.length, 21);
-  assert.equal(insertSQL("app_logs", false).match(/\?/g)!.length, 21);
-  assert.equal(insertSQL("app_logs", true).match(/NULLIF\(\?, ''\)/g)!.length, 21);
+  assert.equal(LOG_COLUMNS.length, 22);
+  assert.equal(insertSQL("app_logs", false).match(/\?/g)!.length, 22);
+  assert.equal(insertSQL("app_logs", true).match(/NULLIF\(\?, ''\)/g)!.length, 22);
   const row = Object.fromEntries(LOG_COLUMNS.map((c, i) => [c, v[i]]));
   assert.equal(row.created_at, "2026-10-28T09:30:00.000Z");
   assert.equal(row.source, "node");
@@ -305,6 +305,7 @@ test("requests write their lines to app_logs", { skip: !nodeSqlite?.DatabaseSync
   const agent = new Agent({
     db,
     service: "shop",
+    environment: "production",
     systemMetrics: false,
     spans: false,
     instrumentHttp: false,
