@@ -102,13 +102,13 @@ export function ConnectionsSection() {
         title="Databases you added"
         text="Add a PostgreSQL or MySQL server here and the agent on the host you pick connects to it from that machine, so the database only has to be reachable from there, not from Visionary or the internet."
       />
-      <Frame
-        title="Connections"
-        note={q.data ? `${list.length} of ${q.data.max} used` : undefined}
-        loading={q.loading}
-        error={q.error}
-        actions={
+      <div className="span-12 db-conns-wrap" aria-busy={q.loading || undefined}>
+        {q.error && <ErrorNotice title="Could not load" error={q.error} />}
+        {q.data && list.length > 0 && (
           <div className="db-conn-summary">
+            <span className="dim">
+              {list.length} of {q.data.max} used
+            </span>
             {SUMMARY.map((g) => {
               const n = list.filter((c) => g.status.includes(c.status)).length;
               return n > 0 ? (
@@ -118,11 +118,10 @@ export function ConnectionsSection() {
               ) : null;
             })}
           </div>
-        }
-      >
+        )}
         {q.data &&
           (list.length === 0 ? (
-            <div className="panel-state">
+            <div className="db-conns-empty">
               Nothing added yet.{admin ? " Add a database to start reading it, or set VISIONARY_AGENT_DATABASES on the agent." : ""}
             </div>
           ) : (
@@ -186,7 +185,7 @@ export function ConnectionsSection() {
               })}
             </ul>
           ))}
-      </Frame>
+      </div>
       {editing && <ConnectionForm conn={editing === "new" ? null : editing} onClose={() => setEditing(null)} />}
     </>
   );

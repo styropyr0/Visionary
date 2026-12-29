@@ -153,8 +153,23 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: flex-end;
   gap: 6px;
+  font-size: 12.5px;
+}
+.db-conn-summary .dim {
+  margin-right: 4px;
+}
+.db-conns-wrap {
+  display: grid;
+  gap: 12px;
+}
+.db-conns-empty {
+  padding: 18px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-lg);
+  color: var(--text-2);
+  font-size: 13px;
+  text-align: center;
 }
 .db-status {
   display: inline-flex;
@@ -191,7 +206,7 @@
   gap: 12px;
   list-style: none;
   margin: 0;
-  padding: 4px 16px 16px;
+  padding: 0;
 }
 .db-conn {
   display: flex;
@@ -268,6 +283,7 @@
   color: var(--text-2);
   font-size: 12px;
   line-height: 1.45;
+  overflow-wrap: anywhere;
 }
 .db-conn-detail.offline {
   background: color-mix(in srgb, var(--critical) 12%, transparent);
