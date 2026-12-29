@@ -1091,6 +1091,11 @@ table.data.sec-print-table td.num {
   border-bottom: 1px solid var(--border);
 }
 .sec-head.bare { border-bottom: 0; }
+.sec-head.folds { cursor: pointer; }
+.sec-head.folds:hover { background: var(--hover-wash); }
+.sec-fold { flex: none; }
+.sec-fold svg { transition: transform 0.15s; }
+.sec-fold svg.shut { transform: rotate(-90deg); }
 .sec-head-text { display: grid; flex: 1 1 240px; gap: 2px; min-width: 0; }
 .sec-head-title { display: flex; align-items: center; gap: 6px; }
 .sec-head-title h3 { margin: 0; font-size: 13px; font-weight: 600; line-height: 20px; }
@@ -1163,6 +1168,14 @@ button.sec-row:focus-visible { outline: 2px solid var(--accent); outline-offset:
 .sec-row-chev { flex: none; color: var(--text-3); }
 button.sec-row:hover .sec-row-chev { color: var(--text-1); }
 .sec-row-act { flex: none; padding: 12px 14px 12px 0; }
+/* Short rows for the side panels: a name and one line of facts that is cut, never wrapped. */
+.sec-list.tight .sec-row { grid-template-columns: minmax(0, 1fr); padding: 8px 14px; }
+.sec-list.tight .sec-row:has(> .sec-row-icon) { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; }
+.sec-list.tight .sec-row-main { gap: 0; }
+.sec-list.tight .sec-row-act { align-self: center; padding: 8px 14px 8px 0; }
+.sec-list.scroll { max-height: 440px; overflow-y: auto; }
+.sec-row-icon { display: inline-flex; color: var(--text-3); }
+.sec-line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sec-px-row > .sec-sev { justify-content: center; width: 68px; margin-top: 1px; }
 
 .sec-foot {

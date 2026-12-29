@@ -395,17 +395,17 @@ export function SuppressionsPanel({ className = "span-6" }: { className?: string
         </SecEmpty>
       )}
       {list.length > 0 && (
-        <ul className="sec-list">
+        <ul className="sec-list tight">
           {list.map((s: Suppression) => {
             const expired = !!s.expires_at && s.expires_at < now;
             return (
               <li key={s.id}>
                 <div className={`sec-row${expired ? " done" : ""}`}>
-                  <span className="sec-tile">{s.ip ? <Globe size={16} /> : <UserRound size={16} />}</span>
-                  <span className="sec-row-main">
+                  <span className="sec-row-icon">{s.ip ? <Globe size={15} /> : <UserRound size={15} />}</span>
+                  <span className="sec-row-main" title={s.note || undefined}>
                     <span className="sec-row-title mono">{s.ip || s.actor}</span>
-                    {s.note && <span className="sec-row-text">{s.note}</span>}
-                    <span className="sec-row-meta">
+                    <span className="sec-row-meta sec-line">
+                      {s.note && <span>{s.note}</span>}
                       <span>{s.kind === "*" ? "Every kind of finding" : kindLabel(s.kind)}</span>
                       <span>{!s.expires_at ? "for good" : expired ? "expired" : <span title={cellTitle(s.expires_at)}>until {formatDateTime(new Date(s.expires_at))}</span>}</span>
                       {s.created_by && <span>added by {s.created_by}</span>}
@@ -512,20 +512,21 @@ export function IntelPanel({ className = "span-6" }: { className?: string }) {
     return (
       <li>
         <div className="sec-row">
-          <span className="sec-tile">{icon}</span>
+          <span className="sec-row-icon">{icon}</span>
           <span className="sec-row-main">
-            <span className="sec-row-title">{label}</span>
-            <span className="sec-row-text">{what}</span>
+            <span className="sec-row-title" title={what}>
+              {label}
+            </span>
+            {v?.path ? (
+              <span className="sec-row-meta sec-line" title={v.path}>
+                {v.updated && <span>downloaded {formatRelative(v.updated)}</span>}
+                <span className="mono">{v.path}</span>
+              </span>
+            ) : (
+              <span className="sec-row-meta sec-line">{what}</span>
+            )}
             {st.error && <span className="sec-row-text bad">{st.error}</span>}
             {v?.open && v.fetch_error && <span className="sec-row-text bad">Last refresh failed: {v.fetch_error}</span>}
-            {v?.path && (
-              <span className="sec-row-meta">
-                <span className="mono sec-path" title={v.path}>
-                  {v.path}
-                </span>
-                {v.updated && <span title={cellTitle(v.updated)}>downloaded {formatRelative(v.updated)}</span>}
-              </span>
-            )}
           </span>
           <span className="sec-row-aside">
             <span className={`sec-outcome ${st.tone}`}>{st.label}</span>
@@ -558,9 +559,9 @@ export function IntelPanel({ className = "span-6" }: { className?: string }) {
       {!d && !q.error && <div className="sec-quiet">Loading…</div>}
       {d && (
         <>
-          <ul className="sec-list">
-            {db("Location database", "Places on findings, new-location and impossible-travel checks.", <MapPin size={16} />, d.city)}
-            {db("Network database", "The network and owner behind an address.", <Network size={16} />, d.asn)}
+          <ul className="sec-list tight">
+            {db("Location database", "Places on findings, new-location and impossible-travel checks.", <MapPin size={15} />, d.city)}
+            {db("Network database", "The network and owner behind an address.", <Network size={15} />, d.asn)}
           </ul>
           <div className="sec-sub">
             <div className="sec-sub-label">

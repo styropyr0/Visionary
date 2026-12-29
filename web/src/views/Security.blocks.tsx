@@ -4,7 +4,7 @@ import { formatCount, titleCase, toNumber } from "../lib/format";
 import { useApp } from "../lib/state";
 import { useQuery } from "../lib/useQuery";
 import { useSession } from "../lib/team";
-import { cellTitle, formatDateTime, formatFull, formatLogTime, formatRelative } from "../lib/time";
+import { formatDateTime, formatFull, formatLogTime, formatRelative } from "../lib/time";
 import { auditLabel, kindLabel, securityApi, type ActivityItem, type Block, type BlockHost, type Verdict } from "../lib/security";
 import { DataTable, type Column } from "../components/DataTable";
 import { Drawer, Modal } from "../components/Modal";
@@ -210,6 +210,8 @@ export function BlockState({ block, onChange }: { block: Block; onChange: () => 
 }
 
 /** Every blocked address and whether each host has applied the list. */
+const BLOCKS_SHOWN = 6;
+
 export function BlockedPanel({ onIP, className = "span-12" }: { onIP: (ip: string) => void; className?: string }) {
   const { tick } = useApp();
   const [n, setN] = useState(0);
@@ -219,6 +221,8 @@ export function BlockedPanel({ onIP, className = "span-12" }: { onIP: (ip: strin
   const { can } = useSession();
   const toast = useToast();
   const blocks = q.data?.blocks ?? [];
+  const [all, setAll] = useState(false);
+  const shown = all ? blocks : blocks.slice(0, BLOCKS_SHOWN);
   const unblock = async (b: Block) => {
     setBusy(b.id);
     try {
@@ -233,24 +237,19 @@ export function BlockedPanel({ onIP, className = "span-12" }: { onIP: (ip: strin
   };
   const body = (b: Block) => {
     const where = blockWhere(b);
+    const place = `In ${where.startsWith("firewall") ? `the ${where}` : where}`;
+    const since = `since ${formatRelative(b.created_at)}${b.created_by ? ` by ${b.created_by}` : ""}`;
+    const until = b.expires_at ? `until ${formatDateTime(new Date(b.expires_at))}` : "until someone unblocks it";
     return (
-      <>
-        <span className="sec-tile">
-          <Ban size={16} />
+      <span className="sec-row-main" title={[b.reason, place, since, until].filter(Boolean).join(" · ")}>
+        <span className="sec-row-title mono">{b.address}</span>
+        <span className="sec-row-meta sec-line">
+          {b.reason && <span>{b.reason}</span>}
+          <span>{until}</span>
+          <span>{place}</span>
+          <span>{since}</span>
         </span>
-        <span className="sec-row-main">
-          <span className="sec-row-title mono">{b.address}</span>
-          {b.reason && <span className="sec-row-text">{b.reason}</span>}
-          <span className="sec-row-meta">
-            <span>In {where.startsWith("firewall") ? `the ${where}` : where}</span>
-            <span title={cellTitle(b.created_at)}>
-              since {formatRelative(b.created_at)}
-              {b.created_by ? ` by ${b.created_by}` : ""}
-            </span>
-            {b.expires_at ? <span title={cellTitle(b.expires_at)}>until {formatDateTime(new Date(b.expires_at))}</span> : <span>until someone unblocks it</span>}
-          </span>
-        </span>
-      </>
+      </span>
     );
   };
   return (
@@ -288,8 +287,8 @@ export function BlockedPanel({ onIP, className = "span-12" }: { onIP: (ip: strin
         </SecEmpty>
       )}
       {blocks.length > 0 && (
-        <ul className="sec-list">
-          {blocks.map((b) => (
+        <ul className={`sec-list tight${all ? " scroll" : ""}`}>
+          {shown.map((b) => (
             <li key={b.id}>
               {b.address.includes("/") ? (
                 <div className="sec-row">{body(b)}</div>
@@ -308,6 +307,13 @@ export function BlockedPanel({ onIP, className = "span-12" }: { onIP: (ip: strin
             </li>
           ))}
         </ul>
+      )}
+      {blocks.length > BLOCKS_SHOWN && (
+        <div className="sec-foot">
+          <button type="button" className="btn sm" onClick={() => setAll(!all)}>
+            {all ? "Show fewer" : `Show all ${blocks.length}`}
+          </button>
+        </div>
       )}
       {q.data && q.data.hosts.length > 0 && (
         <div className="sec-sub">

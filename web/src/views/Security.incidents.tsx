@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { Ban, Check, ChevronRight, DoorOpen, Globe, LogOut, Package, Server, ShieldAlert, ShieldCheck, TriangleAlert, UserRound, type LucideIcon } from "lucide-react";
+import { Ban, Check, ChevronDown, ChevronRight, DoorOpen, Globe, LogOut, Package, Server, ShieldAlert, ShieldCheck, TriangleAlert, UserRound, type LucideIcon } from "lucide-react";
 import { formatCount } from "../lib/format";
 import { useApp } from "../lib/state";
 import { useQuery } from "../lib/useQuery";
@@ -438,13 +438,36 @@ function areaCheck(area: Area, p: Posture): { off: boolean; text: ReactNode } | 
   return null;
 }
 
+const OPEN_AREAS = "visionary.posture.open";
+
+function openAreas(): string[] {
+  try {
+    const v: unknown = JSON.parse(localStorage.getItem(OPEN_AREAS) || "[]");
+    return Array.isArray(v) ? v.filter((k): k is string => typeof k === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
 function PostureArea({ area, items, total, posture, onOpen }: { area: Area; items: PostureItem[]; total: number; posture: Posture; onOpen: (i: PostureItem) => void }) {
   const check = areaCheck(area, posture);
   const worst = SEVERITIES.find((s) => items.some((i) => i.severity === s)) ?? "info";
   const Icon = area.icon;
+  const [shown, setShown] = useState(() => openAreas().includes(area.key));
+  const folds = items.length > 0;
+  const open = folds && shown;
+  const toggle = () => {
+    const now = !shown;
+    setShown(now);
+    try {
+      localStorage.setItem(OPEN_AREAS, JSON.stringify(now ? [...openAreas(), area.key] : openAreas().filter((k) => k !== area.key)));
+    } catch {
+      // private mode: the choice lasts until the page reloads
+    }
+  };
   return (
     <section className="panel span-12">
-      <header className={`sec-head${items.length ? "" : " bare"}`}>
+      <header className={`sec-head${open ? "" : " bare"}${folds ? " folds" : ""}`} onClick={folds ? toggle : undefined}>
         <span className="sec-tile">
           <Icon size={16} />
         </span>
@@ -466,8 +489,22 @@ function PostureArea({ area, items, total, posture, onOpen }: { area: Area; item
             Nothing found
           </span>
         )}
+        {folds && (
+          <button
+            type="button"
+            className="icon-btn sec-fold"
+            aria-expanded={open}
+            aria-label={`${open ? "Hide" : "Show"} ${area.label}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              toggle();
+            }}
+          >
+            <ChevronDown size={15} className={open ? "" : "shut"} />
+          </button>
+        )}
       </header>
-      {items.length > 0 && (
+      {open && (
         <ul className="sec-list">
           {items.map((it) => (
             <li key={it.key}>
