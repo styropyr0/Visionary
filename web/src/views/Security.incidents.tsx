@@ -180,12 +180,10 @@ const OUTCOME_FILTERS: { key: Outcome | ""; label: string }[] = [
 ];
 
 /** Attacks grouped by who did them, the ones that worked first. */
-export function IncidentsPanel({ q, onIncident, limit, className = "span-12" }: { q: ReturnType<typeof useIncidents>; onIncident: (i: Incident) => void; limit?: number; className?: string }) {
-  const [all, setAll] = useState(false);
+export function IncidentsPanel({ q, onIncident, className = "span-12" }: { q: ReturnType<typeof useIncidents>; onIncident: (i: Incident) => void; className?: string }) {
   const [outcome, setOutcome] = useState<Outcome | "">("");
   const list = q.data?.incidents ?? [];
   const matching = outcome ? list.filter((i) => i.outcome === outcome) : list;
-  const shown = limit && !all ? matching.slice(0, limit) : matching;
   const noise = q.data?.noise;
   return (
     <section className={`panel ${className}`} aria-busy={q.loading || undefined}>
@@ -219,26 +217,19 @@ export function IncidentsPanel({ q, onIncident, limit, className = "span-12" }: 
           Nothing here was grouped into an attack. Pick a longer time range to look further back.
         </SecEmpty>
       )}
-      {shown.length > 0 && (
-        <ul className="sec-list">
-          {shown.map((inc) => (
+      {matching.length > 0 && (
+        <ul className="sec-list scroll tall">
+          {matching.map((inc) => (
             <IncidentRow key={inc.key} inc={inc} onOpen={onIncident} />
           ))}
         </ul>
       )}
-      {q.data && ((noise && noise.incidents > 0) || (limit !== undefined && matching.length > limit)) && (
+      {q.data && noise && noise.incidents > 0 && (
         <footer className="sec-foot">
-          {noise && noise.incidents > 0 && (
-            <span>
-              Left out as background noise: {count(noise.addresses, "address", "addresses")} that scanned or tried injections and never got a 2xx. Their {count(noise.findings, "finding is", "findings are")} under{" "}
-              <a href="#/security?tab=findings">Findings</a>.
-            </span>
-          )}
-          {limit !== undefined && matching.length > limit && (
-            <button type="button" className="btn sm" onClick={() => setAll(!all)}>
-              {all ? "Show fewer" : `Show all ${matching.length}`}
-            </button>
-          )}
+          <span>
+            Left out as background noise: {count(noise.addresses, "address", "addresses")} that scanned or tried injections and never got a 2xx. Their {count(noise.findings, "finding is", "findings are")} under{" "}
+            <a href="#/security?tab=findings">Findings</a>.
+          </span>
         </footer>
       )}
     </section>
@@ -505,7 +496,7 @@ function PostureArea({ area, items, total, posture, onOpen }: { area: Area; item
         )}
       </header>
       {open && (
-        <ul className="sec-list">
+        <ul className="sec-list scroll">
           {items.map((it) => (
             <li key={it.key}>
               <button type="button" className="sec-row sec-px-row" onClick={() => onOpen(it)}>

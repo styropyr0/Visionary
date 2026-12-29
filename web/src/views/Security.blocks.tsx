@@ -210,8 +210,6 @@ export function BlockState({ block, onChange }: { block: Block; onChange: () => 
 }
 
 /** Every blocked address and whether each host has applied the list. */
-const BLOCKS_SHOWN = 6;
-
 export function BlockedPanel({ onIP, className = "span-12" }: { onIP: (ip: string) => void; className?: string }) {
   const { tick } = useApp();
   const [n, setN] = useState(0);
@@ -221,8 +219,6 @@ export function BlockedPanel({ onIP, className = "span-12" }: { onIP: (ip: strin
   const { can } = useSession();
   const toast = useToast();
   const blocks = q.data?.blocks ?? [];
-  const [all, setAll] = useState(false);
-  const shown = all ? blocks : blocks.slice(0, BLOCKS_SHOWN);
   const unblock = async (b: Block) => {
     setBusy(b.id);
     try {
@@ -259,6 +255,7 @@ export function BlockedPanel({ onIP, className = "span-12" }: { onIP: (ip: strin
         <div className="sec-head-text">
           <div className="sec-head-title">
             <h3>Blocked addresses</h3>
+            {blocks.length > 0 && <span className="sec-seg-n">{blocks.length}</span>}
             <InfoTip text="Dropped by the host firewall through the agent, refused by every server SDK, or both. Click an address for everything it did." />
           </div>
           <p>Addresses turned away by the host firewall, your apps or both.</p>
@@ -287,8 +284,8 @@ export function BlockedPanel({ onIP, className = "span-12" }: { onIP: (ip: strin
         </SecEmpty>
       )}
       {blocks.length > 0 && (
-        <ul className={`sec-list tight${all ? " scroll" : ""}`}>
-          {shown.map((b) => (
+        <ul className="sec-list tight scroll">
+          {blocks.map((b) => (
             <li key={b.id}>
               {b.address.includes("/") ? (
                 <div className="sec-row">{body(b)}</div>
@@ -307,13 +304,6 @@ export function BlockedPanel({ onIP, className = "span-12" }: { onIP: (ip: strin
             </li>
           ))}
         </ul>
-      )}
-      {blocks.length > BLOCKS_SHOWN && (
-        <div className="sec-foot">
-          <button type="button" className="btn sm" onClick={() => setAll(!all)}>
-            {all ? "Show fewer" : `Show all ${blocks.length}`}
-          </button>
-        </div>
       )}
       {q.data && q.data.hosts.length > 0 && (
         <div className="sec-sub">

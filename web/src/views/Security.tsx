@@ -187,7 +187,7 @@ function SecurityOverview({ meta, onIncident, onIP }: { meta: SecurityMeta | und
     <div className="grid">
       <DetectorNotices meta={meta} />
       <NeedsYou q={needs} onIncident={onIncident} />
-      <IncidentsPanel q={incidents} onIncident={onIncident} limit={12} className="span-8" />
+      <IncidentsPanel q={incidents} onIncident={onIncident} className="span-8" />
       <BlockedPanel onIP={onIP} className="span-4 sec-side" />
     </div>
   );
@@ -236,7 +236,7 @@ function AttacksTab() {
   const tokens = useChartTokens();
   const [owasp, setOwasp] = useState<string | null>(null);
   const [again, setAgain] = useState(0);
-  const [seen, setSeen] = useState<string[]>([]);
+  const [seen, setSeen] = useState<{ code: string; count: number }[]>([]);
   const q = useQuery<AttacksView>(`sec-attacks?${resolved.from.toISOString()}-${resolved.to.toISOString()}&${owasp ?? ""}#${tick}.${again}`, (signal) =>
     securityApi.attacks(resolved.from, resolved.to, owasp ?? undefined, signal),
   );
@@ -245,7 +245,9 @@ function AttacksTab() {
   // The filter chips are the categories of the unfiltered answer.
   useEffect(() => {
     if (!data?.enabled || owasp !== null) return;
-    setSeen([...new Set(data.sankey.map((r) => r.owasp))].sort(owaspOrder));
+    const counts = new Map<string, number>();
+    for (const r of data.sankey) counts.set(r.owasp, (counts.get(r.owasp) ?? 0) + r.count);
+    setSeen([...counts].map(([code, count]) => ({ code, count })).sort((a, b) => owaspOrder(a.code, b.code)));
   }, [data, owasp]);
 
   const sankey = data?.enabled ? data.sankey : [];
@@ -294,19 +296,26 @@ function AttacksTab() {
           <section className="panel span-12" aria-busy={q.loading || undefined}>
             <header className="panel-head">
               <h3 className="panel-title">Where attacks come from, what they are, and what they hit</h3>
-              {seen.length > 0 && (
-                <div className="segmented" role="radiogroup" aria-label="OWASP category">
-                  <button type="button" role="radio" aria-checked={owasp === null} className={owasp === null ? "on" : ""} onClick={() => setOwasp(null)}>
-                    All
-                  </button>
-                  {seen.map((o) => (
-                    <button key={o} type="button" role="radio" aria-checked={owasp === o} className={owasp === o ? "on" : ""} title={OWASP_LABELS[o]} onClick={() => setOwasp(o)}>
-                      {o}
-                    </button>
-                  ))}
-                </div>
-              )}
             </header>
+            {seen.length > 0 && (
+              <div className="sec-owasp" role="radiogroup" aria-label="OWASP category">
+                <button type="button" role="radio" aria-checked={owasp === null} className={owasp === null ? "on" : ""} onClick={() => setOwasp(null)}>
+                  <span className="sec-owasp-name">All categories</span>
+                  <span className="sec-owasp-n">{formatCount(seen.reduce((n, o) => n + o.count, 0))} attacks</span>
+                </button>
+                {seen.map((o) => (
+                  <button key={o.code} type="button" role="radio" aria-checked={owasp === o.code} className={owasp === o.code ? "on" : ""} onClick={() => setOwasp(o.code)}>
+                    <span className="sec-owasp-name">
+                      <span className="sec-owasp-code">{o.code}</span>
+                      {OWASP_LABELS[o.code] ?? "Other"}
+                    </span>
+                    <span className="sec-owasp-n">
+                      {formatCount(o.count)} {o.count === 1 ? "attack" : "attacks"}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
             {sankey.length === 0 ? (
               <div className="panel-state">No attacks with an OWASP category in this range.</div>
             ) : (

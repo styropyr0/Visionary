@@ -1173,7 +1173,10 @@ button.sec-row:hover .sec-row-chev { color: var(--text-1); }
 .sec-list.tight .sec-row:has(> .sec-row-icon) { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; }
 .sec-list.tight .sec-row-main { gap: 0; }
 .sec-list.tight .sec-row-act { align-self: center; padding: 8px 14px 8px 0; }
+/* Long lists scroll inside their panel so the page keeps its height. */
 .sec-list.scroll { max-height: 440px; overflow-y: auto; }
+.sec-list.scroll.tall { max-height: 560px; }
+.sec-list.tight.scroll { max-height: 332px; }
 .sec-row-icon { display: inline-flex; color: var(--text-3); }
 .sec-line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sec-px-row > .sec-sev { justify-content: center; width: 68px; margin-top: 1px; }
@@ -1225,7 +1228,7 @@ button.sec-row:hover .sec-row-chev { color: var(--text-1); }
 }
 .sec-sub-label span { color: var(--text-3); font-weight: 400; }
 .sec-sub-none { margin: 0; color: var(--text-3); font-size: 12.5px; }
-.sec-lists { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; font-size: 12.5px; }
+.sec-lists { display: grid; gap: 6px; max-height: 168px; margin: 0; padding: 0 4px 0 0; overflow-y: auto; list-style: none; font-size: 12.5px; }
 .sec-lists li { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0 8px; line-height: 18px; }
 .sec-lists-name { color: var(--text-1); }
 .sec-lists-n { margin-left: auto; color: var(--text-3); font-variant-numeric: tabular-nums; }
@@ -1257,3 +1260,40 @@ button.sec-row:hover .sec-row-chev { color: var(--text-1); }
 .sec-drawer .kv + .sec-actions {
   margin-top: 18px;
 }
+
+/* OWASP category picker on Attacks: the name, not just the code */
+.sec-owasp {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 8px;
+  padding: 4px 14px 12px;
+}
+.sec-owasp button {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  color: var(--text-1);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.sec-owasp button:hover { background: var(--hover-wash); }
+.sec-owasp button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.sec-owasp button.on {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.sec-owasp-name { font-size: 12.5px; font-weight: 600; line-height: 18px; overflow-wrap: anywhere; }
+.sec-owasp-code {
+  margin-right: 6px;
+  color: var(--text-3);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+.sec-owasp-n { color: var(--text-3); font-size: 12px; font-variant-numeric: tabular-nums; }

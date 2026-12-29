@@ -395,7 +395,7 @@ export function SuppressionsPanel({ className = "span-6" }: { className?: string
         </SecEmpty>
       )}
       {list.length > 0 && (
-        <ul className="sec-list tight">
+        <ul className="sec-list tight scroll">
           {list.map((s: Suppression) => {
             const expired = !!s.expires_at && s.expires_at < now;
             return (
