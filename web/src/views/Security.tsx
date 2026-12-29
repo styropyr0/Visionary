@@ -5,7 +5,7 @@ import type { Result, Viz } from "../lib/api";
 import { formatCount, formatPercent, humanize, relabelColumn, titleCase, toNumber, yesNo } from "../lib/format";
 import { useApp } from "../lib/state";
 import { useQuery } from "../lib/useQuery";
-import { formatFull, formatLogTime } from "../lib/time";
+import { formatDateTime, formatFull, formatLogTime } from "../lib/time";
 import {
   auditLabel,
   findingLabel,
@@ -43,6 +43,7 @@ import { ActivityTimeline, BlockModal, BlockState, BlockedPanel, HostEventsPanel
 import { IncidentDrawer, IncidentsPanel, NeedsYou, PosturePanel, useIncidents, useNeeds, usePosture } from "./Security.incidents";
 import { OwaspTag, RULE_DETAIL, RulesTab, SignalDetail } from "./Security.rules";
 import { RateLimitsTab } from "./Security.ratelimits";
+import { SecEmpty, count } from "./Security.parts";
 import "./Security.css";
 import { AgentSteps, SetupCard, SetupOption } from "../components/SetupCard";
 
@@ -65,7 +66,7 @@ export function Security() {
 
 const EMPTY: FindingFilters = { source: "", kind: "", severity: "", host: "", ip: "", status: "" };
 
-type SecTab = "overview" | "posture" | "findings" | "hosts" | "traffic" | "signals" | "rules" | "limits";
+type SecTab = "overview" | "posture" | "findings" | "hosts" | "traffic" | "signals" | "rules" | "limits" | "attacks";
 
 const TABS: { key: SecTab; label: string }[] = [
   { key: "overview", label: "Overview" },
@@ -76,6 +77,7 @@ const TABS: { key: SecTab; label: string }[] = [
   { key: "signals", label: "Signals" },
   { key: "rules", label: "Rules" },
   { key: "limits", label: "Rate limits" },
+  { key: "attacks", label: "Attacks" },
 ];
 
 function SecurityPage({ hash }: { hash: string }) {
@@ -129,6 +131,7 @@ function SecurityPage({ hash }: { hash: string }) {
         {tab === "signals" && <SignalsTab onSelect={setSelected} />}
         {tab === "rules" && <RulesTab openRule={Number(params.get("rule")) || undefined} />}
         {tab === "limits" && <RateLimitsTab />}
+        {tab === "attacks" && <AttacksTab />}
       </div>
       {account && (
         <AccountDrawer
@@ -184,8 +187,8 @@ function SecurityOverview({ meta, onIncident, onIP }: { meta: SecurityMeta | und
     <div className="grid">
       <DetectorNotices meta={meta} />
       <NeedsYou q={needs} onIncident={onIncident} />
-      <IncidentsPanel q={incidents} onIncident={onIncident} limit={12} />
-      <BlockedPanel onIP={onIP} />
+      <IncidentsPanel q={incidents} onIncident={onIncident} limit={12} className="span-8" />
+      <BlockedPanel onIP={onIP} className="span-4 sec-side" />
     </div>
   );
 }
@@ -203,9 +206,9 @@ function FindingsTab({ onSelect }: { onSelect: (f: Finding) => void }) {
   const [filters, setFilters] = useState<FindingFilters>(EMPTY);
   return (
     <div className="grid">
-      <Section title="Findings" text="Every finding, one row each, from the API detectors, the host agent, the log scanner and Visionary's audit log. Incidents on the Overview group these by who did them." />
+      <Section title="Findings" text="Everything the API detectors, the host agent, the log scanner and Visionary's audit log raised, one row each. Open one to triage it." />
       <FindingsTable filters={filters} setFilters={setFilters} onSelect={onSelect} />
-      <Section title="Response" text="What the detectors skip, and where they get the place, network and reputation of an address." />
+      <Section title="Tuning" text="What the detectors skip, and where they look up the place, network and reputation of an address." />
       <SuppressionsPanel />
       <IntelPanel />
     </div>
@@ -228,7 +231,7 @@ const owaspLabel = (code: string) => `${code} ${OWASP_LABELS[code] ?? ""}`.trim(
 const owaspOrder = (a: string, b: string) => Number(a.slice(3)) - Number(b.slice(3));
 
 /** Attacking country to OWASP category to the route it hit, and where the attacks come from on a map. */
-function AttacksPanel() {
+function AttacksTab() {
   const { resolved, tick } = useApp();
   const tokens = useChartTokens();
   const [owasp, setOwasp] = useState<string | null>(null);
@@ -269,7 +272,7 @@ function AttacksPanel() {
   const sankeyViz: Viz = { type: "sankey", stages: ["source", "owasp", "target"], value: "count", unit: "count" };
 
   return (
-    <>
+    <div className="grid">
       <Section
         title="Attacks by OWASP category"
         text="Findings with an address, by the country they came from, their OWASP API Security Top 10 category, and the route they hit. Host and Visionary findings have no category and are left out."
@@ -336,7 +339,7 @@ function AttacksPanel() {
           </section>
         </>
       )}
-    </>
+    </div>
   );
 }
 
@@ -504,7 +507,6 @@ function TrafficTab({ meta, onIP, onProbed }: { meta: SecurityMeta | undefined; 
         ]}
       />
 
-      <AttacksPanel />
       <AuditSection admin={meta?.is_admin ?? false} />
     </div>
   );
@@ -544,6 +546,14 @@ function openLogs(ip: string, from?: string, to?: string, setRange?: (r: { kind:
 export function SeverityBadge({ severity }: { severity: string }) {
   return <span className={`sec-sev ${severity}`}>{titleCase(severity)}</span>;
 }
+
+const STATUS_FILTERS: { value: string; label: string }[] = [
+  { value: "", label: "Any status" },
+  { value: "open", label: "Open" },
+  { value: "acknowledged", label: "Acknowledged" },
+  { value: "resolved", label: "Resolved" },
+  { value: "false_positive", label: "False positive" },
+];
 
 function whoOf(f: Finding): string {
   if (f.host) return f.ip ? `${f.host} · ${f.ip}` : f.host;
@@ -599,8 +609,8 @@ function FindingsTable({
   const pick = (k: keyof FindingFilters) => (v: string) => setFilters({ ...filters, [k]: v });
   const result: Result = useMemo(
     () => ({
-      columns: ["id", "created_at", "severity", "kind", "source", "who", "summary", "count", "status"],
-      rows: rows.map((f) => [f.id, f.created_at, f.severity, findingLabel(f), f.source, whoOf(f), f.summary || f.target, f.count, f.status]),
+      columns: ["id", "severity", "kind", "summary", "who", "source", "count", "status", "created_at"],
+      rows: rows.map((f) => [f.id, f.severity, findingLabel(f), f.summary || f.target, whoOf(f), f.source, f.count, f.status, f.created_at]),
       truncated: false,
       rows_read: 0,
       duration_ms: 0,
@@ -612,23 +622,36 @@ function FindingsTable({
     [rows],
   );
   const byId = useMemo(() => new Map(rows.map((f) => [f.id, f])), [rows]);
+  // The table has a fixed layout: every column but What happened has a width, and that one takes the rest.
   const columns: Column[] = [
-    { key: "created_at", label: "First seen", render: (v) => <span className="mono dim">{formatLogTime(String(v))}</span>, width: 160 },
-    { key: "severity", render: (v) => <SeverityBadge severity={String(v)} />, width: 90 },
-    { key: "kind", width: 150 },
-    { key: "source", render: (v) => <span className="pill">{sourceLabel(String(v))}</span>, width: 70 },
-    { key: "who", label: "Host, IP or account", render: (v) => <span className="mono">{String(v)}</span>, width: 200 },
-    { key: "summary", label: "What happened", render: (v) => (v ? String(v) : <span className="dim">—</span>) },
-    { key: "count", align: "right", unit: "count", width: 70 },
-    { key: "status", render: (v) => <StatusPill status={(v as Finding["status"]) || "open"} />, width: 110 },
+    { key: "severity", render: (v) => <SeverityBadge severity={String(v)} />, width: 92 },
+    { key: "kind", label: fixedSource === "rule" ? "Rule" : "Kind", render: (v) => <span className="sec-find-kind">{String(v)}</span>, width: 164 },
+    { key: "summary", label: "What happened", render: (v) => (v ? <span className="sec-find-what">{String(v)}</span> : <span className="dim">—</span>) },
+    { key: "who", label: "Host, IP or account", render: (v) => <span className="mono">{String(v)}</span>, width: 196 },
+    { key: "status", render: (v) => <StatusPill status={(v as Finding["status"]) || "open"} />, width: 124 },
+    { key: "count", align: "right", unit: "count", width: 64 },
+    ...(fixedSource ? [] : [{ key: "source", render: (v: unknown) => <span className="dim">{sourceLabel(String(v))}</span>, width: 78 }]),
+    { key: "created_at", label: "First seen", align: "right", render: (v) => <span className="dim">{formatDateTime(new Date(String(v)))}</span>, width: 142 },
   ];
   const active = Object.entries(filters).some(([k, v]) => v && !(fixedSource && k === "source"));
   const cleared = fixedSource ? { ...EMPTY, source: fixedSource } : EMPTY;
+  const clear = () => {
+    setTyped({ host: "", ip: "" });
+    setFilters(cleared);
+  };
+  const noun = fixedSource === "rule" ? "signal" : "finding";
 
   return (
     <section className="panel span-12 sec-findings" aria-busy={q.loading || undefined}>
       {q.loading && <div className="progress" aria-hidden />}
       <div className="filter-row sec-filters" role="search">
+        <div className="segmented" role="radiogroup" aria-label="Status">
+          {STATUS_FILTERS.map((st) => (
+            <button type="button" key={st.value} role="radio" aria-checked={filters.status === st.value} className={filters.status === st.value ? "on" : ""} onClick={() => pick("status")(st.value)}>
+              {st.label}
+            </button>
+          ))}
+        </div>
         {!fixedSource && (
           <Select
             label="Source"
@@ -644,19 +667,6 @@ function FindingsTable({
             ]}
           />
         )}
-        <Select
-          label="Status"
-          align="left"
-          value={filters.status}
-          onChange={pick("status")}
-          options={[
-            { value: "", label: "Any status" },
-            { value: "open", label: "Open" },
-            { value: "acknowledged", label: "Acknowledged" },
-            { value: "resolved", label: "Resolved" },
-            { value: "false_positive", label: "False positive" },
-          ]}
-        />
         <Select
           label="Kind"
           align="left"
@@ -676,39 +686,50 @@ function FindingsTable({
             { value: "critical", label: "Critical only" },
           ]}
         />
-        <input className="input" placeholder="Host" value={typed.host} onChange={(e) => setTyped({ ...typed, host: e.target.value })} style={{ width: 150 }} aria-label="Host" />
-        <div className="search" style={{ maxWidth: 240 }}>
+        <input className="input sec-filter-host" placeholder="Host" value={typed.host} onChange={(e) => setTyped({ ...typed, host: e.target.value })} aria-label="Host" />
+        <div className="search sec-filter-ip">
           <Search size={14} />
           <input className="input mono" placeholder="IP address" value={typed.ip} onChange={(e) => setTyped({ ...typed, ip: e.target.value })} aria-label="IP address" />
         </div>
         {active && (
-          <button
-            type="button"
-            className="btn ghost"
-            onClick={() => {
-              setTyped({ host: "", ip: "" });
-              setFilters(cleared);
-            }}
-          >
+          <button type="button" className="btn ghost" onClick={clear}>
             Clear filters
           </button>
         )}
       </div>
-      {q.error && !q.data && <div className="panel-state error">{linkify(q.error.message)}</div>}
+      {q.error && !q.data && <div className="sec-quiet error">{linkify(q.error.message)}</div>}
+      {!q.data && !q.error && <div className="sec-quiet">Loading…</div>}
       {q.data &&
         (rows.length === 0 ? (
-          <div className="panel-state">
-            No {fixedSource === "rule" ? "signals" : "findings"} in this range{active ? " with these filters" : ""}.
-          </div>
+          <SecEmpty icon={<Search size={16} />} title={active ? `No ${noun}s match these filters` : `No ${noun}s in this range`}>
+            {active ? (
+              <>
+                Nothing in the selected time range fits.{" "}
+                <button type="button" className="sec-link" onClick={clear}>
+                  Clear the filters
+                </button>{" "}
+                or pick a longer range.
+              </>
+            ) : fixedSource === "rule" ? (
+              "No detection rule raised anything. Pick a longer time range to look further back."
+            ) : (
+              "The detectors raised nothing. Pick a longer time range to look further back."
+            )}
+          </SecEmpty>
         ) : (
-          <DataTable result={result} columns={columns} sortable={false} maxHeight={480} rowKey={(r) => r[0]} onRowClick={(r) => onSelect(byId.get(Number(r[0]))!)} />
+          <DataTable result={result} columns={columns} sortable={false} maxHeight={560} rowKey={(r) => r[0]} onRowClick={(r) => onSelect(byId.get(Number(r[0]))!)} />
         ))}
-      {more && (
-        <div className="load-more">
-          <button type="button" className="btn" onClick={loadMore} disabled={loadingMore}>
-            {loadingMore ? "Loading…" : "Load older findings"}
-          </button>
-        </div>
+      {q.data && rows.length > 0 && (
+        <footer className="sec-foot">
+          <span>
+            {count(rows.length, noun, `${noun}s`)}, newest first{more ? "" : ". That is all of them in this range"}.
+          </span>
+          {more && (
+            <button type="button" className="btn sm" onClick={loadMore} disabled={loadingMore}>
+              {loadingMore ? "Loading…" : `Load older ${noun}s`}
+            </button>
+          )}
+        </footer>
       )}
     </section>
   );

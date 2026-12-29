@@ -1,19 +1,20 @@
-import { useEffect, useMemo, useState } from "react";
-import { Ban, Bell, Download, EyeOff, LogOut, RefreshCw, ShieldCheck, Trash2, UserRound } from "lucide-react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { Ban, Bell, Download, EyeOff, Globe, LogOut, MapPin, Network, Plus, RefreshCw, ShieldCheck, Trash2, UserRound } from "lucide-react";
 import type { Result } from "../lib/api";
 import { formatCount } from "../lib/format";
 import { useApp } from "../lib/state";
 import { useQuery } from "../lib/useQuery";
 import { useSession } from "../lib/team";
-import { formatFull, formatLogTime } from "../lib/time";
+import { cellTitle, formatDateTime, formatFull, formatLogTime, formatRelative } from "../lib/time";
 import { KINDS, STATUS_LABELS, alertOnFindingHref, findingLabel, kindLabel, securityApi, type Finding, type IntelDb, type FindingStatus, type Suppression } from "../lib/security";
 import { DataTable, type Column } from "../components/DataTable";
-import { Drawer } from "../components/Modal";
-import { Panel } from "../components/Panel";
+import { Drawer, Modal } from "../components/Modal";
+import { InfoTip } from "../components/InfoTip";
 import { Section } from "../components/Section";
 import { Select } from "../components/Select";
 import { useToast } from "../components/Toast";
 import { linkify } from "../components/ErrorNotice";
+import { SecEmpty } from "./Security.parts";
 
 /** A table result built in the page rather than returned by a query. */
 export function localResult(columns: string[], rows: unknown[][]): Result {
@@ -340,36 +341,16 @@ function KnownRow({ kind, value, first, last, hits }: { kind: string; value: str
   );
 }
 
-/** The "don't flag again" rules, with a form for new ones. */
-export function SuppressionsPanel() {
+/** The "don't flag again" rules, with a window for adding one. */
+export function SuppressionsPanel({ className = "span-6" }: { className?: string }) {
   const { tick } = useApp();
   const { can } = useSession();
   const toast = useToast();
   const [run, setRun] = useState(0);
   const q = useQuery(`sec-suppressions#${tick}-${run}`, (signal) => securityApi.suppressions(signal));
-  const [form, setForm] = useState({ kind: "*", match: "", days: "0", note: "" });
-  const [busy, setBusy] = useState(false);
+  const [adding, setAdding] = useState(false);
   const list = q.data?.suppressions ?? [];
   const now = new Date().toISOString();
-  const result = useMemo(
-    () => localResult(["id", "kind", "match", "note", "by", "until"], list.map((s: Suppression) => [s.id, s.kind, s.ip || s.actor || "", s.note ?? "", s.created_by, s.expires_at ?? ""])),
-    [list],
-  );
-  const add = async () => {
-    const m = form.match.trim();
-    if (!m) return;
-    const isIP = /^[0-9a-f.:]+(\/\d+)?$/i.test(m);
-    setBusy(true);
-    try {
-      await securityApi.addSuppression({ kind: form.kind, ...(isIP ? { ip: m } : { actor: m }), note: form.note, days: Number(form.days) });
-      setForm({ ...form, match: "", note: "" });
-      setRun((n) => n + 1);
-    } catch (e) {
-      toast("err", errMessage(e));
-    } finally {
-      setBusy(false);
-    }
-  };
   const remove = async (id: number) => {
     try {
       await securityApi.deleteSuppression(id);
@@ -380,139 +361,229 @@ export function SuppressionsPanel() {
   };
   const edit = can("edit");
   return (
-    <Panel
-      className="span-6"
-      title="Not flagged"
-      description="Addresses and accounts the detectors skip, made with Don't flag this again or Ignore this IP on a finding, or here."
-      result={result}
-      loading={q.loading}
-      error={q.error}
-      bodyHeight={120}
-      table={
-        <>
-          {edit && (
-            <div className="filter-row sec-suppress-add">
-              <Select
-                label="Kind"
-                align="left"
-                maxWidth={200}
-                value={form.kind}
-                onChange={(v) => setForm({ ...form, kind: v })}
-                options={[{ value: "*", label: "Every kind" }, ...Object.entries(KINDS).map(([k, v]) => ({ value: k, label: v.label }))]}
-              />
-              <input className="input mono" style={{ width: 170 }} placeholder="IP, CIDR or account" value={form.match} onChange={(e) => setForm({ ...form, match: e.target.value })} aria-label="IP, CIDR range or account" />
-              <Select label="How long" align="left" value={form.days} options={SUPPRESS_DAYS} onChange={(v) => setForm({ ...form, days: v })} />
-              <input className="input" style={{ width: 160 }} placeholder="Why (optional)" value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} aria-label="Why" />
-              <button type="button" className="btn sm" disabled={busy || !form.match.trim()} onClick={add}>
-                Add
-              </button>
-            </div>
-          )}
-          {result.rows.length === 0 ? (
-            <div className="panel-state">Nothing is skipped.</div>
-          ) : (
-            <DataTable
-              result={result}
-              sortable={false}
-              maxHeight={280}
-              rowKey={(r) => r[0]}
-              columns={[
-                { key: "kind", render: (v) => (v === "*" ? "Every kind" : kindLabel(String(v))) },
-                { key: "match", label: "IP or account", render: (v) => <span className="mono">{String(v)}</span> },
-                { key: "note", render: (v) => (v ? String(v) : <span className="dim">—</span>) },
-                { key: "by" },
-                {
-                  key: "until",
-                  render: (v) => (!v ? <span className="dim">Forever</span> : String(v) < now ? <span className="dim">Expired</span> : <span className="mono dim">{formatLogTime(String(v))}</span>),
-                },
-                {
-                  key: "id",
-                  label: "",
-                  align: "right",
-                  render: (v) =>
-                    edit ? (
-                      <button type="button" className="icon-btn" aria-label="Remove" title="Remove" onClick={() => remove(Number(v))}>
-                        <Trash2 size={14} />
-                      </button>
-                    ) : null,
-                },
-              ]}
-            />
-          )}
-        </>
-      }
-    />
+    <section className={`panel ${className}`} aria-busy={q.loading || undefined}>
+      {q.loading && <div className="progress" aria-hidden />}
+      <header className="sec-head">
+        <div className="sec-head-text">
+          <div className="sec-head-title">
+            <h3>Not flagged</h3>
+            <InfoTip text="Made with Don't flag this again or Ignore this IP on a finding, or here." />
+          </div>
+          <p>Addresses and accounts the detectors skip.</p>
+        </div>
+        {edit && (
+          <button type="button" className="btn sm" onClick={() => setAdding(true)}>
+            <Plus size={14} />
+            Add
+          </button>
+        )}
+      </header>
+      {adding && (
+        <SuppressModal
+          onClose={() => setAdding(false)}
+          onDone={() => {
+            setAdding(false);
+            setRun((n) => n + 1);
+          }}
+        />
+      )}
+      {q.error && !q.data && <div className="sec-quiet error">{linkify(q.error.message)}</div>}
+      {!q.data && !q.error && <div className="sec-quiet">Loading…</div>}
+      {q.data && list.length === 0 && (
+        <SecEmpty icon={<EyeOff size={16} />} title="Nothing is skipped">
+          Every address and account is checked by every detector.
+        </SecEmpty>
+      )}
+      {list.length > 0 && (
+        <ul className="sec-list">
+          {list.map((s: Suppression) => {
+            const expired = !!s.expires_at && s.expires_at < now;
+            return (
+              <li key={s.id}>
+                <div className={`sec-row${expired ? " done" : ""}`}>
+                  <span className="sec-tile">{s.ip ? <Globe size={16} /> : <UserRound size={16} />}</span>
+                  <span className="sec-row-main">
+                    <span className="sec-row-title mono">{s.ip || s.actor}</span>
+                    {s.note && <span className="sec-row-text">{s.note}</span>}
+                    <span className="sec-row-meta">
+                      <span>{s.kind === "*" ? "Every kind of finding" : kindLabel(s.kind)}</span>
+                      <span>{!s.expires_at ? "for good" : expired ? "expired" : <span title={cellTitle(s.expires_at)}>until {formatDateTime(new Date(s.expires_at))}</span>}</span>
+                      {s.created_by && <span>added by {s.created_by}</span>}
+                    </span>
+                  </span>
+                </div>
+                {edit && (
+                  <span className="sec-row-act">
+                    <button type="button" className="icon-btn" aria-label={`Stop skipping ${s.ip || s.actor}`} title="Remove" onClick={() => remove(s.id)}>
+                      <Trash2 size={14} />
+                    </button>
+                  </span>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
   );
 }
 
+function SuppressModal({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+  const toast = useToast();
+  const [form, setForm] = useState({ kind: "*", match: "", days: "0", note: "" });
+  const [busy, setBusy] = useState(false);
+  const m = form.match.trim();
+  const add = async () => {
+    if (!m) return;
+    const isIP = /^[0-9a-f.:]+(\/\d+)?$/i.test(m);
+    setBusy(true);
+    try {
+      await securityApi.addSuppression({ kind: form.kind, ...(isIP ? { ip: m } : { actor: m }), note: form.note, days: Number(form.days) });
+      onDone();
+    } catch (e) {
+      toast("err", errMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal
+      narrow
+      title="Skip an address or account"
+      onClose={onClose}
+      footer={
+        <>
+          <button type="button" className="btn" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="button" className="btn primary" disabled={busy || !m} onClick={add}>
+            {busy ? "Adding…" : "Add"}
+          </button>
+        </>
+      }
+    >
+      <label className="field">
+        <span>IP, CIDR range or account</span>
+        <input className="input mono" autoFocus placeholder="203.0.113.7, 10.0.0.0/8 or an account" value={form.match} onChange={(e) => setForm({ ...form, match: e.target.value })} />
+        <small className="sec-field-help">The detectors stop raising findings for it.</small>
+      </label>
+      <div className="sec-field-pair">
+        <div className="field">
+          <span>Kind of finding</span>
+          <Select
+            label="Kind"
+            align="left"
+            maxWidth={200}
+            value={form.kind}
+            onChange={(v) => setForm({ ...form, kind: v })}
+            options={[{ value: "*", label: "Every kind" }, ...Object.entries(KINDS).map(([k, v]) => ({ value: k, label: v.label }))]}
+          />
+        </div>
+        <div className="field">
+          <span>How long</span>
+          <Select label="How long" align="left" value={form.days} options={SUPPRESS_DAYS} onChange={(v) => setForm({ ...form, days: v })} />
+        </div>
+      </div>
+      <label className="field">
+        <span>Why (optional)</span>
+        <input className="input" placeholder="Our uptime vendor's prober" value={form.note} maxLength={500} onChange={(e) => setForm({ ...form, note: e.target.value })} />
+      </label>
+    </Modal>
+  );
+}
+
+function intelState(v: IntelDb | undefined): { tone: string; label: string; error?: string } {
+  if (!v?.path) return { tone: "neutral", label: "Not set" };
+  if (v.open) return { tone: "ok", label: "In use" };
+  if (v.downloading) return { tone: "neutral", label: "Downloading…" };
+  if (v.error || v.fetch_error) return { tone: "critical", label: "Failed", error: v.error || v.fetch_error };
+  if (v.source === "url") return { tone: "neutral", label: "Waiting to download" };
+  return { tone: "critical", label: "Couldn't open" };
+}
+
 /** Whether the location and network databases opened, and what each blocklist holds. */
-export function IntelPanel() {
+export function IntelPanel({ className = "span-6" }: { className?: string }) {
   const { can } = useSession();
   const [refresh, setRefresh] = useState(0);
   const q = useQuery(`sec-intel-${refresh}`, (signal) => securityApi.intel(refresh > 0, signal));
   const d = q.data;
-  const db = (label: string, v: IntelDb | undefined) => (
-    <>
-      <dt>{label}</dt>
-      <dd>
-        {!v?.path ? (
-          <span className="dim">Not set</span>
-        ) : v.open ? (
-          "In use"
-        ) : v.downloading ? (
-          "Downloading…"
-        ) : v.error || v.fetch_error ? (
-          <span className="flag bad">{v.error || v.fetch_error}</span>
-        ) : v.source === "url" ? (
-          <span className="dim">Waiting to download</span>
-        ) : (
-          <span className="flag bad">Couldn't open</span>
-        )}
-        {v?.path && <div className="dim mono">{v.path}</div>}
-        {v?.open && v.fetch_error && <div className="dim">Last refresh failed: {v.fetch_error}</div>}
-        {v?.updated && <div className="dim">Downloaded {formatLogTime(v.updated)}</div>}
-      </dd>
-    </>
-  );
+  const db = (label: string, what: string, icon: ReactNode, v: IntelDb | undefined) => {
+    const st = intelState(v);
+    return (
+      <li>
+        <div className="sec-row">
+          <span className="sec-tile">{icon}</span>
+          <span className="sec-row-main">
+            <span className="sec-row-title">{label}</span>
+            <span className="sec-row-text">{what}</span>
+            {st.error && <span className="sec-row-text bad">{st.error}</span>}
+            {v?.open && v.fetch_error && <span className="sec-row-text bad">Last refresh failed: {v.fetch_error}</span>}
+            {v?.path && (
+              <span className="sec-row-meta">
+                <span className="mono sec-path" title={v.path}>
+                  {v.path}
+                </span>
+                {v.updated && <span title={cellTitle(v.updated)}>downloaded {formatRelative(v.updated)}</span>}
+              </span>
+            )}
+          </span>
+          <span className="sec-row-aside">
+            <span className={`sec-outcome ${st.tone}`}>{st.label}</span>
+          </span>
+        </div>
+      </li>
+    );
+  };
   return (
-    <Panel
-      className="span-6"
-      title="Threat intelligence"
-      result={d ? localResult([], []) : undefined}
-      description="Set these in Settings → Server → Threat intelligence. Findings get the place and network of their address; a listed address raises a finding one level."
-      loading={q.loading}
-      error={q.error}
-      bodyHeight={120}
-      extraActions={
-        can("admin") ? (
-          <button type="button" className="btn ghost sm" onClick={() => setRefresh((n) => n + 1)}>
+    <section className={`panel ${className}`} aria-busy={q.loading || undefined}>
+      {q.loading && <div className="progress" aria-hidden />}
+      <header className="sec-head">
+        <div className="sec-head-text">
+          <div className="sec-head-title">
+            <h3>Threat intelligence</h3>
+            <InfoTip text="Findings get the place and network of their address; a listed address raises a finding one level." />
+          </div>
+          <p>
+            Where the detectors look up an address. Set in <a href="#/settings?tab=server">Settings → Server → Threat intelligence</a>.
+          </p>
+        </div>
+        {can("admin") && (
+          <button type="button" className="btn ghost sm" onClick={() => setRefresh((n) => n + 1)} disabled={q.loading}>
             <RefreshCw size={14} />
             Fetch now
           </button>
-        ) : undefined
-      }
-      table={
-        d && (
-          <dl className="kv sec-intel">
-            {db("Locations", d.city)}
-            {db("Networks", d.asn)}
-            <dt>Blocklists</dt>
-            <dd>
-              {!d.blocklists?.length ? (
-                <span className="dim">None</span>
-              ) : (
-                d.blocklists.map((b) => (
-                  <div key={b.url}>
-                    {b.name}: {b.error ? <span className="flag bad">{b.error}</span> : `${formatCount(b.entries, false)} entries`}
-                  </div>
-                ))
-              )}
-              {d.fetched && <div className="dim">Fetched {formatLogTime(d.fetched)}</div>}
-            </dd>
-          </dl>
-        )
-      }
-    />
+        )}
+      </header>
+      {q.error && !d && <div className="sec-quiet error">{linkify(q.error.message)}</div>}
+      {!d && !q.error && <div className="sec-quiet">Loading…</div>}
+      {d && (
+        <>
+          <ul className="sec-list">
+            {db("Location database", "Places on findings, new-location and impossible-travel checks.", <MapPin size={16} />, d.city)}
+            {db("Network database", "The network and owner behind an address.", <Network size={16} />, d.asn)}
+          </ul>
+          <div className="sec-sub">
+            <div className="sec-sub-label">
+              Blocklists
+              {d.fetched && <span title={cellTitle(d.fetched)}>fetched {formatRelative(d.fetched)}</span>}
+            </div>
+            {!d.blocklists?.length ? (
+              <p className="sec-sub-none">None set. A blocklist raises findings from the addresses it names.</p>
+            ) : (
+              <ul className="sec-lists">
+                {d.blocklists.map((b) => (
+                  <li key={b.url}>
+                    <span className={`sec-host-dot ${b.error ? "bad" : "ok"}`} aria-hidden />
+                    <span className="sec-lists-name">{b.name}</span>
+                    {b.error ? <span className="sec-lists-err">{b.error}</span> : <span className="sec-lists-n">{formatCount(b.entries, false)} entries</span>}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </>
+      )}
+    </section>
   );
 }
 

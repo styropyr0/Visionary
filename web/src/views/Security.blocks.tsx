@@ -4,7 +4,7 @@ import { formatCount, titleCase, toNumber } from "../lib/format";
 import { useApp } from "../lib/state";
 import { useQuery } from "../lib/useQuery";
 import { useSession } from "../lib/team";
-import { formatFull, formatLogTime } from "../lib/time";
+import { cellTitle, formatDateTime, formatFull, formatLogTime, formatRelative } from "../lib/time";
 import { auditLabel, kindLabel, securityApi, type ActivityItem, type Block, type BlockHost, type Verdict } from "../lib/security";
 import { DataTable, type Column } from "../components/DataTable";
 import { Drawer, Modal } from "../components/Modal";
@@ -13,6 +13,7 @@ import { useToast } from "../components/Toast";
 import { linkify } from "../components/ErrorNotice";
 import { InfoTip } from "../components/InfoTip";
 import { IPCard, localResult } from "./Security.triage";
+import { SecEmpty } from "./Security.parts";
 
 function errMessage(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
@@ -209,69 +210,67 @@ export function BlockState({ block, onChange }: { block: Block; onChange: () => 
 }
 
 /** Every blocked address and whether each host has applied the list. */
-export function BlockedPanel({ onIP }: { onIP: (ip: string) => void }) {
+export function BlockedPanel({ onIP, className = "span-12" }: { onIP: (ip: string) => void; className?: string }) {
   const { tick } = useApp();
   const [n, setN] = useState(0);
   const q = useQuery(`sec-blocks#${tick}-${n}`, (signal) => securityApi.blocks(signal));
   const [adding, setAdding] = useState(false);
+  const [busy, setBusy] = useState(0);
   const { can } = useSession();
   const toast = useToast();
   const blocks = q.data?.blocks ?? [];
-  const result = useMemo(
-    () => localResult(["id", "address", "where", "reason", "created_at", "expires_at"], blocks.map((b) => [b.id, b.address, blockWhere(b), b.reason, b.created_at, b.expires_at])),
-    [blocks],
-  );
-  const byId = useMemo(() => new Map(blocks.map((b) => [b.id, b])), [blocks]);
   const unblock = async (b: Block) => {
+    setBusy(b.id);
     try {
       await securityApi.unblock(b.id);
       toast("ok", `${b.address} is no longer blocked.`);
       setN(n + 1);
     } catch (e) {
       toast("err", errMessage(e));
+    } finally {
+      setBusy(0);
     }
   };
-  const columns: Column[] = [
-    { key: "address", render: (v) => <span className="mono">{String(v)}</span>, width: 180 },
-    { key: "where", label: "Blocked in" },
-    { key: "reason", render: (v) => (v ? String(v) : <span className="dim">—</span>) },
-    { key: "created_at", label: "Since", render: (v) => <span className="mono dim">{formatLogTime(String(v))}</span>, width: 150 },
-    { key: "expires_at", label: "Until", render: (v) => (v ? <span className="mono dim">{formatLogTime(String(v))}</span> : <span className="dim">Manually unblocked</span>), width: 150 },
-    ...(q.data?.can_edit
-      ? [
-          {
-            key: "id",
-            label: "",
-            width: 100,
-            render: (v: unknown) => (
-              <button
-                type="button"
-                className="btn sm"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  void unblock(byId.get(Number(v))!);
-                }}
-              >
-                Unblock
-              </button>
-            ),
-          },
-        ]
-      : []),
-  ];
+  const body = (b: Block) => {
+    const where = blockWhere(b);
+    return (
+      <>
+        <span className="sec-tile">
+          <Ban size={16} />
+        </span>
+        <span className="sec-row-main">
+          <span className="sec-row-title mono">{b.address}</span>
+          {b.reason && <span className="sec-row-text">{b.reason}</span>}
+          <span className="sec-row-meta">
+            <span>In {where.startsWith("firewall") ? `the ${where}` : where}</span>
+            <span title={cellTitle(b.created_at)}>
+              since {formatRelative(b.created_at)}
+              {b.created_by ? ` by ${b.created_by}` : ""}
+            </span>
+            {b.expires_at ? <span title={cellTitle(b.expires_at)}>until {formatDateTime(new Date(b.expires_at))}</span> : <span>until someone unblocks it</span>}
+          </span>
+        </span>
+      </>
+    );
+  };
   return (
-    <section className="panel span-12">
-      <header className="panel-head">
-        <h3 className="panel-title">Blocked addresses</h3>
-        <InfoTip text="Dropped by the host firewall through the agent, refused by every server SDK, or both. Click an address for everything it did." />
+    <section className={`panel ${className}`} aria-busy={q.loading || undefined}>
+      {q.loading && <div className="progress" aria-hidden />}
+      <header className="sec-head">
+        <div className="sec-head-text">
+          <div className="sec-head-title">
+            <h3>Blocked addresses</h3>
+            <InfoTip text="Dropped by the host firewall through the agent, refused by every server SDK, or both. Click an address for everything it did." />
+          </div>
+          <p>Addresses turned away by the host firewall, your apps or both.</p>
+        </div>
         {can("admin") && (
-          <button type="button" className="btn sm sec-head-btn" onClick={() => setAdding(true)}>
+          <button type="button" className="btn sm" onClick={() => setAdding(true)}>
             <Ban size={14} />
             Block an address
           </button>
         )}
       </header>
-      <div className="panel-body">
       {adding && (
         <BlockModal
           onClose={() => setAdding(false)}
@@ -281,34 +280,55 @@ export function BlockedPanel({ onIP }: { onIP: (ip: string) => void }) {
           }}
         />
       )}
-      {q.error && <div className="panel-state error">{linkify(q.error.message)}</div>}
-      {q.data && (
-        <>
-          {blocks.length === 0 ? (
-            <div className="panel-state">Nothing is blocked.</div>
-          ) : (
-            <DataTable result={result} columns={columns} sortable={false} maxHeight={360} rowKey={(r) => r[0]} onRowClick={(r) => !String(r[1]).includes("/") && onIP(String(r[1]))} />
-          )}
-          {q.data.hosts.length > 0 && (
-            <ul className="sec-block-status" aria-label="Firewall on each host">
-              {q.data.hosts.map((h) => {
-                const st = hostState(h);
-                return (
-                  <li key={h.host} title={h.skipped?.length ? `Skipped: ${h.skipped.join(", ")}` : undefined}>
-                    <span className={`sec-host-dot ${st.tone}`} aria-hidden />
-                    <span className="mono sec-host-name">{h.host}</span>
-                    <span className="sec-host-text">
-                      {st.text}
-                      {h.skipped?.length ? ` · ${h.skipped.length} skipped` : ""}
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </>
+      {q.error && !q.data && <div className="sec-quiet error">{linkify(q.error.message)}</div>}
+      {!q.data && !q.error && <div className="sec-quiet">Loading…</div>}
+      {q.data && blocks.length === 0 && (
+        <SecEmpty icon={<Ban size={16} />} title="Nothing is blocked">
+          Block an address from an incident, a finding or the button above.
+        </SecEmpty>
       )}
-      </div>
+      {blocks.length > 0 && (
+        <ul className="sec-list">
+          {blocks.map((b) => (
+            <li key={b.id}>
+              {b.address.includes("/") ? (
+                <div className="sec-row">{body(b)}</div>
+              ) : (
+                <button type="button" className="sec-row" onClick={() => onIP(b.address)}>
+                  {body(b)}
+                </button>
+              )}
+              {q.data?.can_edit && (
+                <span className="sec-row-act">
+                  <button type="button" className="btn sm" disabled={busy === b.id} onClick={() => void unblock(b)}>
+                    {busy === b.id ? "Removing…" : "Unblock"}
+                  </button>
+                </span>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {q.data && q.data.hosts.length > 0 && (
+        <div className="sec-sub">
+          <div className="sec-sub-label">Firewall on each host</div>
+          <ul className="sec-block-status">
+            {q.data.hosts.map((h) => {
+              const st = hostState(h);
+              return (
+                <li key={h.host} title={h.skipped?.length ? `Skipped: ${h.skipped.join(", ")}` : undefined}>
+                  <span className={`sec-host-dot ${st.tone}`} aria-hidden />
+                  <span className="mono sec-host-name">{h.host}</span>
+                  <span className="sec-host-text">
+                    {st.text}
+                    {h.skipped?.length ? ` · ${h.skipped.length} skipped` : ""}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
     </section>
   );
 }

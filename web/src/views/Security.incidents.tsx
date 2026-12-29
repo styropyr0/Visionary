@@ -1,16 +1,18 @@
-import { useState } from "react";
-import { Ban, CheckCircle2, ChevronDown, Globe, LogOut, Server, ShieldAlert, ShieldCheck, TriangleAlert, UserRound } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { Ban, Check, ChevronRight, DoorOpen, Globe, LogOut, Package, Server, ShieldAlert, ShieldCheck, TriangleAlert, UserRound, type LucideIcon } from "lucide-react";
 import { formatCount } from "../lib/format";
 import { useApp } from "../lib/state";
 import { useQuery } from "../lib/useQuery";
 import { useSession } from "../lib/team";
-import { formatFull, formatLogTime } from "../lib/time";
-import { kindLabel, securityApi, type Finding, type Incident, type Outcome, type PostureItem } from "../lib/security";
+import { formatFull, formatLogTime, formatRelative } from "../lib/time";
+import { kindLabel, securityApi, type Finding, type FindingSeverity, type Incident, type Outcome, type Posture, type PostureItem } from "../lib/security";
 import { Drawer } from "../components/Modal";
 import { InfoTip } from "../components/InfoTip";
+import { Section } from "../components/Section";
 import { useToast } from "../components/Toast";
 import { linkify } from "../components/ErrorNotice";
 import { BlockModal, BlockState, SevBadge } from "./Security.blocks";
+import { SecEmpty, When, count } from "./Security.parts";
 
 const OUTCOME: Record<Outcome, { label: string; tone: string }> = {
   succeeded: { label: "Got through", tone: "critical" },
@@ -22,10 +24,10 @@ export function OutcomePill({ outcome }: { outcome: Outcome }) {
   return <span className={`sec-outcome ${OUTCOME[outcome].tone}`}>{OUTCOME[outcome].label}</span>;
 }
 
-function whoIcon(by: Incident["by"]) {
-  if (by === "ip") return <Globe size={14} />;
-  if (by === "host") return <Server size={14} />;
-  return <UserRound size={14} />;
+function whoIcon(by: Incident["by"], size = 14) {
+  if (by === "ip") return <Globe size={size} />;
+  if (by === "host") return <Server size={size} />;
+  return <UserRound size={size} />;
 }
 
 function incidentTitle(inc: Incident): string {
@@ -48,142 +50,197 @@ export function useNeeds() {
   return useQuery(`sec-needs#${tick}`, (signal) => securityApi.needs(signal));
 }
 
+/** One incident as a row. With todo it leads with what to do about it, for the list of what needs you. */
+function IncidentRow({ inc, onOpen, todo }: { inc: Incident; onOpen: (i: Incident) => void; todo?: boolean }) {
+  const kinds = incidentTitle(inc);
+  const steps = todo ? inc.steps.map((s) => s.text.replace(/\.$/, "")).join(". ") : "";
+  return (
+    <li>
+      <button type="button" className={`sec-row${inc.open ? "" : " done"}`} onClick={() => onOpen(inc)}>
+        <span className={`sec-tile ${OUTCOME[inc.outcome].tone}`}>{whoIcon(inc.by, 16)}</span>
+        <span className="sec-row-main">
+          <span className="sec-row-title">{inc.why[0] ?? kinds}</span>
+          {inc.why.slice(1).map((w) => (
+            <span key={w} className="sec-row-text">
+              {w}
+            </span>
+          ))}
+          {steps && (
+            <span className="sec-row-text clamp">
+              <span className="sec-row-label">To do</span>
+              {steps}.
+            </span>
+          )}
+          <span className="sec-row-meta">
+            <span className="mono sec-row-who">{inc.value}</span>
+            <span className={`sec-sevtext ${inc.severity}`}>{inc.severity}</span>
+            {inc.why.length > 0 && <span>{kinds}</span>}
+            <span>{count(inc.findings.length, "finding", "findings")}</span>
+            {!inc.open && <span>Triaged</span>}
+          </span>
+        </span>
+        <span className="sec-row-aside">
+          <OutcomePill outcome={inc.outcome} />
+          <When at={inc.last} />
+          <ChevronRight size={14} className="sec-row-chev" />
+        </span>
+      </button>
+    </li>
+  );
+}
+
 /**
  * The first thing on the page: what got through and what is badly exposed in
- * the last 30 days, as one row that opens to the details.
+ * the last 30 days, each a row that opens its details.
  */
 export function NeedsYou({ q, onIncident }: { q: ReturnType<typeof useNeeds>; onIncident: (i: Incident) => void }) {
-  const [open, setOpen] = useState(false);
+  const [exposed, setExposed] = useState<PostureItem | null>(null);
   const d = q.data;
   if (!d) {
     return (
-      <section className="panel span-12 sec-needs">
-        <div className="panel-state">{q.error ? linkify(q.error.message) : "Loading…"}</div>
+      <section className="panel span-12 sec-attn" aria-busy={!q.error || undefined}>
+        <div className="sec-quiet">{q.error ? linkify(q.error.message) : "Checking the last 30 days…"}</div>
       </section>
     );
   }
   const n = d.through.length + d.exposed.length;
-  const stopped = `Last 30 days: ${formatCount(d.tried, false)} attack(s) tried and failed, ${formatCount(d.blocked, false)} blocked, ${formatCount(d.noise_addresses, false)} address(es) scanning in the background.`;
-  if (n === 0) {
-    return (
-      <section className="panel span-12 sec-needs ok">
-        <div className="sec-needs-head">
-          <CheckCircle2 size={20} />
-          <div className="sec-needs-text">
-            <div className="sec-needs-title">Nothing needs you right now</div>
-            <div className="dim">{stopped}</div>
-          </div>
-        </div>
-      </section>
-    );
-  }
+  const calm = n === 0;
+  const what = [
+    d.through.length > 0 && count(d.through.length, "attack got through", "attacks got through"),
+    d.exposed.length > 0 && count(d.exposed.length, "weak spot is badly exposed", "weak spots are badly exposed"),
+  ].filter(Boolean);
+  const quiet = d.tried + d.blocked + d.noise_addresses === 0;
   return (
-    <section className={`panel span-12 sec-needs bad${open ? " open" : ""}`}>
-      <button type="button" className="sec-needs-head" onClick={() => setOpen(!open)} aria-expanded={open}>
-        <TriangleAlert size={20} />
-        <span className="sec-needs-text">
-          <span className="sec-needs-title">
-            {n} thing{n === 1 ? "" : "s"} need{n === 1 ? "s" : ""} you
-          </span>
-          <span className="dim">
-            {[d.through.length && `${d.through.length} got through`, d.exposed.length && `${d.exposed.length} badly exposed`].filter(Boolean).join(", ")}. {stopped}
-          </span>
-        </span>
-        <ChevronDown size={16} className="sec-needs-chev" />
-      </button>
-      {open && (
-        <ul className="sec-needs-list">
+    <section className={`panel span-12 sec-attn ${calm ? "ok" : "bad"}`}>
+      <header className="sec-attn-head">
+        <span className={`sec-tile lg ${calm ? "ok" : "critical"}`}>{calm ? <ShieldCheck size={18} /> : <TriangleAlert size={18} />}</span>
+        <div>
+          <h3 className="sec-attn-title">{calm ? "Nothing needs you" : `${n} thing${n === 1 ? " needs" : "s need"} you`}</h3>
+          <p className="sec-attn-sub">{calm ? "No attack got through and nothing is badly exposed in the last 30 days." : `${what.join(" and ")} in the last 30 days.`}</p>
+        </div>
+      </header>
+      {!calm && (
+        <ul className="sec-list">
           {d.through.map((inc) => (
-            <li key={inc.key}>
-              <button type="button" className="sec-needs-item" onClick={() => onIncident(inc)}>
-                <OutcomePill outcome={inc.outcome} />
-                <span className="sec-incident-main">
-                  <span className="sec-incident-who">
-                    {whoIcon(inc.by)}
-                    <span className="mono">{inc.value}</span>
-                    <SevBadge severity={inc.severity} />
-                  </span>
-                  <span>{inc.why.length ? inc.why.join("; ") : incidentTitle(inc)}</span>
-                </span>
-                <span className="mono dim sec-needs-when">{formatLogTime(inc.last)}</span>
-              </button>
-            </li>
+            <IncidentRow key={inc.key} inc={inc} onOpen={onIncident} todo />
           ))}
           {d.exposed.map((p) => (
             <li key={p.key}>
-              <a className="sec-needs-item" href="#/security?tab=posture">
-                <span className="sec-outcome critical">Exposed</span>
-                <span className="sec-incident-main">
-                  <span className="sec-incident-who">{p.title}</span>
-                  <span className="dim">{p.fix}</span>
+              <button type="button" className="sec-row" onClick={() => setExposed(p)}>
+                <span className="sec-tile critical">
+                  <ShieldAlert size={16} />
                 </span>
-                {p.last && <span className="mono dim sec-needs-when">{formatLogTime(p.last)}</span>}
-              </a>
+                <span className="sec-row-main">
+                  <span className="sec-row-title">{p.title}</span>
+                  <span className="sec-row-text clamp">
+                    <span className="sec-row-label">To do</span>
+                    {p.fix}
+                  </span>
+                </span>
+                <span className="sec-row-aside">
+                  <span className="sec-outcome critical">Exposed</span>
+                  <When at={p.last} />
+                  <ChevronRight size={14} className="sec-row-chev" />
+                </span>
+              </button>
             </li>
           ))}
         </ul>
       )}
+      <footer className="sec-foot">
+        {quiet ? (
+          <span>No attacks or scanning seen in the last 30 days.</span>
+        ) : (
+          <>
+            <span>{calm ? "In the last 30 days" : "Also in the last 30 days"}</span>
+            <ul className="sec-facts">
+              <li>
+                <strong>{formatCount(d.tried, false)}</strong> {d.tried === 1 ? "attack" : "attacks"} tried and failed
+              </li>
+              <li>
+                <strong>{formatCount(d.blocked, false)}</strong> blocked
+              </li>
+              <li>
+                <strong>{formatCount(d.noise_addresses, false)}</strong> {d.noise_addresses === 1 ? "address" : "addresses"} only scanning
+              </li>
+            </ul>
+          </>
+        )}
+      </footer>
+      {exposed && <PostureDrawer item={exposed} onClose={() => setExposed(null)} link />}
     </section>
   );
 }
 
+const OUTCOME_FILTERS: { key: Outcome | ""; label: string }[] = [
+  { key: "", label: "All" },
+  { key: "succeeded", label: "Got through" },
+  { key: "attempted", label: "Tried" },
+  { key: "blocked", label: "Blocked" },
+];
+
 /** Attacks grouped by who did them, the ones that worked first. */
-export function IncidentsPanel({ q, onIncident, limit }: { q: ReturnType<typeof useIncidents>; onIncident: (i: Incident) => void; limit?: number }) {
+export function IncidentsPanel({ q, onIncident, limit, className = "span-12" }: { q: ReturnType<typeof useIncidents>; onIncident: (i: Incident) => void; limit?: number; className?: string }) {
   const [all, setAll] = useState(false);
+  const [outcome, setOutcome] = useState<Outcome | "">("");
   const list = q.data?.incidents ?? [];
-  const shown = limit && !all ? list.slice(0, limit) : list;
+  const matching = outcome ? list.filter((i) => i.outcome === outcome) : list;
+  const shown = limit && !all ? matching.slice(0, limit) : matching;
+  const noise = q.data?.noise;
   return (
-    <section className="panel span-12" aria-busy={q.loading || undefined}>
+    <section className={`panel ${className}`} aria-busy={q.loading || undefined}>
       {q.loading && <div className="progress" aria-hidden />}
-      <header className="panel-head">
-        <h3 className="panel-title">Incidents</h3>
-        <InfoTip text="Findings grouped by the address, account or host behind them, split after an hour of quiet. Got through means Visionary saw it work: a probe answered 2xx, a sign-in after the failed ones, an SSH login after a brute force, or a change after a risky sign-in." />
+      <header className="sec-head">
+        <div className="sec-head-text">
+          <div className="sec-head-title">
+            <h3>Incidents</h3>
+            <InfoTip text="Findings grouped by the address, account or host behind them, split after an hour of quiet. Got through means Visionary saw it work: a probe answered 2xx, a sign-in after the failed ones, an SSH login after a brute force, or a change after a risky sign-in." />
+          </div>
+          <p>Attacks in the selected time range, grouped by who did them. What worked comes first.</p>
+        </div>
+        {list.length > 0 && (
+          <div className="segmented" role="radiogroup" aria-label="Outcome">
+            {OUTCOME_FILTERS.map((f) => {
+              const n = f.key ? list.filter((i) => i.outcome === f.key).length : list.length;
+              return (
+                <button type="button" key={f.key} role="radio" aria-checked={outcome === f.key} className={outcome === f.key ? "on" : ""} disabled={n === 0} onClick={() => setOutcome(f.key)}>
+                  {f.label}
+                  <span className="sec-seg-n">{n}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
       </header>
-      <div className="panel-body">
-      {q.error && <div className="panel-state error">{linkify(q.error.message)}</div>}
-      {q.data && list.length === 0 && <div className="panel-state">No incidents in this range.</div>}
+      {q.error && !q.data && <div className="sec-quiet error">{linkify(q.error.message)}</div>}
+      {!q.data && !q.error && <div className="sec-quiet">Loading…</div>}
+      {q.data && list.length === 0 && (
+        <SecEmpty icon={<ShieldCheck size={16} />} title="No incidents in this range">
+          Nothing here was grouped into an attack. Pick a longer time range to look further back.
+        </SecEmpty>
+      )}
       {shown.length > 0 && (
-        <ul className="sec-incidents">
+        <ul className="sec-list">
           {shown.map((inc) => (
-            <li key={inc.key}>
-              <button type="button" className="sec-incident" onClick={() => onIncident(inc)}>
-                <OutcomePill outcome={inc.outcome} />
-                <span className="sec-incident-main">
-                  <span className="sec-incident-who">
-                    {whoIcon(inc.by)}
-                    <span className="mono">{inc.value}</span>
-                    <SevBadge severity={inc.severity} />
-                    {!inc.open && <span className="pill">Triaged</span>}
-                  </span>
-                  <span className="sec-incident-what">{inc.why.length ? inc.why.join("; ") : incidentTitle(inc)}</span>
-                  {inc.why.length > 0 && <span className="dim">{incidentTitle(inc)}</span>}
-                </span>
-                <span className="sec-incident-when">
-                  <span className="mono dim">{formatLogTime(inc.last)}</span>
-                  <span className="dim">
-                    {formatCount(inc.findings.length, false)} finding{inc.findings.length === 1 ? "" : "s"}
-                  </span>
-                </span>
-              </button>
-            </li>
+            <IncidentRow key={inc.key} inc={inc} onOpen={onIncident} />
           ))}
         </ul>
       )}
-      {q.data && (
-        <div className="sec-noise">
-          {q.data.noise.incidents > 0 && (
-            <span className="dim">
-              Background noise left out: {formatCount(q.data.noise.addresses, false)} address(es) scanning or trying injections that never got a 2xx ({formatCount(q.data.noise.findings, false)} findings, under Findings).
+      {q.data && ((noise && noise.incidents > 0) || (limit !== undefined && matching.length > limit)) && (
+        <footer className="sec-foot">
+          {noise && noise.incidents > 0 && (
+            <span>
+              Left out as background noise: {count(noise.addresses, "address", "addresses")} that scanned or tried injections and never got a 2xx. Their {count(noise.findings, "finding is", "findings are")} under{" "}
+              <a href="#/security?tab=findings">Findings</a>.
             </span>
           )}
-          {limit && list.length > limit && (
+          {limit !== undefined && matching.length > limit && (
             <button type="button" className="btn sm" onClick={() => setAll(!all)}>
-              {all ? "Show fewer" : `Show all ${list.length}`}
+              {all ? "Show fewer" : `Show all ${matching.length}`}
             </button>
           )}
-        </div>
+        </footer>
       )}
-      </div>
     </section>
   );
 }
@@ -322,91 +379,231 @@ export function IncidentDrawer({ incident, onClose, onFinding, onIP }: { inciden
   );
 }
 
-const POSTURE_GROUPS: { label: string; kinds: string[] }[] = [
-  { label: "Exposed to the internet", kinds: ["exposed_path", "debug_endpoint", "anonymous_change"] },
-  { label: "Vulnerable packages", kinds: ["vulnerable_package"] },
-  { label: "Websites", kinds: ["missing_headers", "tls_expiry", "no_tls"] },
-  { label: "Hosts and containers", kinds: ["updates_pending", "container_privileged", "container_root", "port_opened"] },
+const SEVERITIES: FindingSeverity[] = ["critical", "warning", "info"];
+const SEV_LABEL: Record<FindingSeverity, string> = { critical: "Critical", warning: "Warning", info: "Info" };
+
+interface Area {
+  key: string;
+  label: string;
+  icon: LucideIcon;
+  kinds: string[];
+  text: string;
+}
+
+const AREAS: Area[] = [
+  {
+    key: "exposed",
+    label: "Exposed to the internet",
+    icon: DoorOpen,
+    kinds: ["exposed_path", "debug_endpoint", "anonymous_change"],
+    text: "Scanner paths that answered, debug routes reachable from outside and changes that work without signing in. Read from your traffic over the last 7 days.",
+  },
+  { key: "packages", label: "Vulnerable packages", icon: Package, kinds: ["vulnerable_package"], text: "The packages your services report, looked up on osv.dev." },
+  { key: "sites", label: "Websites", icon: Globe, kinds: ["missing_headers", "tls_expiry", "no_tls"], text: "Security headers and certificates of the sites your uptime checks watch." },
+  {
+    key: "hosts",
+    label: "Hosts and containers",
+    icon: Server,
+    kinds: ["updates_pending", "container_privileged", "container_root", "port_opened"],
+    text: "Pending security updates, privileged or root containers and newly opened ports, from the host agent.",
+  },
 ];
 
-function PostureRow({ item }: { item: PostureItem }) {
-  const [open, setOpen] = useState(false);
-  const vulns = (item.detail?.vulns as string[] | undefined) ?? [];
-  const services = (item.detail?.services as string[] | undefined)?.filter(Boolean) ?? [];
+const OTHER: Area = { key: "other", label: "Other", icon: ShieldAlert, kinds: [], text: "Weak spots that fit none of the groups above." };
+
+function areaOf(kind: string): Area {
+  return AREAS.find((a) => a.kinds.includes(kind)) ?? OTHER;
+}
+
+/** When an area was last checked, or why it has not been. off means its result can't be trusted as clean. */
+function areaCheck(area: Area, p: Posture): { off: boolean; text: ReactNode } | null {
+  if (area.key === "packages") {
+    if (!p.osv_enabled) {
+      return {
+        off: true,
+        text: (
+          <>
+            Package checks are off. Turn them on in <a href="#/settings?tab=server">Settings → Server → Threat intelligence</a>.
+          </>
+        ),
+      };
+    }
+    if (!p.osv_checked) return { off: true, text: "Checked every 6 hours once your services report their packages. An older SDK needs an update first." };
+    return { off: false, text: `Last checked ${formatRelative(p.osv_checked)}.` };
+  }
+  if (area.key === "sites") {
+    if (!p.headers_checked) return { off: true, text: "Checked hourly once an uptime check watches a URL." };
+    return { off: false, text: `Last checked ${formatRelative(p.headers_checked)}.` };
+  }
+  return null;
+}
+
+function PostureArea({ area, items, total, posture, onOpen }: { area: Area; items: PostureItem[]; total: number; posture: Posture; onOpen: (i: PostureItem) => void }) {
+  const check = areaCheck(area, posture);
+  const worst = SEVERITIES.find((s) => items.some((i) => i.severity === s)) ?? "info";
+  const Icon = area.icon;
   return (
-    <li className="sec-posture-row">
-      <button type="button" className="sec-posture-head" onClick={() => setOpen(!open)} aria-expanded={open}>
-        <SevBadge severity={item.severity} />
-        <span className="sec-posture-name">{item.title}</span>
-        {item.last && <span className="mono dim">{formatLogTime(item.last)}</span>}
-      </button>
-      {open && (
-        <div className="sec-posture-body">
-          <div>
-            <strong>Fix:</strong> {item.fix}
+    <section className="panel span-12">
+      <header className={`sec-head${items.length ? "" : " bare"}`}>
+        <span className="sec-tile">
+          <Icon size={16} />
+        </span>
+        <div className="sec-head-text">
+          <div className="sec-head-title">
+            <h3>{area.label}</h3>
           </div>
-          {services.length > 0 && <div className="dim">In {services.join(", ")}</div>}
-          {vulns.length > 0 && (
-            <ul className="sec-bullets">
-              {vulns.map((v) => (
-                <li key={v} className="mono">
-                  {v}
-                </li>
-              ))}
-            </ul>
-          )}
-          {item.since && <div className="dim">First seen {formatLogTime(item.since)}</div>}
+          <p>
+            {area.text} {check?.text}
+          </p>
         </div>
+        {total > 0 ? (
+          <span className={`sec-outcome ${worst === "info" ? "neutral" : worst}`}>{formatCount(total, false)} to fix</span>
+        ) : check?.off ? (
+          <span className="sec-outcome neutral">Not checked yet</span>
+        ) : (
+          <span className="sec-outcome ok">
+            <Check size={13} />
+            Nothing found
+          </span>
+        )}
+      </header>
+      {items.length > 0 && (
+        <ul className="sec-list">
+          {items.map((it) => (
+            <li key={it.key}>
+              <button type="button" className="sec-row sec-px-row" onClick={() => onOpen(it)}>
+                <SevBadge severity={it.severity} />
+                <span className="sec-row-main">
+                  <span className="sec-row-title">{it.title}</span>
+                  <span className="sec-row-text clamp">{it.fix}</span>
+                </span>
+                <span className="sec-row-aside">
+                  <When at={it.last} />
+                  <ChevronRight size={14} className="sec-row-chev" />
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
       )}
-    </li>
+    </section>
   );
 }
 
-/** Weak spots that stay until fixed, grouped by where they are. */
+/** Weak spots that stay until fixed, grouped by where they are. A row opens its fix. */
 export function PosturePanel({ q }: { q: ReturnType<typeof usePosture> }) {
-  const items = q.data?.items ?? [];
+  const [severity, setSeverity] = useState<FindingSeverity | "">("");
+  const [open, setOpen] = useState<PostureItem | null>(null);
+  const d = q.data;
+  const items = d?.items ?? [];
+  const present = SEVERITIES.filter((s) => items.some((i) => i.severity === s));
+  const active = severity && present.includes(severity) ? severity : "";
+  const order = (a: PostureItem, b: PostureItem) => SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity) || (b.last ?? "").localeCompare(a.last ?? "");
+  const areas = [...AREAS, OTHER]
+    .map((area) => {
+      const all = items.filter((i) => areaOf(i.kind) === area);
+      return { area, all, shown: all.filter((i) => !active || i.severity === active).sort(order) };
+    })
+    .filter((a) => (a.area === OTHER ? a.all.length > 0 : true))
+    .filter((a) => !active || a.shown.length > 0);
   return (
-    <section className="panel span-12" aria-busy={q.loading || undefined}>
-      {q.loading && <div className="progress" aria-hidden />}
-      <header className="panel-head">
-        <h3 className="panel-title">Posture</h3>
-        <InfoTip text="What is weak now, not what happened: each item stays until it is fixed. Read from your traffic over the last 7 days, the host agent, the security headers and certificates of the sites your uptime checks watch, and the packages your services report." />
-      </header>
-      <div className="panel-body">
-      {q.error && <div className="panel-state error">{linkify(q.error.message)}</div>}
-      {q.data && items.length === 0 && (
-        <div className="panel-state">
-          <ShieldCheck size={16} /> Nothing weak found.
-        </div>
-      )}
-      {POSTURE_GROUPS.map((g) => {
-        const group = items.filter((i) => g.kinds.includes(i.kind));
-        if (group.length === 0) return null;
-        return (
-          <div key={g.label} className="sec-posture-group">
-            <div className="section-label">
-              {g.label} <span className="dim">{group.length}</span>
-            </div>
-            <ul>
-              {group.map((it) => (
-                <PostureRow key={it.key} item={it} />
-              ))}
-            </ul>
+    <>
+      <div className="span-12 sec-px-top">
+        <Section title="Weak spots" text="What is weak right now, not what happened. Each one stays here until it is fixed. Open one for how to fix it." />
+        {present.length > 1 && (
+          <div className="segmented" role="radiogroup" aria-label="Severity">
+            <button type="button" role="radio" aria-checked={active === ""} className={active === "" ? "on" : ""} onClick={() => setSeverity("")}>
+              All
+              <span className="sec-seg-n">{items.length}</span>
+            </button>
+            {present.map((s) => (
+              <button type="button" key={s} role="radio" aria-checked={active === s} className={active === s ? "on" : ""} onClick={() => setSeverity(s)}>
+                {SEV_LABEL[s]}
+                <span className="sec-seg-n">{items.filter((i) => i.severity === s).length}</span>
+              </button>
+            ))}
           </div>
-        );
-      })}
-      {q.data && (
-        <div className="sec-noise dim">
-          <ShieldAlert size={13} />
-          {q.data.osv_enabled
-            ? q.data.osv_checked
-              ? `Packages checked against osv.dev ${formatLogTime(q.data.osv_checked)}.`
-              : "Packages are checked against osv.dev every 6 hours once your services report them (SDK update needed)."
-            : "Package checks are off (Settings → Server → Threat intelligence)."}{" "}
-          {q.data.headers_checked ? `Site headers checked ${formatLogTime(q.data.headers_checked)}.` : "Site headers are checked hourly for the URLs your uptime checks watch."}
+        )}
+      </div>
+      {!d && (
+        <section className="panel span-12" aria-busy={!q.error || undefined}>
+          {q.loading && <div className="progress" aria-hidden />}
+          <div className={`sec-quiet${q.error ? " error" : ""}`}>{q.error ? linkify(q.error.message) : "Loading…"}</div>
+        </section>
+      )}
+      {d && areas.map((a) => <PostureArea key={a.area.key} area={a.area} items={a.shown} total={a.all.length} posture={d} onOpen={setOpen} />)}
+      {open && <PostureDrawer item={open} onClose={() => setOpen(null)} />}
+    </>
+  );
+}
+
+/** One weak spot: how to fix it, what it covers and since when. */
+export function PostureDrawer({ item, onClose, link }: { item: PostureItem; onClose: () => void; link?: boolean }) {
+  const vulns = (item.detail?.vulns as string[] | undefined) ?? [];
+  const services = (item.detail?.services as string[] | undefined)?.filter(Boolean) ?? [];
+  return (
+    <Drawer
+      onClose={onClose}
+      className="sec-drawer"
+      title={
+        <span style={{ display: "inline-flex", gap: 10, alignItems: "center" }}>
+          <SevBadge severity={item.severity} />
+          <span>{areaOf(item.kind).label}</span>
+        </span>
+      }
+    >
+      <p className="sec-summary">{item.title}</p>
+      <div className="section-label">How to fix it</div>
+      <p className="sec-fix">{item.fix}</p>
+      {vulns.length > 0 && (
+        <>
+          <div className="section-label">Known vulnerabilities</div>
+          <ul className="sec-vulns">
+            {vulns.map((v) => (
+              <li key={v} className="mono">
+                {v}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      <div className="section-label">Details</div>
+      <dl className="kv">
+        {item.target && (
+          <>
+            <dt>Where</dt>
+            <dd className="mono">{item.target}</dd>
+          </>
+        )}
+        {services.length > 0 && services.join() !== item.target && (
+          <>
+            <dt>{services.length === 1 ? "Service" : "Services"}</dt>
+            <dd className="mono">{services.join(", ")}</dd>
+          </>
+        )}
+        <dt>What it is</dt>
+        <dd>{kindLabel(item.kind)}</dd>
+        {item.since && (
+          <>
+            <dt>First seen</dt>
+            <dd>{formatFull(new Date(item.since))}</dd>
+          </>
+        )}
+        {item.last && (
+          <>
+            <dt>Last seen</dt>
+            <dd>{formatFull(new Date(item.last))}</dd>
+          </>
+        )}
+      </dl>
+      {link && (
+        <div className="sec-actions">
+          <a className="btn" href="#/security?tab=posture" onClick={onClose}>
+            <ShieldAlert size={14} />
+            Every weak spot
+          </a>
         </div>
       )}
-      </div>
-    </section>
+    </Drawer>
   );
 }
