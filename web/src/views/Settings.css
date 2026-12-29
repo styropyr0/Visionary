@@ -167,6 +167,7 @@
   flex: 1;
   overflow-wrap: anywhere;
   font-size: 12.5px;
+  user-select: all;
 }
 
 .settings-form {

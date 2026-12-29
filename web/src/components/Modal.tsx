@@ -78,18 +78,18 @@ export function Drawer({ title, onClose, children, actions, className = "" }: { 
 }
 
 export function CopyButton({ text, label = "Copy" }: { text: string; label?: string }) {
-  const [done, setDone] = useState(false);
+  const [state, setState] = useState<"" | "done" | "failed">("");
   return (
     <button type="button"
       className="btn ghost sm"
+      title={state === "failed" ? "The browser refused. Select the text and copy it by hand." : undefined}
       onClick={async () => {
-        if (!(await copyText(text))) return;
-        setDone(true);
-        window.setTimeout(() => setDone(false), 1400);
+        setState((await copyText(text)) ? "done" : "failed");
+        window.setTimeout(() => setState(""), 1800);
       }}
     >
-      {done ? <Check size={14} /> : <Copy size={14} />}
-      {done ? "Copied" : label}
+      {state === "done" ? <Check size={14} /> : <Copy size={14} />}
+      {state === "done" ? "Copied" : state === "failed" ? "Not copied" : label}
     </button>
   );
 }
