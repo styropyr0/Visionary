@@ -1300,7 +1300,7 @@ export const HELP: Record<Route, PageHelp> = {
       "A rule that would block you, or almost the whole world, is refused: allowing only open sea, for example. From a private address Visionary can't tell which country you are in, so check that yourself.",
       "Try an address in the rule's panel shows what the rule you are making would do with it, before you start the trial. Check an address on the page tests one against every rule in force.",
       "History lists every rule tried, kept, undone or removed and every pause, with who did it. A trial that runs out by itself is not listed.",
-      "Regions drawn earlier under Settings → Server → Sessions are now a rule here, with the status page and data collection left open as before. Addresses in Allow Visionary only from moved to Always allowed if regions were set too.",
+      "Regions drawn earlier in the Server settings are now a rule here, with the status page and data collection left open as before. Addresses in Allow Visionary only from moved to Always allowed if regions were set too.",
       "A container rule covers the ports the container publishes. Containers behind one reverse proxy share its ports and can't be told apart.",
       "Blocked visitors can't reach the dashboard, API, status page or health check of Visionary. Data with a valid key still gets in, except over the separate OpenTelemetry gRPC port, and browser events sent from another site.",
       "VPNs and proxies get around these rules, and databases place some addresses wrongly. Someone who is already root on a machine can remove its rules.",

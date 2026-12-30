@@ -118,7 +118,7 @@ with a banner saying sign-in is not set up. Before the URL is public:
 
 1. **Settings → Sign-in:** choose **Accounts** and add yourself with the
    **Admin** role. From then on everyone signs in.
-2. **Settings → Server → Sessions:** behind HTTPS on a proxy or platform, turn
+2. **Settings → Server → Proxy and access:** behind HTTPS on a proxy or platform, turn
    on *Behind a trusted proxy*.
 3. **Settings → API keys:** create a **server** key if you'll use
    OpenTelemetry, log shippers or the host agent, a **client** key for
@@ -569,7 +569,8 @@ Rules of thumb:
 Roles are **viewer** (read everything, use Explore), **editor** (also edit
 dashboards, alerts and checks) and **admin** (also sign-in, server settings,
 keys, data and the audit log). Two-step sign-in and an IP allow list are in
-Settings → Server → Sessions.
+Settings → Server → Proxy and access; how long people stay signed in is in
+Settings → Sign-in.
 
 **Keys** (Settings → API keys, shown once, stored as a hash):
 
@@ -639,7 +640,7 @@ The image `ghcr.io/styropyr0/visionary` is built for `linux/amd64` and
 `linux/arm64`: `latest` from the default branch, `sha-<short>`, and semver tags
 from `v*` git tags. It is distroless, runs as non-root and listens on 8090
 (4317 too, if OTLP/gRPC is on). Run it behind HTTPS and turn on *Behind a
-trusted proxy* in Settings → Server → Sessions.
+trusted proxy* in Settings → Server → Proxy and access.
 
 ### Several replicas
 

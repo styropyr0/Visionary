@@ -256,8 +256,8 @@ go build -o visionary ./cmd/visionary   <span class="c"># or one binary with eve
 <p>The first time you open the dashboard, you come straight in as admin, with a banner saying sign-in is not set up. Before the URL is public:</p>
 <ol class="steps">
   <li><b>Settings → Sign-in:</b> choose <b>Accounts</b> and add yourself with the <b>Admin</b> role. From then on everyone signs in.</li>
-  <li><b>Settings → Server → Sessions:</b> behind HTTPS on a proxy or platform, turn on <i>Behind a trusted proxy</i>.</li>
-  <li><b>Settings → API keys:</b> create a <b>server</b> key if you'll use OpenTelemetry, log shippers or the host agent, and a <b>client</b> key for browser and mobile apps. Each key is shown once.</li>
+  <li><b>Settings → Server → Proxy and access:</b> behind HTTPS on a proxy or platform, turn on <i>Behind a trusted proxy</i>.</li>
+  <li><b>Settings → API keys:</b> create a <b>server</b> key if you'll use OpenTelemetry, log shippers or the host agent, a <b>client</b> key for browser and mobile apps, and a <b>data push</b> key for each environment whose services should not reach the database. Each key is shown once.</li>
 </ol>
 <p>Settings apply within about 10 seconds without a restart. A few are marked <i>After restart</i>.</p>
 
@@ -768,7 +768,7 @@ visionary.init({ explain: [visionary.explainWith(pool)] });         <span class=
   <li><b>Your API's own login</b>, by password or one-time code, with your roles mapped to Visionary's (<code>ADMIN=admin,*=viewer</code>).</li>
   <li><b>Single sign-on</b> with OpenID Connect or SAML, next to the above, with SCIM provisioning.</li>
 </ul>
-<p>Two-step sign-in and an IP allow list are in <span class="nav">Settings → Server → Sessions</span>. To choose countries or draw areas on a map instead, use <span class="nav">Access</span> (Chapter 11). Regions drawn in Settings before this version are now a rule there.</p>
+<p>Two-step sign-in and an IP allow list are in <span class="nav">Settings → Server → Proxy and access</span>. How long people stay signed in is in <span class="nav">Settings → Sign-in</span>. To choose countries or draw areas on a map instead, use <span class="nav">Access</span> (Chapter 11). Regions drawn in Settings before this version are now a rule there.</p>
 
 <h2>Roles</h2>
 <table>

@@ -935,7 +935,7 @@ export const GUIDE: GuideSection[] = [
       },
       {
         title: "Protect Visionary itself",
-        text: "**Settings → Server → Sessions → Allow Visionary only from** limits the dashboard to your addresses. SDKs, OpenTelemetry, the host agent and the status page keep working. To choose countries or draw areas on a map instead, use **Access**.",
+        text: "**Settings → Server → Proxy and access → Allow Visionary only from** limits the dashboard to your addresses. SDKs, OpenTelemetry, the host agent and the status page keep working. To choose countries or draw areas on a map instead, use **Access**.",
       },
       {
         title: "Export the audit log",
@@ -1076,7 +1076,7 @@ export const GUIDE: GuideSection[] = [
       },
       {
         title: "Bring in the team",
-        text: "**Members & roles** and **Sign-in** decide how people sign in and as what: viewers read, editors change alerts and dashboards, admins change everything. With Visionary accounts, each person can turn on **Two-step sign-in** there, and an admin can turn it off for someone who lost their phone.",
+        text: "**Members & roles** and **Sign-in** decide how people sign in and as what: viewers read, editors change alerts and dashboards, admins change everything. With Visionary accounts, each person can turn on **Two-step sign-in** there, and an admin can turn it off for someone who lost their phone. **Sign-in → Sessions** sets how long people stay signed in.",
       },
       {
         title: "Create keys",
@@ -1092,7 +1092,7 @@ export const GUIDE: GuideSection[] = [
       },
       {
         title: "Configure the server",
-        text: "**Server** holds the AI analyst's provider and key, sessions (with the allow list and two-step requirement), email (SMTP), how often alerts run, ingest keys and limits, the security detectors, threat intelligence and the action webhook, and other switches. A stored secret shows with the eye button, and showing it is recorded in the audit log. Changes reach every server within seconds; a few are marked **After restart**, and once one is saved, **Restart now** at the top applies it in a few seconds.",
+        text: "**Server** holds the AI analyst's provider and key, proxy and access (with the allow list and two-step requirement), email (SMTP), how often alerts run, ingest keys and limits, the security detectors, threat intelligence and the action webhook, and other switches. A stored secret shows with the eye button, and showing it is recorded in the audit log. Changes reach every server within seconds; a few are marked **After restart**, and once one is saved, **Restart now** at the top applies it in a few seconds.",
       },
       {
         title: "Run several replicas",

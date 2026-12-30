@@ -99,6 +99,8 @@ const getReplicas = () => api<ReplicasView>("/api/settings/replicas");
 /** Fetches one stored secret; the server audits each reveal. */
 const revealSecret = (key: string) => api<{ value: string }>(`/api/settings/config/${encodeURIComponent(key)}/reveal`, { method: "POST", json: {} });
 
+const SIGNIN_GROUP = "signin";
+
 /** Settings → Server: everything the server used to read from its environment. */
 export function ServerTab() {
   const [run, setRun] = useState(0);
@@ -121,7 +123,7 @@ export function ServerTab() {
       </div>
       {(view.restart_pending?.length ?? 0) > 0 && <RestartNotice pending={view.restart_pending!} labels={view.settings} />}
       <ReplicasCard />
-      {view.groups.map((g) => (
+      {view.groups.filter((g) => g.Key !== SIGNIN_GROUP).map((g) => (
         <ConfGroup
           key={g.Key}
           title={g.Label}
@@ -135,6 +137,32 @@ export function ServerTab() {
         />
       ))}
     </div>
+  );
+}
+
+/** The session settings, on Settings → Sign-in. */
+function SessionsCard() {
+  const [run, setRun] = useState(0);
+  const q = useQuery(`config#${run}`, getConfig);
+  const [view, setView] = useState<ConfView>();
+  useEffect(() => {
+    if (q.data) setView(q.data);
+  }, [q.data]);
+  const settings = useMemo(() => view?.settings.filter((s) => s.group === SIGNIN_GROUP) ?? [], [view]);
+
+  if (q.error && !view) return <ErrorNotice title="Could not load session settings" error={q.error} />;
+  const group = view?.groups.find((g) => g.Key === SIGNIN_GROUP);
+  if (!group) return null;
+  return (
+    <ConfGroup
+      title={group.Label}
+      help={group.Help}
+      settings={settings}
+      onSaved={(v) => {
+        setView(v);
+        setRun((n) => n + 1);
+      }}
+    />
   );
 }
 
@@ -812,6 +840,7 @@ export function SigninTab() {
           )}
         </div>
       </Card>
+      <SessionsCard />
       {cfg.type === "accounts" && <AccountsCard />}
       <SsoSettings />
       {delegated && (

@@ -54,7 +54,9 @@ var confGroups = []struct {
 	Key, Label, Help string
 }{
 	{"analyst", "AI analyst", "The model behind Explore and Ask, and what it should know about your data."},
-	{"sessions", "Sessions", "How long sign-ins last and how the server sits behind a proxy."},
+	// Shown on Settings → Sign-in
+	{"signin", "Sessions", "How long people stay signed in."},
+	{"sessions", "Proxy and access", "How the server sits behind a proxy, and who can reach Visionary."},
 	{"email", "Email", "The SMTP server for email alerts and digests."},
 	{"alerts", "Alerts", "How often alert rules are checked, and the time zone of digests."},
 	{"ingest", "Ingest", "Keys, origins and rate limits for SDKs, OpenTelemetry, host agents and frontend apps. Keys created under API keys work as well."},
@@ -94,8 +96,8 @@ var confDefs = []confDef{
 	{Key: "max_rows", Group: "analyst", Label: "Rows per query", Help: "The most rows a query returns.", Kind: confInt, Default: "5000", Min: 1, Max: 100000},
 	{Key: "max_range_days", Group: "analyst", Label: "Longest time range (days)", Kind: confInt, Default: "90", Min: 1, Max: 3650},
 
-	{Key: "session_ttl", Group: "sessions", Label: "Session length", Help: "Sign-ins last this long at most, or until the API's token expires.", Kind: confDuration, Default: "12h", Min: 300},
-	{Key: "role_check_interval", Group: "sessions", Label: "Re-check roles every", Help: "How often a signed-in user's role is confirmed with your API.", Kind: confDuration, Default: "5m", Min: 30},
+	{Key: "session_ttl", Group: "signin", Label: "Session length", Help: "Sign-ins last this long at most, or until the API's token expires.", Kind: confDuration, Default: "12h", Min: 300},
+	{Key: "role_check_interval", Group: "signin", Label: "Re-check roles every", Help: "How often a signed-in user's role is confirmed with your API.", Kind: confDuration, Default: "5m", Min: 30},
 	{Key: "trust_proxy", Group: "sessions", Label: "Behind a trusted proxy", Help: "Read the client IP and scheme from X-Forwarded-For and X-Forwarded-Proto.", Kind: confBool, Default: "false"},
 	{Key: "trusted_proxy_ranges", Group: "sessions", Label: "Public proxy ranges", Help: "Comma-separated addresses or CIDR ranges of proxies in front of Visionary that have public addresses, such as Cloudflare's. Private addresses are always taken as proxies. Without this, a CDN in front of another proxy is seen as the client.", Kind: confText},
 	{Key: "secure_cookie", Group: "sessions", Label: "Secure cookie", Help: "auto sets it on HTTPS requests.", Kind: confChoice, Choices: []string{"auto", "true", "false"}, Default: "auto"},

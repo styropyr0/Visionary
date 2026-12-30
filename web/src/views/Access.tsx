@@ -235,7 +235,7 @@ function Warnings({ view }: { view: AccessView }) {
   const notes: string[] = [];
   if (view.off) notes.push("Every country rule is off, because VISIONARY_ACCESS_RULES=false is set on the server. Remove it and restart to use them again.");
   if (view.paused && !view.off) notes.push("The rules are paused, so everyone can connect. Resume them in the top bar.");
-  if (view.you.hidden) notes.push("Visionary is behind a proxy it isn't set to trust, so it can't see where anyone is. Turn on Behind a trusted proxy in Settings → Server → Sessions. Until then no rule can be added, so you can't lock yourself out.");
+  if (view.you.hidden) notes.push("Visionary is behind a proxy it isn't set to trust, so it can't see where anyone is. Turn on Behind a trusted proxy in Settings → Server → Proxy and access. Until then no rule can be added, so you can't lock yourself out.");
   else if (view.you.proxied && view.rules.some((r) => r.kind === "visionary" && inForce(r)))
     notes.push("Visionary is behind a proxy. It refuses blocked countries without a word, but the proxy may then answer with its own error page. Help shows how to make it stay silent too.");
   return (
