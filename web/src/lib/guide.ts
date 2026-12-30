@@ -224,8 +224,8 @@ export const GUIDE: GuideSection[] = [
     intro: "Where your requests come from, and which places get a slow or failing API.",
     steps: [
       {
-        title: "Set a location database",
-        text: "The page asks for one the first time. Get **GeoLite2 City** (MaxMind, free account) or **DB-IP City Lite** (free), then enter the file's path on the server or its download link. A link is refreshed daily. It is the same setting as **Settings → Server → Threat intelligence → Location database**, so Security uses it too.",
+        title: "Wait for the location database",
+        text: "Visionary downloads **GeoLite2 City** from GitHub by itself and refreshes it daily, so there is nothing to set up. To use your own file, such as **DB-IP City Lite**, enter its path on the server or a download link in **Settings → Server → Threat intelligence → Location database**. Clear the setting to do without; Security and Access use it too. A server that can't reach github.com needs a path.",
       },
       {
         title: "Look around",
@@ -931,7 +931,7 @@ export const GUIDE: GuideSection[] = [
       },
       {
         title: "Add places and blocklists",
-        text: "In **Settings → Server → Threat intelligence**, point **Location database** at a GeoLite2-City or DB-IP City Lite `.mmdb` file to get places on findings and the new-location and impossible-travel checks, and **Network database** at an ASN file to name who runs each address. Each takes a path on the server or a URL: a URL is downloaded into a private folder on the server (`VISIONARY_DATA_DIR/geoip`, else the user cache folder), checked before it is used, refreshed daily, and deleted when you change or clear it; a wrong or damaged download never replaces a working file. **Blocklist feeds** takes URLs of IP lists, such as `https://check.torproject.org/torbulkexitlist`; findings from listed addresses go up one level. **Threat intelligence** on the Security page shows whether they loaded.",
+        text: "In **Settings → Server → Threat intelligence**, **Location database** puts places on findings and runs the new-location and impossible-travel checks, and **Network database** names who runs each address. Both download GeoLite2 files from GitHub unless you set your own `.mmdb` file or clear them. Each takes a path on the server or a URL: a URL is downloaded into a private folder on the server (`VISIONARY_DATA_DIR/geoip`, else the user cache folder), checked before it is used, refreshed daily, and deleted when you change or clear it; a wrong or damaged download never replaces a working file. **Blocklist feeds** takes URLs of IP lists, such as `https://check.torproject.org/torbulkexitlist`; findings from listed addresses go up one level. **Threat intelligence** on the Security page shows whether they loaded.",
       },
       {
         title: "Protect Visionary itself",

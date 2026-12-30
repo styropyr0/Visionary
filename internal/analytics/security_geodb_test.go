@@ -70,6 +70,49 @@ func geoFiles(t *testing.T, dir string) []string {
 	return out
 }
 
+// Tests must not download the real databases.
+func init() {
+	confByKey["geoip_city_db"].Default = ""
+	confByKey["geoip_asn_db"].Default = ""
+}
+
+func TestGeoDatabaseDefault(t *testing.T) {
+	s := openTestDB(t)
+	allowPrivateOutbound(t, s)
+	in := s.intel()
+	in.dir = filepath.Join(t.TempDir(), "geoip")
+	city := buildMMDB(t, "GeoLite2-City")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write(city) }))
+	defer srv.Close()
+	d := confByKey["geoip_city_db"]
+	d.Default = srv.URL + "/city.mmdb"
+	t.Cleanup(func() { d.Default = ""; closeIntel(in) })
+
+	ctx := context.Background()
+	s.syncGeoDBs(ctx, false)
+	if g := s.lookupIP("8.8.8.8"); g.Country != "US" {
+		t.Fatalf("nothing set should use the default: %+v", g)
+	}
+	// Cleared on purpose is not the same as never set.
+	if err := s.writeSettings(ctx, map[string]string{settingConfig + "geoip_city_db": ""}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.refreshLive(ctx); err != nil {
+		t.Fatal(err)
+	}
+	closeIntel(in)
+	s.syncGeoDBs(ctx, false)
+	in.mu.Lock()
+	in.checked = time.Time{}
+	in.mu.Unlock()
+	if g := s.lookupIP("8.8.8.8"); g.Country != "" {
+		t.Fatalf("a cleared setting should turn lookups off: %+v", g)
+	}
+	if files := geoFiles(t, in.dir); len(files) != 0 {
+		t.Fatalf("clearing should delete the download, got %v", files)
+	}
+}
+
 func TestGeoDatabaseDownload(t *testing.T) {
 	s := openTestDB(t)
 	allowPrivateOutbound(t, s)

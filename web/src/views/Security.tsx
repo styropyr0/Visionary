@@ -285,7 +285,7 @@ function AttacksTab() {
         <div className="span-12">
           <DatabaseSetup
             canAdmin={data.can_admin}
-            title="Set a location database to see where attacks come from"
+            title="Get a location database to see where attacks come from"
             text="Visionary looks each address up in a GeoLite2 or DB-IP file on your own server, so addresses are never sent anywhere. Findings already stored get a place too."
             onReady={() => setAgain((n) => n + 1)}
           />

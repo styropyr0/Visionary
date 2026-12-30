@@ -507,6 +507,9 @@ function ModelRow({
   );
 }
 
+/** Empty turns these off; it does not bring the default back */
+const GEO_KEYS = ["geoip_city_db", "geoip_asn_db"];
+
 /** One setting. draft is undefined while unchanged, null when reset. */
 function ConfRow({
   s,
@@ -607,7 +610,7 @@ function ConfRow({
           className={`input conf-input ${s.kind === "text" ? "" : "conf-short"}`}
           inputMode={s.kind === "int" || s.kind === "float" ? "decimal" : undefined}
           value={value}
-          placeholder={s.default}
+          placeholder={GEO_KEYS.includes(s.key) ? "Off" : s.default}
           onChange={(e) => set(e.target.value)}
         />
       );
@@ -631,7 +634,7 @@ function ConfRow({
         )}
         {control}
       </div>
-      {(s.key === "geoip_city_db" || s.key === "geoip_asn_db") && /^https?:\/\//i.test(s.value) && <GeoDownloadStatus which={s.key === "geoip_city_db" ? "city" : "asn"} />}
+      {GEO_KEYS.includes(s.key) && /^https?:\/\//i.test(s.value) && <GeoDownloadStatus which={s.key === "geoip_city_db" ? "city" : "asn"} />}
     </div>
   );
 }

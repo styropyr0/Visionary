@@ -28,6 +28,12 @@ import (
 // the old file. Only files this code made (names matching geoFileRe) are ever
 // touched in that folder.
 
+// Downloaded unless an admin sets another file, or clears the setting.
+const (
+	defaultCityDB = "https://github.com/styropyr0/GeoLite.mmdb/releases/download/geolite2/GeoLite2-City.mmdb"
+	defaultASNDB  = "https://github.com/styropyr0/GeoLite.mmdb/releases/download/geolite2/GeoLite2-ASN.mmdb"
+)
+
 const (
 	geoMaxBytes = 512 << 20
 	geoEvery    = 24 * time.Hour

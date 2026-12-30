@@ -451,7 +451,7 @@ function CountryDrawer({ code, filters, onClose }: { code: string; filters: Reco
 export function DatabaseSetup({
   canAdmin,
   onReady,
-  title = "Set a location database to see where requests come from",
+  title = "Get a location database to see where requests come from",
   text = "Visionary looks each address up in a GeoLite2 or DB-IP file on your own server, so addresses are never sent anywhere. Requests already stored get a place too.",
 }: {
   canAdmin: boolean;
@@ -465,7 +465,7 @@ export function DatabaseSetup({
   const [n, setN] = useState(0);
   const q = useQuery(`locations-db-${n}`, (signal) => securityApi.intel(false, signal));
   const db = q.data?.city;
-  const problem = db?.fetch_error || db?.error;
+  const problem = db?.downloading ? undefined : db?.fetch_error || db?.error;
   const waiting = !!db?.path && !db.open && !problem;
   const opened = !!db?.open;
 
@@ -478,12 +478,11 @@ export function DatabaseSetup({
     return () => window.clearTimeout(id);
   }, [waiting, n, q.data]);
 
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
+  const save = async (set: () => Promise<unknown>) => {
     setSaving(true);
     setError("");
     try {
-      await locationsApi.setDatabase(value.trim());
+      await set();
       setN((x) => x + 1);
     } catch (err) {
       setError((err as Error).message);
@@ -491,6 +490,27 @@ export function DatabaseSetup({
       setSaving(false);
     }
   };
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    void save(() => locationsApi.setDatabase(value.trim()));
+  };
+  const download = () =>
+    save(async () => {
+      await locationsApi.useDefaultDatabase();
+      await securityApi.intel(true);
+    });
+
+  if (waiting)
+    return (
+      <SetupCard
+        icon={<MapPin size={20} />}
+        title={db?.downloading ? "Downloading the location database" : "Getting the location database ready"}
+        text="This takes a minute or so the first time, and the page opens by itself when it's done. Addresses are looked up on your own server and never sent anywhere."
+        topic="locationdb"
+      >
+        {null}
+      </SetupCard>
+    );
 
   return (
     <SetupCard
@@ -500,42 +520,40 @@ export function DatabaseSetup({
       topic="locationdb"
     >
       <SetupOption
-        title="1. Get a database"
-        text={
-          <>
-            Both are free. <strong>GeoLite2 City</strong> from MaxMind needs an account, <strong>DB-IP City Lite</strong> doesn't. Download the <code>.mmdb</code> file, or copy its download link.
-          </>
-        }
-      >
-        <div className="loc-links">
-          <a className="btn sm" href="https://www.maxmind.com/en/geolite2/signup" target="_blank" rel="noreferrer">
-            Get GeoLite2
-          </a>
-          <a className="btn sm" href="https://db-ip.com/db/download/ip-to-city-lite" target="_blank" rel="noreferrer">
-            Get DB-IP City Lite
-          </a>
-        </div>
-      </SetupOption>
-      <SetupOption
-        title="2. Tell Visionary where it is"
+        title="Let Visionary download it"
         text={
           canAdmin
-            ? "A path on the server Visionary runs on, or a link to download the file from. Compressed .gz and .tar.gz downloads work too."
+            ? "GeoLite2 City, about 50 MB from GitHub, refreshed every day."
             : "Only an admin can set this. Ask one to open this page, or Settings → Server → Threat intelligence → Location database."
         }
       >
         {canAdmin && (
-          <form className="loc-set" onSubmit={submit}>
-            <input className="input mono" value={value} onChange={(e) => setValue(e.target.value)} placeholder="/data/GeoLite2-City.mmdb" aria-label="Path or URL of the location database" spellCheck={false} />
-            <button type="submit" className="btn primary" disabled={saving || !value.trim()}>
-              {saving ? "Saving…" : "Use it"}
+          <div className="loc-links">
+            <button type="button" className="btn primary" disabled={saving} onClick={() => void download()}>
+              Download GeoLite2 City
             </button>
-          </form>
+          </div>
         )}
         {error && <div className="loc-set-state flag bad">{error}</div>}
         {!error && problem && <div className="loc-set-state flag bad">The database set now can't be used: {problem}</div>}
-        {waiting && <div className="loc-set-state dim">{db?.downloading ? "Downloading the database…" : "Opening the database…"}</div>}
       </SetupOption>
+      {canAdmin && (
+        <SetupOption
+          title="Or use your own file"
+          text={
+            <>
+              A GeoLite2 City or <a href="https://db-ip.com/db/download/ip-to-city-lite" target="_blank" rel="noreferrer">DB-IP City Lite</a> file: a path on the server Visionary runs on, or a link to download it from. Compressed .gz and .tar.gz downloads work too.
+            </>
+          }
+        >
+          <form className="loc-set" onSubmit={submit}>
+            <input className="input mono" value={value} onChange={(e) => setValue(e.target.value)} placeholder="/data/GeoLite2-City.mmdb" aria-label="Path or URL of the location database" spellCheck={false} />
+            <button type="submit" className="btn" disabled={saving || !value.trim()}>
+              {saving ? "Saving…" : "Use it"}
+            </button>
+          </form>
+        </SetupOption>
+      )}
     </SetupCard>
   );
 }

@@ -174,7 +174,7 @@ export function Access() {
         {view && !view.enabled && (
           <DatabaseSetup
             canAdmin
-            title="Set a location database to restrict access by country"
+            title="Get a location database to restrict access by country"
             text="Visionary works out which addresses belong to a country from a GeoLite2 or DB-IP file on your own server. Addresses are never sent anywhere."
             onReady={() => setN((x) => x + 1)}
           />

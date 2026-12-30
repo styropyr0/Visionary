@@ -471,6 +471,13 @@ FROM audit_log WHERE created_at >= ? AND ip = ?`, week, ip)
 func (s *Server) handleIntelStatus(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Query().Get("refresh") == "1" && s.can(r, "admin") {
 		s.refreshBlocklists(r.Context(), true)
+		// So the answer says it is being fetched, not how the last try failed
+		in := s.intel()
+		in.mu.Lock()
+		for _, d := range in.dl {
+			d.err = ""
+		}
+		in.mu.Unlock()
 		go s.syncGeoDBs(context.WithoutCancel(r.Context()), true)
 	}
 	s.lookupIP("8.8.8.8")

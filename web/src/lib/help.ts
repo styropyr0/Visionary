@@ -910,10 +910,10 @@ sudo visionary-agent -firewall-clear`,
   },
   locationdb: {
     id: "locationdb",
-    title: "Set a location database",
+    title: "The location database",
     intro:
-      "Places come from a database file on your own server, so addresses are never sent to anyone. Two are free: GeoLite2 City from MaxMind (with an account) and DB-IP City Lite (without one).",
-    any: { note: "An admin opens Locations, or Settings → Server → Threat intelligence → Location database, and enters a path on the server or a download link (.mmdb, .gz or MaxMind's .tar.gz). A link is downloaded, checked and refreshed every day. Network database, next to it in Settings, takes a GeoLite2 ASN or DB-IP ASN Lite file and adds who runs each address. Security uses both as well." },
+      "Places come from a database file on your own server, so addresses are never sent to anyone. Visionary downloads GeoLite2 City and GeoLite2 ASN from GitHub by itself and refreshes them every day.",
+    any: { note: "To use your own file, an admin opens Settings → Server → Threat intelligence → Location database and enters a path on the server or a download link (.mmdb, .gz or MaxMind's .tar.gz), such as DB-IP City Lite. A server that can't reach github.com needs a path. Clear the setting to do without places. Network database, next to it, works the same way with an ASN file and adds who runs each address. Security uses both as well." },
   },
   analyst: {
     id: "analyst",

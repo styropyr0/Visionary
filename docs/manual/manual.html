@@ -555,7 +555,7 @@ visionary.init({ explain: [visionary.explainWith(pool)] });         <span class=
 </table>
 
 <h3>Locations</h3>
-<p>The page needs a location database, GeoLite2 City or DB-IP City Lite, and asks for one the first time. Addresses are looked up on your own server and never sent anywhere, and requests already stored get a place too.</p>
+<p>Visionary downloads a location database, GeoLite2 City, from GitHub by itself and refreshes it daily; you can set your own file instead (see Responding in Chapter 11). Addresses are looked up on your own server and never sent anywhere, and requests already stored get a place too.</p>
 <ul>
   <li>Switch between <b>Globe</b> and <b>Map</b>, and colour countries by <b>Volume</b>, <b>Avg latency</b>, <b>p95 latency</b> or <b>Server errors</b>.</li>
   <li>Open a country for its traffic over time, cities, routes, status codes, networks and busiest addresses.</li>
@@ -723,7 +723,7 @@ visionary.init({ explain: [visionary.explainWith(pool)] });         <span class=
   <li><b>Block an address</b> in the host firewall through the agent, in every server SDK, or both, for a while or until you lift it.</li>
   <li>Click any address for one timeline of what it did: requests, SSH logins, sudo by whoever logged in from it, log lines and Visionary sign-ins.</li>
   <li><b>End sessions</b> calls your own webhook (<span class="nav">Settings → Server → Response</span>), signed with HMAC-SHA256 when a secret is set.</li>
-  <li>Location and network databases (GeoLite2 or DB-IP <code>.mmdb</code>) and blocklist feeds are optional, in <span class="nav">Settings → Server → Threat intelligence</span>. Each takes a file path or a download URL; a URL is fetched, kept in the server's data folder, refreshed daily and the old file deleted when the URL changes.</li>
+  <li>GeoLite2 City and ASN databases are downloaded from GitHub by default. Set your own <code>.mmdb</code> file (GeoLite2 or DB-IP), or clear them to do without, in <span class="nav">Settings → Server → Threat intelligence</span>; blocklist feeds are there too. Each database takes a file path or a download URL; a URL is fetched, kept in the server's data folder, refreshed daily and the old file deleted when the URL changes.</li>
   <li><b>Alert on this</b>, on a finding, opens a new alert rule for that kind of finding.</li>
   <li><code>GET /api/security/audit/export</code> streams a hash-chained, signed audit log.</li>
 </ul>

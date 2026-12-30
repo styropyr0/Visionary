@@ -623,8 +623,9 @@ SSH brute force and changes to Visionary itself. Add your own detection rules
 
 - Call the SDK's login helper in your login handler so failed sign-ins carry
   an account; without it, the account detectors can't fire.
-- Location and network databases (GeoLite2 or DB-IP `.mmdb`) and blocklist
-  feeds are optional, in Settings → Server → Threat intelligence.
+- GeoLite2 City and ASN databases are downloaded from GitHub and refreshed
+  daily. Set your own `.mmdb` file, or clear them, in Settings → Server →
+  Threat intelligence. Blocklist feeds are optional, in the same place.
 - **End sessions** calls your own webhook (Settings → Server → Response),
   signed with HMAC-SHA256 when a secret is set. **Block IP** calls it too when
   one is set, on top of blocking the address itself.

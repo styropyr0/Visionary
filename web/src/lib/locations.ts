@@ -85,6 +85,8 @@ export const locationsApi = {
   country: (code: string, from: Date, to: Date, filters: Record<string, string>, signal?: AbortSignal) =>
     api<CountryDetail>(`/api/locations/${encodeURIComponent(code)}?${rangeQuery(from, to, filters)}`, { signal }),
   setDatabase: (value: string) => api("/api/settings/config", { method: "PUT", json: { geoip_city_db: value } }),
+  /** Goes back to the GeoLite2 City file the server downloads by default */
+  useDefaultDatabase: () => api("/api/settings/config", { method: "PUT", json: { geoip_city_db: null } }),
 };
 
 export function asResult<T extends object>(rows: T[], columns: (keyof T & string)[]): Result {
