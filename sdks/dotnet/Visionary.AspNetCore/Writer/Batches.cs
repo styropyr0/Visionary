@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -108,8 +109,61 @@ internal static class Batches
     }
 }
 
+/// <summary>
+/// The tries one batch gets: 3, or as many as fit in a minute when pushing, so a restart of the
+/// Visionary server loses nothing.
+/// </summary>
+internal sealed class Attempts
+{
+    private static readonly TimeSpan PushLimit = TimeSpan.FromSeconds(60);
+
+    private readonly bool _pushing;
+    private readonly long _started = Stopwatch.GetTimestamp();
+    private int _count;
+
+    public Attempts(IStore? store) => _pushing = store is PushStore;
+
+    /// <summary>How long the next try may take.</summary>
+    public TimeSpan Timeout => _pushing ? Left : TimeSpan.FromSeconds(30);
+
+    private TimeSpan Left
+    {
+        get
+        {
+            var left = PushLimit - Stopwatch.GetElapsedTime(_started);
+            return left > TimeSpan.Zero ? left : TimeSpan.Zero;
+        }
+    }
+
+    /// <summary>The wait before trying again after <paramref name="error"/>; null to give up.</summary>
+    public TimeSpan? Next(Exception error)
+    {
+        _count++;
+        if (!_pushing)
+        {
+            return _count < 3 ? TimeSpan.FromSeconds(_count) : null;
+        }
+        var wait = PushStore.RetryWait(error, _count);
+        return wait < Left ? wait : null;
+    }
+}
+
 internal sealed class Flushes
 {
+    /// <summary>
+    /// The token for batches in flight. They outlive the stop signal; pushes, which may retry for
+    /// a minute, only by <paramref name="limit"/>.
+    /// </summary>
+    public static CancellationTokenSource InFlight(IStore? store, TimeSpan limit, CancellationToken stopping)
+    {
+        var source = new CancellationTokenSource();
+        if (store is PushStore)
+        {
+            stopping.Register(() => source.CancelAfter(limit));
+        }
+        return source;
+    }
+
     private readonly SemaphoreSlim _slots;
     private readonly List<Task> _running = new();
 

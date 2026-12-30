@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `VISIONARY_DATABASE_URL` takes a `visionary://` URL (Settings → API keys →
+  Data push): rows are sent to the Visionary server over HTTP, with no
+  database connection and no driver gem.
+
 - The loaded gems (`Gem.loaded_specs`) go to `app_packages` 30 s after
   start, once per process, for Security → Posture.
   `VISIONARY_PACKAGES=false` turns it off.

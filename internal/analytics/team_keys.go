@@ -20,7 +20,8 @@ import (
 // with the first characters kept visible so people can tell keys apart.
 // Scopes: read, editor and admin use the HTTP API with that role's rights,
 // server and client send from SDKs and OTLP (client is public), scim manages
-// people for an identity provider and ci only runs checks and reports tests
+// people for an identity provider, ci only runs checks and reports tests and
+// push is the key in an SDK's visionary:// URL (push.go)
 
 const (
 	keyPrefix     = "vis_"
@@ -31,7 +32,7 @@ const (
 	keyCacheTTL = 30 * time.Second
 )
 
-var keyScopes = []string{"read", "editor", "admin", "server", "client", "scim", "ci"}
+var keyScopes = []string{"read", "editor", "admin", "server", "client", "scim", "ci", "push"}
 
 var keyRoles = map[string]role{"read": roleViewer, "editor": roleEditor, "admin": roleAdmin, "ci": roleViewer}
 
@@ -348,7 +349,7 @@ func (s *Server) handleCreateKey(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !slices.Contains(keyScopes, body.Scope) {
-		writeError(w, http.StatusBadRequest, "scope must be read, editor, admin, server, client, scim or ci")
+		writeError(w, http.StatusBadRequest, "scope must be read, editor, admin, server, client, scim, ci or push")
 		return
 	}
 	if body.ExpiresDays < 0 || body.ExpiresDays > 3650 {
@@ -360,8 +361,12 @@ func (s *Server) handleCreateKey(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "environment must be up to 63 lowercase letters, digits, dots, dashes or underscores, starting with a letter or digit; leave it empty for none")
 		return
 	}
-	if env != "" && body.Scope != "server" && body.Scope != "client" {
-		writeError(w, http.StatusBadRequest, "only server and client keys send data, so only they take an environment; leave it empty for this scope")
+	if env == "" && body.Scope == "push" {
+		writeError(w, http.StatusBadRequest, "a data push key needs an environment, such as production or stage: everything sent with it is filed under that one")
+		return
+	}
+	if env != "" && body.Scope != "server" && body.Scope != "client" && body.Scope != "push" {
+		writeError(w, http.StatusBadRequest, "only server, client and data push keys send data, so only they take an environment; leave it empty for this scope")
 		return
 	}
 	secret, err := newKeySecret()

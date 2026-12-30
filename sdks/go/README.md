@@ -36,6 +36,11 @@ VISIONARY_SERVICE=my-api   # any name; tells services apart on the dashboard
 VISIONARY_ENVIRONMENT=production   # required: production, stage, ...
 ```
 
+Or send over HTTP instead of opening the database to this service: create a
+**Data push** key in Settings → API keys and set the URL it gives you, such as
+`VISIONARY_DATABASE_URL=visionary://vis_KEY@visionary.example.com?environment=production`.
+No driver is needed then (see [Databases](#databases)).
+
 Without `VISIONARY_ENVIRONMENT` (or `Config.Environment`) nothing is
 collected: `New` returns `ErrNoEnvironment` and a nil agent, and the app runs
 as before.
@@ -69,7 +74,8 @@ outbound calls, users and more.
 
 ## Databases
 
-The service and the Visionary server must point at the same database.
+The service and the Visionary server must point at the same database, or the
+service sends to the server with a `visionary://` URL.
 
 | Database | Setting | Driver to import |
 |---|---|---|
@@ -77,6 +83,7 @@ The service and the Visionary server must point at the same database.
 | MySQL 8 | `VISIONARY_DATABASE_URL=mysql://user:pass@host:3306/db` | `github.com/go-sql-driver/mysql` |
 | SQLite | `VISIONARY_DATABASE_URL=sqlite:///var/lib/visionary/app.db` | `modernc.org/sqlite` |
 | Cloudflare D1 | `D1_ACCOUNT_ID`, `D1_DATABASE_ID`, `D1_API_TOKEN` (leave the URL unset, or set it to `d1://`) | none, it uses the REST API |
+| None: over HTTP | `VISIONARY_DATABASE_URL=visionary://vis_KEY@visionary.example.com?environment=production`, from Settings → API keys → Data push | none |
 
 - **SQLite on Windows:** `sqlite:///C:/data/visionary.db`.
 - **SQLite shared by two processes** (your app and the server on one host):
@@ -87,6 +94,9 @@ The service and the Visionary server must point at the same database.
   sets `time_zone`.
 - **D1:** the API token needs D1 edit access. `D1_API_BASE` overrides the
   Cloudflare API URL (for a proxy).
+- **Over HTTP:** HTTPS, except for `localhost`; add `&tls=off` for another
+  plain HTTP address. The URL's environment wins over `VISIONARY_ENVIRONMENT`.
+  Rows are retried for up to a minute while the server is away.
 - **Use a pool you already have:** set `Config.Database` and `Config.Dialect`
   instead of a URL. The app keeps owning the pool; `Close` leaves it open.
 
@@ -624,7 +634,7 @@ and the dashboards flag the N+1.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `VISIONARY_DATABASE_URL` | unset | `postgres://`, `mysql://`, `sqlite:///path` or `d1://`. See [Databases](#databases). |
+| `VISIONARY_DATABASE_URL` | unset | `postgres://`, `mysql://`, `sqlite:///path`, `d1://` or `visionary://`. See [Databases](#databases). |
 | `D1_ACCOUNT_ID`, `D1_DATABASE_ID`, `D1_API_TOKEN` | unset | Cloudflare D1, used when no URL (or `d1://`) is set. |
 | `D1_API_BASE` | Cloudflare's API | Another D1 API URL (a proxy). |
 | `VISIONARY_SERVICE` | none | Names the service when several share a database. |

@@ -75,7 +75,7 @@ class Agent:
         if self._backend is None:
             logger.warning("visionary: no database configured (set VISIONARY_DATABASE_URL or D1_*); collection is off")
             return
-        cfg.environment = normalize_environment(cfg.environment)
+        cfg.environment = normalize_environment(getattr(self._backend, "environment", "") or cfg.environment)
         if not cfg.environment:
             self._close_backend()
             logger.warning("visionary: no environment set (set VISIONARY_ENVIRONMENT or Config.environment, for "
@@ -122,6 +122,8 @@ class Agent:
             retention["system"] = cfg.system_retention_days
         if self._metrics is not None:
             retention["metrics"] = cfg.log_retention_days
+        if getattr(self._backend, "dialect", "") == "push":
+            retention = {}  # the server deletes old rows
         self._retention = Retention(self._backend, logger, retention)
 
     def _close_backend(self) -> None:

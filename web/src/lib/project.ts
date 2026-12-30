@@ -59,8 +59,8 @@ export interface Integration {
 const guide = (dir: string) => `${REPO}/tree/main/sdks/${dir}#readme`;
 
 /**
- * Setup for each platform. Server SDKs write straight to the database this
- * server reads; browser and mobile apps send to this server with a client key;
+ * Setup for each platform. Server SDKs write to the database this server
+ * reads, or send to this server with a visionary:// URL; browser and mobile apps send to this server with a client key;
  * anything instrumented with OpenTelemetry sends OTLP with an ingest key.
  */
 export function integrations(origin: string, latest: string): Integration[] {
@@ -69,6 +69,7 @@ export function integrations(origin: string, latest: string): Integration[] {
   const goTag = latest || "latest";
   const db = `# The same database this Visionary server reads
 VISIONARY_DATABASE_URL=postgres://user:pass@host:5432/app
+# or, over HTTP: the visionary:// URL from Settings → API keys → Data push
 # or, for Cloudflare D1: D1_ACCOUNT_ID, D1_DATABASE_ID, D1_API_TOKEN
 VISIONARY_SERVICE=my-api
 VISIONARY_ENVIRONMENT=production`;

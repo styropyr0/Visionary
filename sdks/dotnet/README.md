@@ -18,7 +18,8 @@ optional second package.
 ## Quick start
 
 You need .NET 8 or later, and a database the Visionary server also reads
-(PostgreSQL, MySQL/MariaDB, a SQLite file or Cloudflare D1).
+(PostgreSQL, MySQL/MariaDB, a SQLite file or Cloudflare D1). If the app cannot
+reach that database, it can [push over HTTP](#pushing-over-http) instead.
 
 **1. Install the package** from
 [nuget.org](https://www.nuget.org/packages/Visionary.AspNetCore), plus the
@@ -26,7 +27,7 @@ driver for your database:
 
 ```sh
 dotnet add package Visionary.AspNetCore --version 0.1.0
-dotnet add package Npgsql            # PostgreSQL; or MySqlConnector, or Microsoft.Data.Sqlite; none for D1
+dotnet add package Npgsql            # PostgreSQL; or MySqlConnector, or Microsoft.Data.Sqlite; none for D1 or visionary://
 ```
 
 The package depends only on the ASP.NET Core shared framework. It finds the
@@ -44,7 +45,8 @@ export VISIONARY_ENVIRONMENT=production   # required: production, stage, ...
 Without `VISIONARY_ENVIRONMENT` (or `VisionaryOptions.Environment`) nothing is
 collected: the app logs one warning and runs as before.
 
-For D1, set `D1_ACCOUNT_ID`, `D1_DATABASE_ID` and `D1_API_TOKEN` instead. Every
+To send rows to the Visionary server instead, set a `visionary://` URL; see
+[Pushing over HTTP](#pushing-over-http). For D1, set `D1_ACCOUNT_ID`, `D1_DATABASE_ID` and `D1_API_TOKEN` instead. Every
 setting can also go in `appsettings.json` under the same key. See
 [Choosing the database](#choosing-the-database).
 
@@ -576,8 +578,8 @@ page. See [Troubleshooting](#troubleshooting).
 
 ## Choosing the database
 
-The app and the Visionary server must point at the same database. The first
-match wins:
+The app and the Visionary server must point at the same database, unless the
+app pushes over HTTP. The first match wins:
 
 | Setting | Backend | Driver package |
 |---|---|---|
@@ -587,6 +589,7 @@ match wins:
 | `VISIONARY_DATABASE_URL=sqlite:///absolute/path.db` (or `sqlite3://`) | SQLite, absolute path | [Microsoft.Data.Sqlite](https://www.nuget.org/packages/Microsoft.Data.Sqlite) (or System.Data.SQLite) |
 | `VISIONARY_DATABASE_URL=sqlite://relative.db` | SQLite, relative to the working directory | as above |
 | `D1_ACCOUNT_ID`, `D1_DATABASE_ID`, `D1_API_TOKEN` (optionally `VISIONARY_DATABASE_URL=d1://`) | Cloudflare D1 over its REST API | none (`HttpClient`) |
+| `VISIONARY_DATABASE_URL=visionary://KEY@host?environment=production` | the Visionary server, [over HTTP](#pushing-over-http) | none (`HttpClient`) |
 
 Notes:
 
@@ -606,6 +609,27 @@ Notes:
   server.
 - SQLite and D1 suit modest traffic. For thousands of requests a second, use
   PostgreSQL or MySQL.
+
+### Pushing over HTTP
+
+Use this when the app runs somewhere that should not, or cannot, open the
+database. Create a key in **Settings → API keys → Data push** and set the URL
+it gives you:
+
+```sh
+export VISIONARY_DATABASE_URL="visionary://vis_KEY@visionary.example.com?environment=production"
+```
+
+- No driver is needed.
+- The `environment` in the URL wins over `VISIONARY_ENVIRONMENT`, which you can
+  leave out.
+- Requests use `https`, and `http` for `localhost`. Add `tls=off` to use `http`
+  for another host, such as a container name on a private network.
+- The server creates the tables and deletes old rows. The two
+  `*_RETENTION_DAYS` settings do nothing here.
+- If the server is away, a batch is retried for up to a minute, then dropped.
+- The key can only add rows and read the settings the SDK follows. Keep it
+  secret all the same. It never appears in the app's log.
 
 ## Configuration reference
 
@@ -686,6 +710,7 @@ Options only available in code:
 |---|---|---|
 | Nothing shows up, and the log says `visionary: no database configured (...); collection is off` | No URL, D1 settings or `DataSource` reached the app | Set `VISIONARY_DATABASE_URL` (or all three `D1_*`) in the environment or `appsettings.json` of the running app, then restart |
 | Nothing shows up, and the log says `visionary: no environment set (...); collection is off` | `VISIONARY_ENVIRONMENT` is unset or not a valid name | Set it to `production`, `stage` or another name of lowercase letters, digits, `.`, `_` and `-`, then restart |
+| `visionary: ... dropped: push: status 401: ...` | The data push key was revoked or has expired | Create a new key in Settings → API keys and set its URL |
 | Startup logs `visionary: ...; collection is off` with a driver or scheme message | The driver package isn't referenced, or the URL scheme is wrong | Add the driver package from [Choosing the database](#choosing-the-database) and check the URL |
 | `call builder.Services.AddVisionary() before app.UseVisionary()` | `UseVisionary()` without `AddVisionary()` | Add `builder.Services.AddVisionary()` before `builder.Build()` |
 | Rows are written but the dashboard is empty | The app and the server use different databases, or the dashboard filters another service or environment | Point both at the same database. Check `VISIONARY_SERVICE`, `VISIONARY_ENVIRONMENT` and the dashboard's service filter and environment switcher |
@@ -708,8 +733,10 @@ Everything is queued without blocking the request (5000 entries at most;
 beyond that entries are dropped and counted) and written by a background
 service when a batch is full or every 3 seconds. A batch is 50 entries on D1
 and 500 on PostgreSQL, MySQL and SQLite (`BatchSize`, up to 2000), sent as one
-multi-row INSERT per table; PostgreSQL and MySQL write up to 4 batches at once.
-A failed batch is retried twice (after 1 s, then 2 s). Shutdown drains the
+multi-row INSERT per table; PostgreSQL, MySQL and `visionary://` write up to 4
+batches at once.
+A failed batch is retried twice (after 1 s, then 2 s), or for up to a minute
+when [pushing over HTTP](#pushing-over-http). Shutdown drains the
 queue. `Visionary.WriterStats()` returns the rows queued, written and dropped,
 for load tests and health checks. A database that goes down never
 affects requests: writes fail on the background services and are logged.

@@ -186,12 +186,14 @@ module Visionary
 
     # The database first: with neither set, only that is reported.
     def open_store(cfg)
-      store = Store.open(cfg)
+      store = Store.open(cfg, @logger)
       unless store
         @logger.warn("visionary: no database configured (set VISIONARY_DATABASE_URL or D1_*); collection is off")
         return nil
       end
-      unless (environment = Config.normalize_environment(cfg.environment))
+      # The server files pushed rows under the URL's environment anyway
+      wanted = (store.environment if store.is_a?(Store::Push)) || cfg.environment
+      unless (environment = Config.normalize_environment(wanted))
         store.close
         @logger.warn("visionary: no environment set (set VISIONARY_ENVIRONMENT or config.environment, for example " \
                      "production or stage: lowercase letters, digits, dots, dashes and underscores, 63 characters " \

@@ -1,4 +1,5 @@
-"""Where rows go: D1 over REST, or a DB-API connection (SQLite, PostgreSQL, MySQL)."""
+"""Where rows go: D1 over REST, a DB-API connection (SQLite, PostgreSQL, MySQL), or
+the Visionary server over HTTP (_push.py)."""
 
 from __future__ import annotations
 
@@ -261,6 +262,8 @@ def insert_statements(table: str, cols: Sequence[str], rows: List[Tuple[Any, ...
 
 class Backend:
     dialect = ""
+    # Set by a visionary:// URL that names one; wins over Config.environment
+    environment = ""
 
     def create_schema(self, table: str) -> None:
         """Create a schema group ("requests", "system", "telemetry", "logs" or "metrics"): its
@@ -647,9 +650,15 @@ def open_backend(cfg: Any) -> Optional[Backend]:
             return D1Backend(D1Client(cfg.d1_account_id, cfg.d1_database_id, cfg.d1_api_token, cfg.d1_api_base))
         return None
 
+    from ._push import PushBackend, is_push_url
+
+    if is_push_url(url):
+        return PushBackend(url)
+
     scheme, sep, rest = url.partition("://")
     if not sep:
-        raise StorageError("visionary: VISIONARY_DATABASE_URL needs a scheme (postgres://, mysql://, sqlite://, d1://)")
+        raise StorageError("visionary: VISIONARY_DATABASE_URL needs a scheme (postgres://, mysql://, sqlite://, d1://, "
+                           "visionary://)")
     dialect = _normalize_dialect(scheme.split("+", 1)[0])
     if dialect == "d1":
         return _d1_from_url(cfg, rest)

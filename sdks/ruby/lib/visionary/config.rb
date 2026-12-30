@@ -6,8 +6,8 @@ module Visionary
   # override or to add hooks.
   #
   # Storage is chosen in this order: +connection+ (an ActiveRecord connection
-  # class such as ActiveRecord::Base), then +database_url+, then the D1
-  # credentials.
+  # class such as ActiveRecord::Base), then +database_url+ (a visionary:// URL
+  # pushes to the Visionary server instead), then the D1 credentials.
   class Config
     COMMIT_VARIABLES = %w[
       RAILWAY_GIT_COMMIT_SHA RENDER_GIT_COMMIT VERCEL_GIT_COMMIT_SHA HEROKU_SLUG_COMMIT

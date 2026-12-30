@@ -284,14 +284,25 @@ func rowCount(stmts []stmt) int64 {
 	return n
 }
 
-// send writes stmts, retrying up to 3 attempts in total.
+// send writes stmts, retrying up to 3 attempts in total, or until ctx ends
+// (a minute) when pushing, so a restart of the Visionary server loses nothing.
 func (w *writer) send(ctx context.Context, stmts []stmt) bool {
+	_, pushing := w.db.(*pushStore)
 	var err error
-	for attempt := 1; attempt <= 3; attempt++ {
+	for attempt := 1; ; attempt++ {
 		if err = w.db.batch(ctx, stmts); err == nil {
 			return true
 		}
-		if attempt < 3 && !sleepCtx(ctx, time.Duration(attempt)*time.Second) {
+		wait := time.Duration(attempt) * time.Second
+		if pushing {
+			var again bool
+			if wait, again = pushRetry(err, attempt); !again {
+				break
+			}
+		} else if attempt == 3 {
+			break
+		}
+		if !sleepCtx(ctx, wait) {
 			break
 		}
 	}

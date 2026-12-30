@@ -9,7 +9,6 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.Condition;
 import java.util.concurrent.locks.ReentrantLock;
@@ -33,7 +32,6 @@ final class RequestWriter implements VisionaryWriterStats.Source {
 
     static final int QUEUE_SIZE = 5000;
     static final Duration FLUSH_INTERVAL = Duration.ofSeconds(3);
-    private static final int ATTEMPTS = 3;
     /** Redaction regexes recurse; a roomy stack keeps pathological bodies from failing. */
     private static final long STACK_SIZE = 8L << 20;
 
@@ -235,19 +233,10 @@ final class RequestWriter implements VisionaryWriterStats.Source {
             return;
         }
         long count = rows.values().stream().mapToLong(List::size).sum();
-        Exception last = null;
-        for (int attempt = 1; attempt <= ATTEMPTS; attempt++) {
-            try {
-                ensureSchema();
-                store.insert(rows);
-                written.addAndGet(count);
-                return;
-            } catch (Exception e) {
-                last = e;
-                if (attempt < ATTEMPTS && !sleep(Duration.ofSeconds(attempt))) {
-                    break;
-                }
-            }
+        Exception last = WriterFlushes.send(store, this::ensureSchema, rows);
+        if (last == null) {
+            written.addAndGet(count);
+            return;
         }
         lost.addAndGet(count);
         log.error("visionary: batch write failed; " + batch.size() + " entries dropped: " + last);
@@ -455,15 +444,5 @@ final class RequestWriter implements VisionaryWriterStats.Source {
 
     private static boolean isEmpty(String s) {
         return s == null || s.isEmpty();
-    }
-
-    private static boolean sleep(Duration d) {
-        try {
-            TimeUnit.MILLISECONDS.sleep(d.toMillis());
-            return true;
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            return false;
-        }
     }
 }

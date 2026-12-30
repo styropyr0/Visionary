@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"mime"
 	"net/http"
@@ -198,7 +199,11 @@ func otlpKeyFrom(get func(string) string) string {
 // otlpReadBody reads the body, gunzipping it, and enforces otlpMaxBody on
 // both the wire and the decompressed size.
 func otlpReadBody(w http.ResponseWriter, r *http.Request) ([]byte, int, error) {
-	var src io.Reader = http.MaxBytesReader(w, r.Body, otlpMaxBody)
+	return readIngestBody(w, r, otlpMaxBody)
+}
+
+func readIngestBody(w http.ResponseWriter, r *http.Request, limit int64) ([]byte, int, error) {
+	var src io.Reader = http.MaxBytesReader(w, r.Body, limit)
 	switch strings.ToLower(strings.TrimSpace(r.Header.Get("Content-Encoding"))) {
 	case "", "identity":
 	case "gzip":
@@ -211,12 +216,12 @@ func otlpReadBody(w http.ResponseWriter, r *http.Request) ([]byte, int, error) {
 	default:
 		return nil, http.StatusUnsupportedMediaType, errors.New("Content-Encoding must be gzip or identity")
 	}
-	body, err := io.ReadAll(io.LimitReader(src, otlpMaxBody+1))
+	body, err := io.ReadAll(io.LimitReader(src, limit+1))
 	if err != nil {
 		return nil, otlpReadStatus(err), errors.New("the body could not be read")
 	}
-	if len(body) > otlpMaxBody {
-		return nil, http.StatusRequestEntityTooLarge, errors.New("the body is larger than 8 MB")
+	if int64(len(body)) > limit {
+		return nil, http.StatusRequestEntityTooLarge, fmt.Errorf("the body is larger than %d MB", limit>>20)
 	}
 	return body, 0, nil
 }

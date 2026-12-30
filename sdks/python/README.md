@@ -6,7 +6,8 @@ dashboard, with its route, status, time, user, errors, database queries and
 outbound calls, plus CPU, memory and GC samples of the process.
 
 The SDK writes straight into a database (PostgreSQL, MySQL, SQLite or
-Cloudflare D1) that the Visionary server reads. All slow work runs on
+Cloudflare D1) that the Visionary server reads, or
+[pushes over HTTP](#pushing-over-http) to the server itself. All slow work runs on
 background threads, so requests are never blocked or slowed.
 
 ## Quick start
@@ -19,7 +20,7 @@ About 10 minutes. You need a running Visionary server (see
 ```sh
 pip install "visionary-sdk[postgres]"   # PostgreSQL (psycopg 3)
 pip install "visionary-sdk[mysql]"      # MySQL (PyMySQL)
-pip install visionary-sdk               # SQLite or Cloudflare D1: no extra needed
+pip install visionary-sdk               # SQLite, Cloudflare D1 or a visionary:// URL: no extra needed
 ```
 
 Add `system` (psutil) for full host metrics on macOS and Windows, or `all`
@@ -34,7 +35,11 @@ VISIONARY_ENVIRONMENT=production  # required: production, stage, ...
 VISIONARY_SERVICE=my-api          # any name; tells services apart
 ```
 
-`VISIONARY_ENVIRONMENT` is required. Without it the SDK logs one warning and
+If the service cannot reach the database, or should not, use a
+`visionary://` URL instead (see [Pushing over HTTP](#pushing-over-http)).
+
+`VISIONARY_ENVIRONMENT` is required (a `visionary://` URL already carries
+it). Without it the SDK logs one warning and
 collects nothing; your app runs as usual.
 
 **3. Add the middleware.** Django shown; Flask and FastAPI are below.
@@ -512,7 +517,8 @@ The release is `VISIONARY_RELEASE`, else the first of
 
 ## Choosing the database
 
-The app and the Visionary server must use the same database. The SDK takes
+The app and the Visionary server must use the same database, unless the app
+[pushes over HTTP](#pushing-over-http). The SDK takes
 the first of these that is set:
 
 1. **Your own connection factory**, when the app already has a driver:
@@ -538,6 +544,7 @@ the first of these that is set:
 | MySQL 8 / MariaDB | `mysql://user:pass@host:3306/db` | `visionary-sdk[mysql]` (PyMySQL) |
 | SQLite | `sqlite:///var/lib/app/visionary.db`, `sqlite:///C:/data/visionary.db` on Windows, `sqlite://relative.db` | nothing (stdlib `sqlite3`) |
 | Cloudflare D1 | leave it unset, or `d1://`, and set `D1_ACCOUNT_ID`, `D1_DATABASE_ID`, `D1_API_TOKEN` | nothing |
+| None: push to the Visionary server | `visionary://KEY@visionary.example.com?environment=production` | nothing |
 
 The D1 token needs D1 edit access; `D1_API_BASE` overrides the API URL.
 SQLite works only when the app and the server run on the same host; the SDK
@@ -553,6 +560,28 @@ Tables are created at startup from the schema files in the package
 database never delays boot. If the database is down, creation is retried
 before each write. Older tables gain missing columns in place.
 
+### Pushing over HTTP
+
+With a `visionary://` URL the SDK sends its rows to the Visionary server over
+HTTP, so the service needs no database access and no driver. Make the URL
+under **Settings → API keys → Data push** and set it like any database URL:
+
+```sh
+VISIONARY_DATABASE_URL=visionary://vis_KEY@visionary.example.com?environment=production
+VISIONARY_SERVICE=my-api
+```
+
+- The environment in the URL wins over `VISIONARY_ENVIRONMENT`.
+- It uses HTTPS, except for `localhost` and other loopback addresses. Add
+  `&tls=off` for a server without HTTPS on a private network, or `&tls=on` to
+  force it.
+- While the server is down or busy, a batch is retried for up to a minute,
+  then dropped with an error log.
+- The server creates the tables and deletes old rows, so
+  `VISIONARY_LOG_RETENTION_DAYS` and `VISIONARY_SYSTEM_RETENTION_DAYS` have
+  no effect.
+- The URL contains the key: keep it secret, like a database password.
+
 ## Configuration
 
 Every variable has a matching `visionary.Config` attribute. Set it on the
@@ -564,7 +593,7 @@ result of `visionary.from_env()` and pass that to `init()`.
 | `D1_ACCOUNT_ID`, `D1_DATABASE_ID`, `D1_API_TOKEN`, `D1_API_BASE` | `d1_account_id`, `d1_database_id`, `d1_api_token`, `d1_api_base` | | Cloudflare D1. |
 | | `connection_factory`, `dialect` | | Your own connection; see above. |
 | `VISIONARY_SERVICE` | `service` | empty | Service name on every row. |
-| `VISIONARY_ENVIRONMENT` | `environment` | none, required | Environment on every row: `production`, `stage`, ... Without a valid one collection is off. |
+| `VISIONARY_ENVIRONMENT` | `environment` | none, required | Environment on every row: `production`, `stage`, ... Without a valid one collection is off. The one in a `visionary://` URL wins. |
 | `VISIONARY_RELEASE` | `version` | platform commit | Release on every row and the deploy marker. |
 | `VISIONARY_INSTANCE` | `instance` | hostname | Labels this process on **System**. When the hostname is a Docker container ID (new on each rebuild), the service name, else `python-app`. |
 | `VISIONARY_LOG_REQUESTS` | `log_requests` | `true` | Request logging on or off. |
@@ -595,7 +624,7 @@ result of `visionary.from_env()` and pass that to `init()`.
 | `VISIONARY_PACKAGES` | `packages` | `true` | Report installed distributions to `app_packages`. |
 | | `log_queue_size` | `10000` | Log line queue; when full, new lines are dropped and logged. |
 | | `queue_size` | `5000` | Request queue entries; when full, new entries are dropped and logged. |
-| | `batch_size` | `0` | Rows per write; 0 means 500 on SQL databases (at most 2000) and 50 on D1. |
+| | `batch_size` | `0` | Rows per write; 0 means 500 on SQL databases and when pushing (at most 2000) and 50 on D1. |
 | | `flush_interval` | `3.0` | Seconds between writes. |
 | | `db_stats` | | Pool stats for the `db_*` columns. |
 | | `disk_path` | working directory | Filesystem reported in the disk columns. |
@@ -629,7 +658,8 @@ Redaction runs before anything is stored, case-insensitive:
 
 Writes: requests, spans, errors and the release row are batched (up to 50
 every 3 s, one transaction per flush). A failed batch is retried up to 3
-times, then dropped with an error log. System samples are written 4 at a
+times (for up to a minute when [pushing](#pushing-over-http)), then dropped
+with an error log. System samples are written 4 at a
 time and kept (up to an hour) while the database is unreachable.
 
 ## API
@@ -660,6 +690,9 @@ time and kept (up to an hour) while the database is unreachable.
 | Nothing shows up; no `visionary:` lines at all | The middleware is not installed, or INFO logs are hidden. | Check the middleware is listed first. Turn on INFO for the `visionary` logger to see its start lines. |
 | Nothing shows up, but the SDK logs fine | The app and the server use different databases. | Point both at the same database (same host, database name and, for D1, the same database id). |
 | `PostgreSQL needs psycopg: pip install 'visionary-sdk[postgres]'` (or MySQL / PyMySQL) | The driver for the URL scheme is missing. | Install the extra. |
+| `the visionary:// URL is not valid` | The URL was cut or changed. | Copy it again from **Settings → API keys**. |
+| `visionary push: status 401` | The data push key expired or was revoked. | Make a new one under **Settings → API keys → Data push**. |
+| `the server did not take every row` | The Visionary server is older than the SDK. | Update the server. |
 | `create ... schema failed (will retry)` | The database user cannot create tables, or the database is down. | Grant `CREATE`, or check the connection. It retries before each write. |
 | Requests show but no outbound calls | HTTP is not hooked by default. | Call `visionary.instrument_http()` at startup or set `VISIONARY_INSTRUMENT_HTTP=true`. |
 | Requests show but no database queries (Flask, FastAPI) | The driver is not instrumented (only Django's ORM is automatic). | Add `instrument_sqlalchemy(engine)` or `instrument_connection(conn)`. |

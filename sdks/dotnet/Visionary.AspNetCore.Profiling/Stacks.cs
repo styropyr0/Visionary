@@ -337,7 +337,7 @@ internal static class SampleFilter
     /// </summary>
     private static readonly HashSet<string> SdkBackgroundTypes = new(StringComparer.Ordinal)
     {
-        "TelemetryWriter", "RowBuilder", "Retention", "SqlStore", "D1Store", "StoreFactory", "StoreExtensions",
+        "TelemetryWriter", "RowBuilder", "Retention", "SqlStore", "D1Store", "PushStore", "PushBody", "StoreFactory", "StoreExtensions",
         "Schema", "SystemSampler", "HostSampler", "CgroupReader", "ProcFs", "Native", "Redactor", "ErrorFields",
     };
 

@@ -17,6 +17,8 @@ const SQL_BATCH = 500;
 const MAX_SQL_BATCH = 2000;
 const PARALLEL_WRITES = 4;
 const FLUSH_MS = 3000;
+/** How long a batch is retried when pushing, so a server restart loses nothing */
+const PUSH_RETRY_MS = 60_000;
 
 export type Item = { entry: Entry } | { table: Table; args: Value[] } | { log: LogRecord };
 
@@ -146,16 +148,20 @@ export class Writer {
       return;
     }
     let err: unknown;
-    for (let attempt = 1; attempt <= 3; attempt++) {
+    const pushing = !!this.store.retryDelay;
+    const until = pushing ? Date.now() + PUSH_RETRY_MS : undefined;
+    for (let attempt = 1; ; attempt++) {
       try {
         if (!(await this.ready())) throw new Error("tables not ready");
-        await this.store.batch(stmts);
+        await this.store.batch(stmts, until);
         this.written += batch.length;
         return;
       } catch (e) {
         err = e;
       }
-      if (attempt < 3) await sleep(attempt * 1000);
+      const wait = pushing ? this.store.retryDelay!(err, attempt) : attempt < 3 ? attempt * 1000 : undefined;
+      if (wait === undefined || (until && Date.now() + wait >= until)) break;
+      await sleep(wait, pushing);
     }
     this.lost += batch.length;
     this.logger.error(`visionary: batch write failed; ${batch.length} rows dropped: ${errMessage(err)}`);

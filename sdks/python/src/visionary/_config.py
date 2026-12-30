@@ -14,7 +14,8 @@ class Config:
     """Everything the agent needs. ``from_env()`` fills it from ``VISIONARY_*``.
 
     Storage is chosen in this order: ``connection_factory`` + ``dialect``,
-    then ``database_url``, then the ``d1_*`` credentials.
+    then ``database_url``, then the ``d1_*`` credentials. A ``visionary://``
+    ``database_url`` sends rows to the Visionary server over HTTP instead.
     """
 
     database_url: str = ""

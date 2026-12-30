@@ -21,6 +21,8 @@ The tables can live in any of these. All SDKs support all four:
 `VISIONARY_DATABASE_URL` picks the backend from its scheme: `postgres://` or
 `postgresql://`, `mysql://`, `sqlite:///absolute/path.db` (or
 `sqlite://relative.db`), `d1://` (or unset with the `D1_*` variables present).
+`visionary://` is no database: rows go to the Visionary server over HTTP (see
+Pushing over HTTP).
 SDKs may also accept a connection/pool the application already has, which is
 preferred: the app controls drivers and pooling.
 
@@ -128,6 +130,78 @@ Cloudflare REST API, `Authorization: Bearer <D1_API_TOKEN>`:
   in SQL and send `""` for NULL.
 - At most 100 bound params per statement; at most 50 statements per batch.
 - Retention deletes read `result[0].meta.changes` to know how many rows went.
+
+## Pushing over HTTP (`visionary://`)
+
+For a service that should not, or cannot, reach the database: it sends the
+rows it would have written to the Visionary server. The dashboard makes the URL
+(Settings → API keys → Data push), and it goes where any database URL goes:
+
+    VISIONARY_DATABASE_URL=visionary://vis_KEY@visionary.example.com?environment=production
+
+`sdks/go/push.go` is the reference and `sdks/go/push_test.go` the cases to
+cover. It needs no driver: use the language's own HTTP client.
+
+**URL.** `visionary://KEY@HOST[:PORT][/base/path][?environment=NAME][&tls=on|off]`,
+scheme case-insensitive, unknown parameters ignored.
+
+- `https`, except for the hosts `localhost`, `*.localhost`, `127.0.0.0/8` and
+  `::1`, which use `http`. `tls=off` (or `false`, `0`) forces `http` and
+  `tls=on` (or `true`, `1`) `https`; any other value is an invalid URL.
+- Requests go to `<scheme>://HOST[:PORT][/base/path]/api/ingest/push/...` with
+  `Authorization: Bearer KEY`.
+- `environment` in the URL wins over the SDK's option and
+  `VISIONARY_ENVIRONMENT`, because the server files every row under the key's
+  environment anyway. Without it those apply as usual; an invalid one counts
+  as missing.
+- An invalid URL is reported like any other unusable database URL. **No error,
+  log line or exception may contain the key or the URL.**
+
+**Rows.** `POST /rows`, `Content-Type: application/json`, gzipped with
+`Content-Encoding: gzip`:
+
+```json
+{"tables": [{"table": "spans", "columns": ["created_at", "..."], "rows": [["2026-12-30T10:00:00.000Z", "..."]]}]}
+```
+
+- The same tables, columns and typed values as on a SQL backend: numbers as
+  numbers, null for missing, NaN and infinities as null. Batch size, queue
+  and up to 4 batches at once as on PostgreSQL.
+- The easy way is one more store that reads table, columns and rows back out
+  of the SDK's own `INSERT INTO t (a, b) VALUES ...` and its parameters.
+- Split a batch so that no request has more than 4 MB of uncompressed JSON
+  (the server takes 16 MB). A single row larger than that goes alone.
+- The answer is `200 {"written": n, "rejected": n}`. When `rejected` is above
+  0 warn once per process: the server is probably older than the SDK.
+- Send exactly the same bytes (before compression) when retrying. The server
+  remembers what it stored for 10 minutes and answers a repeat without
+  storing it twice, so a timeout is safe to retry.
+
+**Failures.** 429, 408, 5xx, timeouts and connection errors are worth
+retrying; every other status, redirects included, is not. The row writer
+retries a batch for up to 60 s in total instead of 3 attempts, waiting 1, 2, 4,
+8, then 10 s, or `Retry-After` when that is longer (30 s at most), then drops it. Shutdown keeps its own time limit. Everything else (release,
+packages, system samples, profiles) handles a failed write as it does for a
+database. Give a request 30 s. Never follow redirects. The error text is
+`error` in the JSON answer.
+
+**Schema and retention.** The server creates and migrates the tables and
+deletes old rows: `CREATE`, `ALTER`, column queries and purges do nothing
+here, and `VISIONARY_LOG_RETENTION_DAYS` and
+`VISIONARY_SYSTEM_RETENTION_DAYS` have no effect.
+
+**Settings.** Reads of `visionary_settings` become
+`GET /settings?name=ratelimit.version` or `GET /settings?prefix=logs.`, answered
+`{"settings": [["logs.level", "info"]]}`. Only the names SDKs follow can be
+read: `requests.`, `logs.`, `profile.`, `ratelimit.` and
+`config.sdk_system_metrics`.
+
+**Query plans** (SDKs with an explainer): `GET /explain` →
+`{"pending": [{"id", "target", "statement"}]}`, `POST /explain/{id}/claim`
+`{"instance"}` → `{"claimed": bool}`, `POST /explain/{id}/result`
+`{"instance", "status", "plan", "error"}` with the same instance.
+
+The SDK's own calls here are never recorded as spans or logs.
 
 ## Request log (`api_logs`)
 

@@ -4,8 +4,8 @@ import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.Condition;
 import java.util.concurrent.locks.ReentrantLock;
@@ -19,7 +19,6 @@ final class LogWriter implements VisionaryWriterStats.Source {
     private static final Log log = LogFactory.getLog(LogWriter.class);
 
     static final int QUEUE_SIZE = 10_000;
-    private static final int ATTEMPTS = 3;
     /** The secret regexes recurse deeply on long lines, so give the thread a big stack. */
     private static final long STACK_SIZE = 8L << 20;
     private static final String HOST = VisionaryConfig.hostname();
@@ -176,19 +175,10 @@ final class LogWriter implements VisionaryWriterStats.Source {
         if (rows.isEmpty()) {
             return;
         }
-        Exception last = null;
-        for (int attempt = 1; attempt <= ATTEMPTS; attempt++) {
-            try {
-                ensureSchema();
-                store.insert(Table.APP_LOGS, rows);
-                written.addAndGet(rows.size());
-                return;
-            } catch (Exception e) {
-                last = e;
-                if (attempt < ATTEMPTS && !sleep(Duration.ofSeconds(attempt))) {
-                    break;
-                }
-            }
+        Exception last = WriterFlushes.send(store, this::ensureSchema, Map.of(Table.APP_LOGS, rows));
+        if (last == null) {
+            written.addAndGet(rows.size());
+            return;
         }
         lost.addAndGet(rows.size());
         log.error("visionary: app log write failed; " + rows.size() + " lines dropped: " + last);
@@ -237,15 +227,5 @@ final class LogWriter implements VisionaryWriterStats.Source {
             Values.cap(func, 255),
             (long) (LogRules.bytes(message) + LogRules.bytes(attrs)),
         };
-    }
-
-    private static boolean sleep(Duration d) {
-        try {
-            TimeUnit.MILLISECONDS.sleep(d.toMillis());
-            return true;
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            return false;
-        }
     }
 }

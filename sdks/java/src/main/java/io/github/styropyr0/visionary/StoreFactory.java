@@ -33,6 +33,9 @@ final class StoreFactory {
             if (url.toLowerCase(Locale.ROOT).startsWith("d1:")) {
                 return d1(cfg, json);
             }
+            if (PushUrl.matches(url)) {
+                return new PushStore(url, json);
+            }
             return jdbc(url, loader);
         }
         if (cfg.hasD1Credentials()) {
@@ -106,8 +109,10 @@ final class StoreFactory {
                 }
                 return new JdbcTarget(Dialect.SQLITE, "jdbc:sqlite:" + path, new Properties());
             }
-            throw new IllegalArgumentException("unsupported VISIONARY_DATABASE_URL scheme in " + redact(raw)
-                    + " (use postgres://, mysql://, sqlite://, d1:// or a jdbc: URL)");
+            throw new IllegalArgumentException("unsupported VISIONARY_DATABASE_URL scheme in "
+                    // a mistyped visionary:// URL still holds its key
+                    + redact(raw).replaceAll("vis_[^@/?\\s]+", "***")
+                    + " (use postgres://, mysql://, sqlite://, d1://, visionary:// or a jdbc: URL)");
         }
 
         /** The server shares the SQLite file, so wait up to 5 s for its lock and use WAL */

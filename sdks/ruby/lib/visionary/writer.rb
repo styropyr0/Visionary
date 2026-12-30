@@ -172,7 +172,8 @@ module Visionary
         return
       end
       err = nil
-      3.times do |attempt|
+      started = mono
+      (1..).each do |attempt|
         @groups.each { |g| @schemas.ensure(g) }
         begin
           @store.batch(stmts)
@@ -181,10 +182,18 @@ module Visionary
         rescue StandardError => e
           err = e
         end
-        sleep(attempt + 1) if attempt < 2
+        break unless (wait = retry_wait(err, attempt, mono - started))
+        sleep(wait)
       end
       @logger.error("visionary: batch write failed; #{rows.size} rows dropped: #{err.message}")
       count(:@lost, rows.size)
+    end
+
+    # Three attempts, but a pushing store decides for itself, so a restart of
+    # the Visionary server loses nothing. nil gives up.
+    def retry_wait(err, attempt, elapsed)
+      return @store.retry_wait(err, attempt, elapsed) if @store.respond_to?(:retry_wait)
+      attempt if attempt < 3
     end
 
     def count(var, n)

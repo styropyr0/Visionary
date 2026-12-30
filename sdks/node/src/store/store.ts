@@ -30,15 +30,16 @@ import {
   traceIndexSQL,
 } from "./sql.js";
 
-/** Where rows go: D1 over REST, or a SQL connection. */
+/** Where rows go: D1 over REST, the Visionary server over HTTP, or a SQL connection. */
 export interface Store {
   readonly dialect: Dialect;
   /** Args travel as strings (D1). */
   readonly stringParams: boolean;
   /** Runs each statement of a schema script; MySQL's duplicate index error is ignored. */
   execScript(script: string): Promise<void>;
-  /** Runs all statements in one transaction (or one D1 batch call). */
-  batch(stmts: Stmt[]): Promise<void>;
+  /** Runs all statements in one transaction (or one D1 batch call). A pushing
+   * store gives up at `until` (epoch ms). */
+  batch(stmts: Stmt[], until?: number): Promise<void>;
   /** Runs one statement and reports the rows it changed. */
   execChanges(sql: string, args: Stmt["args"]): Promise<number>;
   /** Runs a query that returns one name per row. */
@@ -46,6 +47,9 @@ export interface Store {
   /** Runs a query; every value comes back as text ("" for NULL). */
   rows(sql: string, args: Stmt["args"]): Promise<string[][]>;
   close(): Promise<void>;
+  /** Set when pushing over HTTP: milliseconds to wait before attempt + 1,
+   * undefined when the failure is final. */
+  retryDelay?(err: unknown, attempt: number): number | undefined;
 }
 
 export type Schema = "requests" | "system" | "telemetry" | "logs" | "metrics";

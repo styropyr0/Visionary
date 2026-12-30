@@ -17,7 +17,9 @@ metrics, and CPU profiles when you turn them on in the dashboard.
 ## Quick start
 
 You need Ruby 3.1 or later, and a database the Visionary server also reads
-(PostgreSQL, MySQL, a SQLite file or Cloudflare D1).
+(PostgreSQL, MySQL, a SQLite file or Cloudflare D1). An app that can't reach
+the database can [push to the Visionary server](#push-to-the-visionary-server)
+instead.
 
 **1. Install the gem.** Add it to your Gemfile with the driver for your
 database:
@@ -25,7 +27,7 @@ database:
 ```ruby
 # Gemfile
 gem "visionary-sdk", "~> 0.1", require: "visionary"
-gem "pg"   # or "mysql2", or "sqlite3"; none for D1
+gem "pg"   # or "mysql2", or "sqlite3"; none for D1 or a visionary:// URL
 ```
 
 ```sh
@@ -50,7 +52,8 @@ database can hold production and stage and the dashboard shows them apart.
 It is required: without it the SDK logs one warning and records nothing (the
 app runs as usual). Nothing is guessed from `RAILS_ENV` or `RACK_ENV`.
 
-For D1, set `D1_ACCOUNT_ID`, `D1_DATABASE_ID` and `D1_API_TOKEN` instead. See
+For D1, set `D1_ACCOUNT_ID`, `D1_DATABASE_ID` and `D1_API_TOKEN` instead. To
+push over HTTP, use the `visionary://` URL from the dashboard. See
 [Choosing the database](#choosing-the-database).
 
 **3. Add the middleware.**
@@ -78,7 +81,8 @@ Tables are created on first use. At exit the SDK flushes what is queued (it
 registers an `at_exit` hook that calls `Visionary.close`).
 
 Rows are written as multi-row INSERTs, 500 rows a batch, with up to four
-batches in flight on PostgreSQL and MySQL (one at a time on SQLite and D1).
+batches in flight on PostgreSQL, MySQL and `visionary://` (one at a time on
+SQLite and D1).
 `Visionary.writer_stats` returns rows `queued`, `written` and `dropped`, for
 load tests and health checks.
 
@@ -535,8 +539,8 @@ page. See [Troubleshooting](#troubleshooting).
 
 ## Choosing the database
 
-The app and the Visionary server must point at the same database. The first
-match wins:
+The app and the Visionary server must point at the same database, or the app
+pushes to the server with a `visionary://` URL. The first match wins:
 
 | Setting | Backend | Driver gem |
 |---|---|---|
@@ -545,6 +549,7 @@ match wins:
 | `VISIONARY_DATABASE_URL=mysql://user:pass@host:3306/db` (or `mysql2://`) | MySQL | `mysql2` |
 | `VISIONARY_DATABASE_URL=sqlite:///absolute/path.db` | SQLite, absolute path | `sqlite3` |
 | `VISIONARY_DATABASE_URL=sqlite://relative.db` | SQLite, relative to the working directory | `sqlite3` |
+| `VISIONARY_DATABASE_URL=visionary://KEY@host?environment=production` | the Visionary server, over HTTP(S) | none (`Net::HTTP`) |
 | `D1_ACCOUNT_ID`, `D1_DATABASE_ID`, `D1_API_TOKEN` (optionally `VISIONARY_DATABASE_URL=d1://`) | Cloudflare D1 over HTTPS | none (`Net::HTTP`) |
 
 Notes:
@@ -561,6 +566,29 @@ Notes:
   server.
 - SQLite and D1 suit modest traffic. For thousands of requests a second, use
   PostgreSQL or MySQL.
+
+### Push to the Visionary server
+
+**When:** the app runs on another server and you don't want to open the
+database to it.
+
+1. In the dashboard, open **Settings → API keys → Data push** and create a
+   key.
+2. Set the URL you get:
+
+   ```sh
+   export VISIONARY_DATABASE_URL='visionary://vis_KEY@visionary.example.com?environment=production'
+   ```
+
+No driver gem is needed. The URL holds the key, so treat it as a password.
+
+- The URL's `environment` wins over `VISIONARY_ENVIRONMENT`.
+- It uses HTTPS, except for `localhost` and loopback addresses. Add `tls=off`
+  for a server without HTTPS on a private network, or `tls=on` to force it.
+- If the server is down or restarting, a batch of rows is retried for up to
+  60 seconds, then dropped.
+- The server creates the tables and deletes old rows, so the
+  `*_RETENTION_DAYS` options do nothing here.
 
 ## Configuration reference
 
@@ -624,7 +652,7 @@ Options only available in code:
 | `disk_path` | working directory | Filesystem whose usage is reported |
 | `queue_size` | `5000` | Rows queued before new ones are dropped |
 | `log_queue_size` | `10000` | Log lines queued (on their own writer) before new ones are dropped |
-| `batch_size` | `500` on SQL, `50` on D1 | Rows per write (up to 2000; D1 at most 50) |
+| `batch_size` | `500` on SQL and `visionary://`, `50` on D1 | Rows per write (up to 2000; D1 at most 50) |
 | `flush_interval` | `3.0` | Seconds between writes when the batch isn't full |
 
 Always redacted: the headers `Authorization`, `Proxy-Authorization`,
@@ -641,6 +669,8 @@ Always redacted: the headers `Authorization`, `Proxy-Authorization`,
 | Nothing shows up, and the log says `visionary: no environment set (set VISIONARY_ENVIRONMENT or config.environment, ...); collection is off` | The environment is missing or not a valid name (`pre prod`, a leading dash, over 63 characters) | Set `VISIONARY_ENVIRONMENT` to `production`, `stage` or your own name where the app runs, then restart it |
 | Nothing shows up, and there is no `visionary:` line at all | Collection starts on the first request; or the middleware isn't in the stack (not Rails, no `use Visionary::Middleware`) | Send a request, or call `Visionary.start` at boot. In a Rack app, add `use Visionary::Middleware` to `config.ru` |
 | `visionary: unsupported database URL scheme ...` or a `LoadError` for `pg`, `mysql2` or `sqlite3` | Wrong scheme, or the driver gem is missing | Use one of the URLs in [Choosing the database](#choosing-the-database) and add the driver to the Gemfile |
+| `visionary: batch write failed; ... visionary push: status 401: ...` | The data push key was revoked or has expired, or the URL is cut off | Create a new key in **Settings → API keys → Data push** and set its URL |
+| `visionary: the server did not take every row; ...` | The Visionary server is older than this SDK | Update the server |
 | Rows are written but the dashboard is empty | The app and the server use different databases, or the dashboard filters another service or environment | Point both at the same database. Check `VISIONARY_SERVICE`, `VISIONARY_ENVIRONMENT` and the dashboard's service filter and environment switcher |
 | Some requests are missing | `VISIONARY_LOG_PATH_PREFIX` excludes them | Clear it or widen the prefix |
 | Requests have no route, so `/users/42` and `/users/43` aren't grouped as `/users/:id` | The router isn't Rails, Sinatra or Grape | Call `Visionary.set_route` or set `c.route` |

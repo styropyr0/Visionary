@@ -34,7 +34,9 @@ shows, how to read it, and the code or settings that fill it, in your language.
 </picture>
 
 - **Server SDKs** (Go, Node, Python, Ruby, Java/Spring, .NET) write straight
-  into the database, batched in the background. They need the database URL.
+  into the database, batched in the background. A service that shouldn't reach
+  the database sends the same data to the server over HTTP instead, with a
+  `visionary://` URL.
 - **Everything else** posts to the Visionary server over HTTP with a key: the
   browser and mobile SDKs, OpenTelemetry (OTLP over HTTP, or gRPC if you turn
   it on), Prometheus remote_write, log shippers (Fluent Bit, Vector, Filebeat,
@@ -119,8 +121,9 @@ with a banner saying sign-in is not set up. Before the URL is public:
 2. **Settings → Server → Sessions:** behind HTTPS on a proxy or platform, turn
    on *Behind a trusted proxy*.
 3. **Settings → API keys:** create a **server** key if you'll use
-   OpenTelemetry, log shippers or the host agent, and a **client** key for
-   browser and mobile apps. Each key is shown once.
+   OpenTelemetry, log shippers or the host agent, a **client** key for
+   browser and mobile apps, and a **data push** key for each environment whose
+   services should not reach the database. Each key is shown once.
 
 Everything else can wait. Settings apply within about 10 seconds, without a
 restart (a few are marked *After restart*).
@@ -134,6 +137,21 @@ VISIONARY_DATABASE_URL=postgres://user:pass@host:5432/visionary   # the same dat
 VISIONARY_SERVICE=my-api                                          # any name you like
 VISIONARY_ENVIRONMENT=production                                  # or stage, dev...
 ```
+
+If the service runs on another machine or network, don't open the database to
+it. Create a **Data push** key in Settings → API keys and use the URL it gives
+you; the service then sends its data to the Visionary server over HTTP:
+
+```sh
+VISIONARY_DATABASE_URL=visionary://vis_KEY@visionary.example.com?environment=production
+VISIONARY_SERVICE=my-api
+```
+
+It works with every server SDK and needs no database driver. The SDK uses HTTPS,
+except for `localhost` (`visionary://vis_KEY@localhost:8090?environment=stage`);
+add `&tls=off` for another plain HTTP address, such as a Docker service name.
+The key can only add data, for its own environment. While the server restarts,
+rows wait in the service for up to a minute.
 
 You can leave out `VISIONARY_DATABASE_URL` if your code passes its own
 connection to the SDK. For D1, set the three `D1_*` variables instead. Then
@@ -559,6 +577,7 @@ Settings → Server → Sessions.
 |---|---|
 | read, editor, admin | Visionary's HTTP API and Grafana, with that role |
 | server | OpenTelemetry, Prometheus remote_write, log shippers, the host agent, CI |
+| push | Server SDKs sending over HTTP through a `visionary://` URL; adds data for one environment, reads none back |
 | client | Browser and mobile apps; public, so pair it with allowed web origins |
 | scim | Your identity provider |
 | location | One uptime location's runner; made in Uptime → Locations |
@@ -680,6 +699,9 @@ managed service; that needs a separate agreement with the author.
   service has no `VISIONARY_DATABASE_URL` (or `D1_*`).
 - **A connection error:** the URL is wrong or unreachable from the service. Go
   also needs the driver imported.
+- **`visionary push: status 401`:** the key in the `visionary://` URL is wrong,
+  expired or revoked. A 3xx status means the URL's host redirects; use the
+  address it redirects to.
 - **No error and no data:** the service and server use different databases.
   Check host, database name, schema and, for SQLite, the exact file path. Also
   try the 15m range with all services.
@@ -723,10 +745,10 @@ default, and most behaviour is set in the dashboard instead.
 
 | Variable | Default | When you'd set it |
 |---|---|---|
-| `VISIONARY_DATABASE_URL` | — | Always, unless your code passes its own connection or you use D1. |
+| `VISIONARY_DATABASE_URL` | — | Always, unless your code passes its own connection or you use D1. A database URL, or a `visionary://` URL to send over HTTP. |
 | `D1_ACCOUNT_ID`, `D1_DATABASE_ID`, `D1_API_TOKEN` | — | For D1. |
 | `VISIONARY_SERVICE` | none | Always; it names the service. |
-| `VISIONARY_ENVIRONMENT` | none | Always: `production`, `stage`... Without it the SDK warns once and collects nothing. |
+| `VISIONARY_ENVIRONMENT` | none | Always, unless a `visionary://` URL carries it: `production`, `stage`... Without it the SDK warns once and collects nothing. |
 | `VISIONARY_RELEASE` | the platform's commit | Your platform isn't detected, or you want a version name. |
 | `VISIONARY_INSTANCE` | hostname, or the service name in a container | Hostnames are not meaningful, or replicas should show apart. |
 | `VISIONARY_LOG_REQUESTS` | `true` | `false` to stop recording requests. |

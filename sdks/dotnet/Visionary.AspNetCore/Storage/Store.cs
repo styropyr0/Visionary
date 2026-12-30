@@ -10,7 +10,7 @@ namespace Styropyr0.Visionary;
 // Rows counts the rows a multi-row INSERT carries
 internal readonly record struct Stmt(string Sql, object?[] Args, int Rows = 1);
 
-/// <summary>Where rows go: D1 over REST, or an ADO.NET database.</summary>
+/// <summary>Where rows go: D1 over REST, an ADO.NET database, or the Visionary server over HTTP.</summary>
 internal interface IStore
 {
     VisionaryDialect Dialect { get; }

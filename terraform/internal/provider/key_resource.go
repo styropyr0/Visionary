@@ -3,6 +3,7 @@ package provider
 import (
 	"context"
 	"net/http"
+	"regexp"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
@@ -21,11 +22,14 @@ func newAPIKeyResource() resource.Resource { return &apiKeyResource{} }
 
 var _ resource.ResourceWithImportState = (*apiKeyResource)(nil)
 
+var environmentName = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,62}$`)
+
 type keyModel struct {
 	ID          types.String `tfsdk:"id"`
 	Name        types.String `tfsdk:"name"`
 	Scope       types.String `tfsdk:"scope"`
 	ExpiresDays types.Int64  `tfsdk:"expires_days"`
+	Environment types.String `tfsdk:"environment"`
 	Secret      types.String `tfsdk:"secret"`
 	Prefix      types.String `tfsdk:"prefix"`
 	CreatedAt   types.String `tfsdk:"created_at"`
@@ -33,13 +37,14 @@ type keyModel struct {
 }
 
 type apiKey struct {
-	ID        int64   `json:"id"`
-	Name      string  `json:"name"`
-	Scope     string  `json:"scope"`
-	Prefix    string  `json:"prefix"`
-	CreatedAt string  `json:"created_at"`
-	ExpiresAt *string `json:"expires_at"`
-	RevokedAt *string `json:"revoked_at"`
+	ID          int64   `json:"id"`
+	Name        string  `json:"name"`
+	Scope       string  `json:"scope"`
+	Prefix      string  `json:"prefix"`
+	Environment *string `json:"environment"`
+	CreatedAt   string  `json:"created_at"`
+	ExpiresAt   *string `json:"expires_at"`
+	RevokedAt   *string `json:"revoked_at"`
 }
 
 func (r *apiKeyResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
@@ -56,13 +61,18 @@ func (r *apiKeyResource) Schema(_ context.Context, _ resource.SchemaRequest, res
 			"id":   idAttribute(),
 			"name": schema.StringAttribute{Description: "Name.", Required: true, PlanModifiers: replace, Validators: []validator.String{stringvalidator.LengthBetween(1, 80)}},
 			"scope": schema.StringAttribute{
-				Description: "read (the HTTP API as a viewer), editor or admin (the HTTP API with that role), server (SDKs, OTLP, the host agent), client (browsers and apps), scim, or ci (runs uptime checks and reports Playwright tests only).",
+				Description: "read (the HTTP API as a viewer), editor or admin (the HTTP API with that role), server (SDKs, OTLP, the host agent), client (browsers and apps), scim, ci (runs uptime checks and reports Playwright tests only), or push (server SDKs sending over HTTP through a visionary:// URL; needs an environment).",
 				Required:    true, PlanModifiers: replace,
-				Validators: []validator.String{stringvalidator.OneOf("read", "editor", "admin", "server", "client", "scim", "ci")},
+				Validators: []validator.String{stringvalidator.OneOf("read", "editor", "admin", "server", "client", "scim", "ci", "push")},
 			},
 			"expires_days": schema.Int64Attribute{
 				Description: "Days until it expires; leave out for never.", Optional: true,
 				PlanModifiers: []planmodifier.Int64{int64planmodifier.RequiresReplace()}, Validators: []validator.Int64{int64validator.Between(1, 3650)},
+			},
+			"environment": schema.StringAttribute{
+				Description: "The environment, such as production or stage, of what the key sends. Required for push, optional for server and client, where it applies to data that names none.",
+				Optional:    true, PlanModifiers: replace,
+				Validators: []validator.String{stringvalidator.RegexMatches(environmentName, "must be 1 to 63 lowercase letters, digits, dots, dashes or underscores, starting with a letter or digit")},
 			},
 			"secret":     schema.StringAttribute{Description: "The key, vis_…. Empty for an imported key.", Computed: true, Sensitive: true, PlanModifiers: keep},
 			"prefix":     schema.StringAttribute{Description: "The visible start of the key.", Computed: true, PlanModifiers: keep},
@@ -74,6 +84,7 @@ func (r *apiKeyResource) Schema(_ context.Context, _ resource.SchemaRequest, res
 
 func (m *keyModel) fill(k apiKey) {
 	m.ID, m.Name, m.Scope, m.Prefix, m.CreatedAt = idString(k.ID), types.StringValue(k.Name), types.StringValue(k.Scope), types.StringValue(k.Prefix), types.StringValue(k.CreatedAt)
+	m.Environment = types.StringPointerValue(k.Environment)
 	m.ExpiresAt = types.StringNull()
 	if k.ExpiresAt != nil {
 		m.ExpiresAt = types.StringValue(*k.ExpiresAt)
@@ -87,6 +98,9 @@ func (r *apiKeyResource) Create(ctx context.Context, req resource.CreateRequest,
 		return
 	}
 	in := map[string]any{"name": plan.Name.ValueString(), "scope": plan.Scope.ValueString(), "expires_days": plan.ExpiresDays.ValueInt64()}
+	if e := plan.Environment.ValueString(); e != "" {
+		in["environment"] = e
+	}
 	var out struct {
 		Key    apiKey `json:"key"`
 		Secret string `json:"secret"`

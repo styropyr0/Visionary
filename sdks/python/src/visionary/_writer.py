@@ -10,6 +10,7 @@ from . import _spans
 from ._entry import Entry, clip_login, format_ts
 from ._errors import ErrorEvent
 from ._profiler import Profile
+from ._push import RETRY_FOR, retry_wait
 from ._redact import Redactor, error_fields
 from ._spans import Span
 from ._storage import PURGE_CHUNK, Backend
@@ -20,12 +21,12 @@ _STOP = object()
 D1_BATCH = 50
 SQL_BATCH = 500
 MAX_SQL_BATCH = 2000
-# Batches written at once on PostgreSQL and MySQL, SQLite and D1 take one
+# Batches written at once on PostgreSQL, MySQL and when pushing, SQLite and D1 take one
 PARALLEL_FLUSHES = 4
 
 
 class WriterStats(NamedTuple):
-    """Rows queued, written and dropped (queue full or three failed writes) since start"""
+    """Rows queued, written and dropped (queue full or failed writes) since start"""
 
     queued: int = 0
     written: int = 0
@@ -90,7 +91,8 @@ class RequestWriter:
             self._batch_size = cfg.batch_size if 0 < cfg.batch_size <= D1_BATCH else D1_BATCH
         else:
             self._batch_size = cfg.batch_size if 0 < cfg.batch_size <= MAX_SQL_BATCH else SQL_BATCH
-        self._flushers = PARALLEL_FLUSHES if dialect in ("postgres", "mysql") else 1
+        self._pushing = dialect == "push"
+        self._flushers = PARALLEL_FLUSHES if dialect in ("postgres", "mysql", "push") else 1
         self._flush_interval = cfg.flush_interval if cfg.flush_interval > 0 else 3.0
         self._queue_size = cfg.queue_size if cfg.queue_size > 0 else 5000
         self._code_field = cfg.error_code_field or "error.code"
@@ -249,7 +251,11 @@ class RequestWriter:
             return
         rows = sum(len(r) for _, r in groups)
         err: Optional[Exception] = None
-        for attempt in (1, 2, 3):
+        # Pushing retries for a minute, so a restart of the Visionary server loses nothing
+        deadline = time.monotonic() + RETRY_FOR
+        attempt = 0
+        while True:
+            attempt += 1
             self._ensure_schemas()
             try:
                 self._backend.insert_many(groups)
@@ -257,8 +263,15 @@ class RequestWriter:
                 return
             except Exception as e:
                 err = e
-            if attempt < 3:
-                time.sleep(attempt)
+            if self._pushing:
+                wait = retry_wait(err, attempt)
+                if wait is None or time.monotonic() + wait > deadline:
+                    break
+            elif attempt < 3:
+                wait = attempt
+            else:
+                break
+            time.sleep(wait)
         self._count(0, rows)
         self._logger.error("visionary: %s batch write failed; %d entries dropped: %s", self._WHAT, len(batch), err)
 

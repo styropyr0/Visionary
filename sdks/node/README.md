@@ -6,19 +6,21 @@ status, time, user, errors, database queries and outbound calls, plus CPU,
 memory and GC samples of the process.
 
 The SDK writes straight into a database (PostgreSQL, MySQL, SQLite or
-Cloudflare D1) that the Visionary server reads. Writes are batched off the
+Cloudflare D1) that the Visionary server reads, or sends its rows to the
+server [over HTTP](#pushing-over-http). Writes are batched off the
 request path, so requests are never blocked or slowed.
 
 ## Quick start
 
 About 10 minutes. You need a running Visionary server (see
-[Get started](../../Readme.md#get-started)) and its database URL.
+[Get started](../../Readme.md#get-started)) and its database URL, or a data
+push URL from it.
 
 **1. Install.** Node 18.18 or later. Add the driver for your database too:
 
 ```sh
 npm install visionary-sdk
-npm install pg              # PostgreSQL; or mysql2 for MySQL, better-sqlite3 for SQLite; nothing for D1
+npm install pg              # PostgreSQL; or mysql2 for MySQL, better-sqlite3 for SQLite; nothing for D1 or visionary://
 ```
 
 **2. Point it at the database.** Use the same database as the Visionary
@@ -29,6 +31,9 @@ VISIONARY_DATABASE_URL=postgres://user:pass@host:5432/visionary
 VISIONARY_SERVICE=my-api          # any name; tells services apart
 VISIONARY_ENVIRONMENT=production  # required: production, stage, ...
 ```
+
+If the service cannot reach the database, use a `visionary://` URL instead;
+see [Pushing over HTTP](#pushing-over-http).
 
 Without `VISIONARY_ENVIRONMENT` (or `init({ environment })`) nothing is
 collected: the SDK logs one warning and the app runs as before.
@@ -514,8 +519,8 @@ The release is `VISIONARY_RELEASE`, else the platform's commit variable
 
 ## Choosing the database
 
-The app and the Visionary server must use the same database. The SDK takes
-the first of these that is set:
+The app must write to the database the Visionary server reads, or push to that
+server. The SDK takes the first of these that is set:
 
 1. **A pool your app already has**: `init({ db })` with a `pg.Pool`, a
    `mysql2` pool (callback or promise API), a `better-sqlite3` Database or a
@@ -530,6 +535,7 @@ the first of these that is set:
 | MySQL 8 / MariaDB | `mysql://user:pass@host:3306/db` | `mysql2` |
 | SQLite | `sqlite:///var/lib/app/visionary.db`, `sqlite:///C:/data/visionary.db` on Windows, `sqlite://relative.db` | `better-sqlite3`, or none on Node 22.5+ (`node:sqlite`) |
 | Cloudflare D1 | leave it unset, or `d1://`, and set `D1_ACCOUNT_ID`, `D1_DATABASE_ID`, `D1_API_TOKEN` | none (REST API over `fetch`) |
+| None: the Visionary server over HTTP | `visionary://KEY@visionary.example.com?environment=production` | none |
 
 `d1://ACCOUNT/DATABASE` overrides the two ids; the token still comes from
 `D1_API_TOKEN`. The D1 token needs D1 edit access. SQLite works only when the
@@ -538,6 +544,24 @@ app and the server run on the same host.
 Tables are created at startup from the schema in `schema/`, in the
 background, so a slow database never delays boot; older tables gain the
 columns added since.
+
+### Pushing over HTTP
+
+With a `visionary://` URL the service sends its rows to the Visionary server,
+so the database stays closed to it. No driver is needed. Make the URL in the
+dashboard under **Settings → API keys → Data push** and set it like any other:
+
+```sh
+VISIONARY_DATABASE_URL=visionary://vis_KEY@visionary.example.com?environment=production
+```
+
+- The URL carries the environment, which wins over `VISIONARY_ENVIRONMENT`.
+- It uses `https`, or `http` for `localhost`. Add `&tls=off` for plain `http`
+  on a private network, `&tls=on` to force `https`.
+- When the server is down or busy, a batch is retried for up to a minute.
+- The server creates the tables and deletes old rows, so the retention
+  variables do nothing here.
+- Keep the URL secret: whoever has it can add rows.
 
 ## Configuration
 
@@ -584,7 +608,7 @@ Everything is optional. Options passed to `init()` win over the environment.
 | | `dbStats` | | Pool stats for the `db_*` columns (`pgPoolStats(pool)`). |
 | | `diskPath` | working directory | Filesystem reported in the disk columns. |
 | | `lookupUser` | | `(id) => ({ handle, role })`, see [the signed-in user](#the-signed-in-user). |
-| | `batchSize` | `500` | Rows per write on PostgreSQL, MySQL and SQLite (at most `2000`), sent as multi-row INSERTs; PostgreSQL and MySQL write up to 4 batches at once. D1 always takes 50. |
+| | `batchSize` | `500` | Rows per write, except on D1 (at most `2000`), sent as multi-row INSERTs; PostgreSQL, MySQL and `visionary://` write up to 4 batches at once. D1 always takes 50. |
 | | `logger` | console | Anything with `info`, `warn` and `error`. |
 
 Booleans accept `true/false/1/0/yes/no`. Old rows are normally deleted by the
@@ -627,6 +651,7 @@ truncated bodies.
 | Nothing shows up, but the SDK logs fine | The app and the server use different databases. | Point both at the same database (same host, database name and, for D1, the same database id). |
 | `... needs the pg package: npm install pg` (or mysql2, better-sqlite3) | The driver for the URL scheme is missing. | Install it, or use Node 22.5+ for SQLite. |
 | `create ... tables failed (will retry)` | The database user cannot create tables, or the database is down. | Grant `CREATE`, or check the connection. It retries on the next write. |
+| `visionary push: status 401: ...` | The data push key is wrong, expired or revoked. | Make a new one under **Settings → API keys → Data push** and replace the URL. |
 | Requests show but have no database queries | The driver is not instrumented. | Add the line from [Database queries](#database-queries). |
 | Some requests show large **Untracked** time | Redis, queue clients or CPU work are not wrapped. | Wrap them in `visionary.span(...)`. |
 | **Explain** on **Queries** stays pending forever | No running service was given an explainer for that database, or its target does not match the span's target. | Pass `explain: [visionary.explainWith(pool)]` to `init()`. If the span says `postgresql/shop` and the explainer guesses differently, pass `{ target: "postgresql/shop" }`. Check `VISIONARY_EXPLAIN` is not `false`. |

@@ -6,7 +6,6 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.Condition;
 import java.util.concurrent.locks.ReentrantLock;
@@ -20,7 +19,6 @@ final class MetricsWriter implements VisionaryWriterStats.Source {
     private static final Log log = LogFactory.getLog(MetricsWriter.class);
 
     static final int QUEUE_SIZE = 20_000;
-    private static final int ATTEMPTS = 3;
 
     private final Store store;
     private final Origin origin;
@@ -173,25 +171,20 @@ final class MetricsWriter implements VisionaryWriterStats.Source {
     }
 
     private void write(List<Object[]> rows) {
-        Exception last = null;
-        for (int attempt = 1; attempt <= ATTEMPTS; attempt++) {
-            try {
-                if (!schemaReady) {
-                    store.createSchema(Table.METRICS);
-                    schemaReady = true;
-                }
-                store.insert(Table.METRICS, rows);
-                written.addAndGet(rows.size());
-                return;
-            } catch (Exception e) {
-                last = e;
-                if (attempt < ATTEMPTS && !sleep(Duration.ofSeconds(attempt))) {
-                    break;
-                }
-            }
+        Exception last = WriterFlushes.send(store, this::ensureSchema, Map.of(Table.METRICS, rows));
+        if (last == null) {
+            written.addAndGet(rows.size());
+            return;
         }
         lost.addAndGet(rows.size());
         log.error("visionary: metrics write failed; " + rows.size() + " rows dropped: " + last);
+    }
+
+    private void ensureSchema() throws Exception {
+        if (!schemaReady) {
+            store.createSchema(Table.METRICS);
+            schemaReady = true;
+        }
     }
 
     Object[] row(Metrics.Row r) {
@@ -212,15 +205,5 @@ final class MetricsWriter implements VisionaryWriterStats.Source {
             r.max(),
             r.buckets(),
         };
-    }
-
-    private static boolean sleep(Duration d) {
-        try {
-            TimeUnit.MILLISECONDS.sleep(d.toMillis());
-            return true;
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            return false;
-        }
     }
 }

@@ -162,10 +162,10 @@ td { font-variant-numeric: tabular-nums; }
 <h2>Architecture</h2>
 <div class="figure">
   <img src="architecture.svg" alt="Visionary architecture">
-  <div class="cap">Figure 1. Server SDKs write straight to your database; everything else posts to the server with a key.</div>
+  <div class="cap">Figure 1. Server SDKs write straight to your database, or post to the server with a <code>visionary://</code> URL; everything else posts to the server with a key.</div>
 </div>
 <ul>
-  <li><b>Server SDKs</b> (Go, Node, Python, Ruby, Java/Spring, .NET) write straight into the database, batched in the background. They need the database URL.</li>
+  <li><b>Server SDKs</b> (Go, Node, Python, Ruby, Java/Spring, .NET) write straight into the database, batched in the background. They need the database URL. A service that shouldn't reach the database sends the same data to the server over HTTP instead, with a <code>visionary://</code> URL.</li>
   <li><b>Everything else</b> posts to the Visionary server over HTTP with a key: the browser and mobile SDKs, OpenTelemetry (OTLP over HTTP, or gRPC if you turn it on), Prometheus remote_write, log shippers (Fluent Bit, Vector, Filebeat, Logstash, Promtail and Alloy), syslog, the host agent and CI webhooks. They never need database credentials.</li>
   <li><b>The server</b> draws the dashboard, runs alerts, uptime checks and security detectors, and keeps its settings in the same database.</li>
 </ul>
@@ -266,6 +266,10 @@ go build -o visionary ./cmd/visionary   <span class="c"># or one binary with eve
 <pre><code>VISIONARY_DATABASE_URL=postgres://user:pass@host:5432/visionary   <span class="c"># the same database as the server</span>
 VISIONARY_SERVICE=my-api                                          <span class="c"># any name you like</span>
 VISIONARY_ENVIRONMENT=production                                  <span class="c"># or stage, dev...</span></code></pre>
+<p>If the service runs on another machine or network, don't open the database to it. Create a <b>Data push</b> key in <span class="nav">Settings → API keys</span> and use the URL it gives you; the service then sends its data to the Visionary server over HTTP:</p>
+<pre><code>VISIONARY_DATABASE_URL=visionary://vis_KEY@visionary.example.com?environment=production
+VISIONARY_SERVICE=my-api</code></pre>
+<p>It works with every server SDK and needs no database driver. The SDK uses HTTPS, except for <code>localhost</code>; add <code>&amp;tls=off</code> for another plain HTTP address, such as a Docker service name. The key can only add data, for its own environment. While the server restarts, rows wait in the service for up to a minute.</p>
 <p>Then add the middleware. Chapter 5 has the code for every language. In Go:</p>
 <pre><code>agent, err := visionary.New(visionary.FromEnv())
 if err != nil {
@@ -783,6 +787,7 @@ visionary.init({ explain: [visionary.explainWith(pool)] });         <span class=
 <tbody>
 <tr><td>read, editor, admin</td><td>Visionary's HTTP API and Grafana, with that role.</td></tr>
 <tr><td>server</td><td>OpenTelemetry, Prometheus remote_write, log shippers, the host agent.</td></tr>
+<tr><td>push</td><td>Server SDKs sending over HTTP through a <code>visionary://</code> URL; adds data for one environment.</td></tr>
 <tr><td>ci</td><td>CI results, check runs and the Playwright reporter.</td></tr>
 <tr><td>client</td><td>Browser and mobile apps; public, so pair it with allowed web origins.</td></tr>
 <tr><td>scim</td><td>Your identity provider.</td></tr>
@@ -853,6 +858,7 @@ visionary.init({ explain: [visionary.explainWith(pool)] });         <span class=
 <tr><td><code>no environment set ... collection is off</code> in the service's log</td><td>The service has no <code>VISIONARY_ENVIRONMENT</code>, or its value is not a valid name: lowercase letters, digits, dots, dashes and underscores, starting with a letter or digit.</td></tr>
 <tr><td>The host agent exits at start</td><td>It has no <code>VISIONARY_ENVIRONMENT</code>. Add it to <code>/etc/visionary-agent.env</code> and restart the service.</td></tr>
 <tr><td>Data is there but a page is empty</td><td>The environment switcher is on another environment. Choose <b>All environments</b>.</td></tr>
+<tr><td><code>visionary push: status 401</code></td><td>The key in the <code>visionary://</code> URL is wrong, expired or revoked. A 3xx status means the URL's host redirects; use the address it redirects to.</td></tr>
 <tr><td>A connection error</td><td>The URL is wrong or unreachable from the service. Go also needs the driver imported.</td></tr>
 <tr><td>No error and no data</td><td>The service and server use different databases. Check host, database name, schema and, for SQLite, the exact file path. Try the 15m range with all services.</td></tr>
 <tr><td>Browser or mobile events missing</td><td><code>401</code> is a wrong key, <code>429</code> the rate limit; check the site's origin is allowed.</td></tr>
@@ -891,9 +897,9 @@ visionary.init({ explain: [visionary.explainWith(pool)] });         <span class=
 <table>
 <thead><tr><th style="width:38%">Variable</th><th style="width:20%">Default</th><th>When you'd set it</th></tr></thead>
 <tbody>
-<tr><td><code>VISIONARY_DATABASE_URL</code></td><td>none</td><td>Always, unless your code passes its own connection or you use D1.</td></tr>
+<tr><td><code>VISIONARY_DATABASE_URL</code></td><td>none</td><td>Always, unless your code passes its own connection or you use D1. A database URL, or a <code>visionary://</code> URL to send over HTTP.</td></tr>
 <tr><td><code>VISIONARY_SERVICE</code></td><td>none</td><td>Always; it names the service.</td></tr>
-<tr><td><code>VISIONARY_ENVIRONMENT</code></td><td>none</td><td>Always: <code>production</code>, <code>stage</code>... Without it nothing is collected.</td></tr>
+<tr><td><code>VISIONARY_ENVIRONMENT</code></td><td>none</td><td>Always, unless a <code>visionary://</code> URL carries it: <code>production</code>, <code>stage</code>... Without it nothing is collected.</td></tr>
 <tr><td><code>VISIONARY_RELEASE</code></td><td>platform commit</td><td>Your platform isn't detected, or you want a version name.</td></tr>
 <tr><td><code>VISIONARY_INSTANCE</code></td><td>hostname</td><td>Hostnames are not meaningful.</td></tr>
 <tr><td><code>VISIONARY_LOG_REQUESTS</code></td><td><code>true</code></td><td><code>false</code> to stop recording requests.</td></tr>

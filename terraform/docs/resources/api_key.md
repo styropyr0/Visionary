@@ -31,10 +31,11 @@ output "checkout_sdk_key" {
 ### Required
 
 - `name` (String) Name.
-- `scope` (String) read (the HTTP API as a viewer), editor or admin (the HTTP API with that role), server (SDKs, OTLP, the host agent), client (browsers and apps), scim, or ci (runs uptime checks and reports Playwright tests only).
+- `scope` (String) read (the HTTP API as a viewer), editor or admin (the HTTP API with that role), server (SDKs, OTLP, the host agent), client (browsers and apps), scim, ci (runs uptime checks and reports Playwright tests only), or push (server SDKs sending over HTTP through a visionary:// URL; needs an environment).
 
 ### Optional
 
+- `environment` (String) The environment, such as production or stage, of what the key sends. Required for push, optional for server and client, where it applies to data that names none.
 - `expires_days` (Number) Days until it expires; leave out for never.
 
 ### Read-Only

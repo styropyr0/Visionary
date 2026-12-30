@@ -71,7 +71,7 @@ internal sealed class VisionaryAgent : IDisposable
         });
         try
         {
-            Store = store ?? StoreFactory.Create(Options);
+            Store = store ?? StoreFactory.Create(Options, Logger);
             if (Store is null)
             {
                 Logger.LogWarning("visionary: no database configured (set VISIONARY_DATABASE_URL, the D1_* variables, or VisionaryOptions.DataSource); collection is off");
@@ -83,7 +83,8 @@ internal sealed class VisionaryAgent : IDisposable
         }
         if (Store is not null)
         {
-            Environment = VisionaryOptions.NormalizeEnvironment(Options.Environment);
+            // The server files pushed rows under the URL's environment anyway
+            Environment = VisionaryOptions.NormalizeEnvironment((Store as PushStore)?.Environment ?? Options.Environment);
             if (Environment is null)
             {
                 if (store is null)

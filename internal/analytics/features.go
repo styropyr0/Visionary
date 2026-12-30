@@ -57,6 +57,7 @@ func (s *Server) featureRoutes(mux *http.ServeMux) {
 	s.uptimePlaywrightRoutes(mux)
 	s.rollupsRoutes(mux)
 	s.otlpRoutes(mux)
+	s.pushRoutes(mux)
 	s.rumRoutes(mux)
 	s.teamRoutes(mux)
 	s.hostsRoutes(mux)

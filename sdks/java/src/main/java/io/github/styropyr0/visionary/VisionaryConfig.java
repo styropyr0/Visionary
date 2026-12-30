@@ -57,6 +57,7 @@ record VisionaryConfig(
 
     static VisionaryConfig from(Environment env) {
         Reader r = new Reader(env);
+        boolean push = PushUrl.matches(r.string("VISIONARY_DATABASE_URL", ""));
         return new VisionaryConfig(
                 r.string("VISIONARY_DATABASE_URL", ""),
                 r.string("D1_ACCOUNT_ID", ""),
@@ -69,8 +70,8 @@ record VisionaryConfig(
                 r.string("VISIONARY_LOG_PATH_PREFIX", ""),
                 r.bool("VISIONARY_LOG_BODIES", true),
                 r.positiveInt("VISIONARY_LOG_MAX_BODY_BYTES", 8192),
-                // 0: off, the Visionary server applies Settings → Retention.
-                r.nonNegativeInt("VISIONARY_LOG_RETENTION_DAYS", 0),
+                // 0: off, the Visionary server applies Settings → Retention, as it always does for pushed rows.
+                push ? 0 : r.nonNegativeInt("VISIONARY_LOG_RETENTION_DAYS", 0),
                 r.list("VISIONARY_LOG_REDACT_HEADERS"),
                 r.list("VISIONARY_LOG_REDACT_FIELDS"),
                 r.list("VISIONARY_LOG_REDACT_REQUEST_FIELDS"),
@@ -78,9 +79,9 @@ record VisionaryConfig(
                 r.string("VISIONARY_LOG_ERROR_KEY_FIELD", "error.key"),
                 r.bool("VISIONARY_SYSTEM_METRICS", true),
                 r.duration("VISIONARY_SYSTEM_INTERVAL", Duration.ofSeconds(15)),
-                r.nonNegativeInt("VISIONARY_SYSTEM_RETENTION_DAYS", 0),
+                push ? 0 : r.nonNegativeInt("VISIONARY_SYSTEM_RETENTION_DAYS", 0),
                 r.string("VISIONARY_SERVICE", ""),
-                normalizeEnvironment(r.string("VISIONARY_ENVIRONMENT", "")),
+                environment(r, push),
                 release(r),
                 r.bool("VISIONARY_SPANS", true),
                 r.nonNegativeDouble("VISIONARY_SPAN_THRESHOLD_MS", 100),
@@ -100,6 +101,21 @@ record VisionaryConfig(
                 r.bool("VISIONARY_RATE_LIMIT", true),
                 // false: never report the class path's artifacts to app_packages
                 r.bool("VISIONARY_PACKAGES", true));
+    }
+
+    /** The one in a visionary:// URL wins: the server files every row under its key's environment. */
+    private static String environment(Reader r, boolean push) {
+        if (push) {
+            try {
+                String named = PushUrl.parse(r.string("VISIONARY_DATABASE_URL", "")).environment;
+                if (named != null) {
+                    return normalizeEnvironment(named);
+                }
+            } catch (IllegalArgumentException e) {
+                // reported when the store is made
+            }
+        }
+        return normalizeEnvironment(r.string("VISIONARY_ENVIRONMENT", ""));
     }
 
     /** Platform variables that carry the deployed commit, in the order SPEC.md gives. */
@@ -134,7 +150,7 @@ record VisionaryConfig(
         return ENVIRONMENT_NAME.matcher(v).matches() ? v : "";
     }
 
-    /** Whether {@code VISIONARY_ENVIRONMENT} names one; without it, collection is off. */
+    /** Whether {@code VISIONARY_ENVIRONMENT} or a visionary:// URL names one; without it, collection is off. */
     boolean environmentConfigured() {
         return !environment.isEmpty();
     }

@@ -67,6 +67,7 @@ internal sealed class TelemetryWriter : BackgroundService
         var reader = _agent.Queue.Reader;
         var batch = new List<WriteItem>(_batchSize);
         var deadline = DateTime.UtcNow + FlushInterval;
+        var inFlight = Flushes.InFlight(_agent.Store, DrainTimeout, stoppingToken);
         while (!stoppingToken.IsCancellationRequested)
         {
             var wait = deadline - DateTime.UtcNow;
@@ -91,7 +92,7 @@ internal sealed class TelemetryWriter : BackgroundService
             {
                 // Not stoppingToken: a batch in flight at shutdown still gets written.
                 var full = batch;
-                await _flushes.RunAsync(() => WriteAsync(full, CancellationToken.None)).ConfigureAwait(false);
+                await _flushes.RunAsync(() => WriteAsync(full, inFlight.Token)).ConfigureAwait(false);
                 batch = new List<WriteItem>(_batchSize);
                 deadline = DateTime.UtcNow + FlushInterval;
                 var dropped = _agent.TakeDropped();
@@ -104,7 +105,8 @@ internal sealed class TelemetryWriter : BackgroundService
 
         // Shutting down: drain what is queued, bounded by a timeout.
         await _flushes.DrainAsync().ConfigureAwait(false);
-        using var drain = new CancellationTokenSource(DrainTimeout);
+        using var drain = CancellationTokenSource.CreateLinkedTokenSource(inFlight.Token);
+        drain.CancelAfter(DrainTimeout);
         while (reader.TryRead(out var item))
         {
             batch.Add(item);
@@ -224,11 +226,12 @@ internal sealed class TelemetryWriter : BackgroundService
         {
             await EnsureSchemaAsync(ct).ConfigureAwait(false);
             var stmts = await _rows.BuildAsync(batch, ct).ConfigureAwait(false);
-            Exception? last = null;
-            for (var attempt = 1; attempt <= 3; attempt++)
+            Exception last;
+            var attempts = new Attempts(_agent.Store);
+            while (true)
             {
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                timeout.CancelAfter(TimeSpan.FromSeconds(30));
+                timeout.CancelAfter(attempts.Timeout);
                 try
                 {
                     await _agent.Store!.BatchAsync(stmts, timeout.Token).ConfigureAwait(false);
@@ -239,12 +242,13 @@ internal sealed class TelemetryWriter : BackgroundService
                 {
                     last = e;
                 }
-                if (attempt < 3)
+                if (attempts.Next(last) is not { } wait)
                 {
-                    await Task.Delay(TimeSpan.FromSeconds(attempt), ct).ConfigureAwait(false);
+                    break;
                 }
+                await Task.Delay(wait, ct).ConfigureAwait(false);
             }
-            _agent.Logger.LogError("visionary: batch write failed; {Count} entries dropped: {Error}", batch.Count, last?.Message);
+            _agent.Logger.LogError("visionary: batch write failed; {Count} entries dropped: {Error}", batch.Count, last.Message);
             _agent.Writes.Lost(Batches.RowCount(stmts));
         }
         catch (Exception e)

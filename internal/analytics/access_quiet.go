@@ -156,9 +156,18 @@ func noPage(next http.Handler) http.Handler {
 	})
 }
 
+func (s *Server) ingestReadKey(r *http.Request) bool {
+	key := otlpKey(r)
+	if s.ingestKeyValid(key, "server") {
+		return true
+	}
+	_, ok := s.lookupKey(r.Context(), key, "push")
+	return ok
+}
+
 func (s *Server) keyedOnly(w http.ResponseWriter, r *http.Request, next http.Handler) {
 	reads := r.Method == http.MethodGet || r.Method == http.MethodHead
-	if !keyedPath(r.URL.Path) || r.Method == http.MethodOptions || reads && strings.HasPrefix(r.URL.Path, "/api/ingest/") && !s.ingestKeyValid(otlpKey(r), "server") {
+	if !keyedPath(r.URL.Path) || r.Method == http.MethodOptions || reads && strings.HasPrefix(r.URL.Path, "/api/ingest/") && !s.ingestReadKey(r) {
 		hangUp(w)
 		return
 	}

@@ -30,7 +30,10 @@ public sealed class VisionaryOptions
     /// <summary>The SQL flavour of <see cref="DataSource"/> or <see cref="ConnectionFactory"/>; detected from the provider when null.</summary>
     public VisionaryDialect? Dialect { get; set; }
 
-    /// <summary>VISIONARY_DATABASE_URL: postgres://, mysql://, sqlite:///path or d1://.</summary>
+    /// <summary>
+    /// VISIONARY_DATABASE_URL: postgres://, mysql://, sqlite:///path or d1://. A visionary:// URL
+    /// (Settings → API keys → Data push) sends rows to the Visionary server over HTTP instead.
+    /// </summary>
     public string? DatabaseUrl { get; set; }
 
     /// <summary>D1_ACCOUNT_ID.</summary>

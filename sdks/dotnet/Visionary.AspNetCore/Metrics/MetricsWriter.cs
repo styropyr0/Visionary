@@ -10,6 +10,7 @@ namespace Styropyr0.Visionary;
 internal sealed class MetricsWriter : BackgroundService
 {
     private const int QueueSize = 20_000;
+    private static readonly TimeSpan DrainTimeout = TimeSpan.FromSeconds(10);
 
     private readonly VisionaryAgent _agent;
     private readonly RowBuilder _rows;
@@ -44,17 +45,19 @@ internal sealed class MetricsWriter : BackgroundService
         _meters = meters;
         var interval = _agent.Options.MetricsInterval > TimeSpan.Zero ? _agent.Options.MetricsInterval : TimeSpan.FromSeconds(15);
         using var timer = new PeriodicTimer(interval);
+        var inFlight = Flushes.InFlight(_agent.Store, DrainTimeout, stoppingToken);
         try
         {
             while (await timer.WaitForNextTickAsync(stoppingToken).ConfigureAwait(false))
             {
-                await FlushAsync(DateTime.UtcNow, CancellationToken.None).ConfigureAwait(false);
+                await FlushAsync(DateTime.UtcNow, inFlight.Token).ConfigureAwait(false);
             }
         }
         catch (OperationCanceledException)
         {
         }
-        using var drain = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        using var drain = CancellationTokenSource.CreateLinkedTokenSource(inFlight.Token);
+        drain.CancelAfter(DrainTimeout);
         await FlushAsync(DateTime.UtcNow, drain.Token).ConfigureAwait(false);
         try
         {
@@ -114,11 +117,12 @@ internal sealed class MetricsWriter : BackgroundService
 
     private async Task WriteAsync(List<Stmt> stmts, CancellationToken ct)
     {
-        Exception? last = null;
-        for (var attempt = 1; attempt <= 3; attempt++)
+        Exception last;
+        var attempts = new Attempts(_agent.Store);
+        while (true)
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            timeout.CancelAfter(TimeSpan.FromSeconds(30));
+            timeout.CancelAfter(attempts.Timeout);
             try
             {
                 await _agent.Store!.BatchAsync(stmts, timeout.Token).ConfigureAwait(false);
@@ -133,20 +137,21 @@ internal sealed class MetricsWriter : BackgroundService
                     break;
                 }
             }
-            if (attempt < 3)
+            if (attempts.Next(last) is not { } wait)
             {
-                try
-                {
-                    await Task.Delay(TimeSpan.FromSeconds(attempt), ct).ConfigureAwait(false);
-                }
-                catch (OperationCanceledException)
-                {
-                    break;
-                }
+                break;
+            }
+            try
+            {
+                await Task.Delay(wait, ct).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                break;
             }
         }
         var lost = Batches.RowCount(stmts);
-        _agent.Logger.LogError("visionary: metrics write failed; {Count} rows dropped: {Error}", lost, last?.Message);
+        _agent.Logger.LogError("visionary: metrics write failed; {Count} rows dropped: {Error}", lost, last.Message);
         _agent.Writes.Lost(lost);
     }
 }

@@ -75,13 +75,19 @@ func (o *otlpState) write(ctx context.Context, b *otlpRows) error {
 	}
 	if o.d1 != nil {
 		var stmts []d1.Statement
+		follows := map[int]bool{}
 		for _, t := range b.order {
 			for _, st := range otlpInserts(t, b.tables[t], otlpD1MaxParams, true) {
+				follows[len(stmts)] = st.follows
 				stmts = append(stmts, st.Statement)
 			}
 		}
-		for len(stmts) > 0 {
+		for at := 0; len(stmts) > 0; {
 			n := min(len(stmts), otlpD1MaxBatch)
+			if follows[at+n] {
+				n--
+			}
+			at += n
 			if err := o.d1.Batch(ctx, stmts[:n]); err != nil {
 				return err
 			}
@@ -122,12 +128,18 @@ func (o *otlpState) write(ctx context.Context, b *otlpRows) error {
 type otlpStmt struct {
 	d1.Statement
 	args []any
+	// follows marks an UPDATE of the row the statement before it inserted,
+	// so both must be in one batch.
+	follows bool
 }
 
 // otlpInserts chunks rows into multi-row INSERTs of at most maxParams params.
 // With stringParams (D1) every placeholder is NULLIF with an empty string and every value a
 // string, as the SDK contract describes.
 func otlpInserts(t *otlpTable, rows [][]any, maxParams int, stringParams bool) []otlpStmt {
+	if stringParams && len(t.cols) > maxParams {
+		return otlpWideInserts(t, rows, maxParams)
+	}
 	ph := "?"
 	if stringParams {
 		ph = "NULLIF(?, '')"
@@ -151,6 +163,26 @@ func otlpInserts(t *otlpTable, rows [][]any, maxParams int, stringParams bool) [
 		}
 		out = append(out, st)
 		rows = rows[n:]
+	}
+	return out
+}
+
+// otlpWideInserts is for D1 rows with more columns than a statement may bind:
+// the rest follow in an UPDATE of the row just inserted.
+func otlpWideInserts(t *otlpTable, rows [][]any, maxParams int) []otlpStmt {
+	head := &otlpTable{t.name, t.cols[:maxParams]}
+	var out []otlpStmt
+	for _, row := range rows {
+		out = append(out, otlpInserts(head, [][]any{row[:maxParams]}, maxParams, true)...)
+		for from := maxParams; from < len(t.cols); from += maxParams {
+			to := min(from+maxParams, len(t.cols))
+			st := otlpStmt{follows: true}
+			st.SQL = "UPDATE " + t.name + " SET " + strings.Join(t.cols[from:to], " = NULLIF(?, ''), ") + " = NULLIF(?, '') WHERE id = last_insert_rowid()"
+			for _, v := range row[from:to] {
+				st.Params = append(st.Params, otlpParam(v))
+			}
+			out = append(out, st)
+		}
 	}
 	return out
 }

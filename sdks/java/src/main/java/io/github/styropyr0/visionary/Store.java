@@ -1,5 +1,6 @@
 package io.github.styropyr0.visionary;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 
@@ -18,6 +19,16 @@ interface Store {
      * Tables are written in map order and it may be called from several threads
      */
     void insert(Map<Table, List<Object[]>> rows) throws Exception;
+
+    /** As above; a store that retries for long stops at {@code deadline}, a {@link System#nanoTime} value. */
+    default void insert(Map<Table, List<Object[]>> rows, long deadline) throws Exception {
+        insert(rows);
+    }
+
+    /** How long to wait before attempt {@code attempt + 1} of a failed batch, null to drop it: 3 attempts in total. */
+    default Duration retryDelay(Exception e, int attempt, long deadline) {
+        return attempt < 3 ? Duration.ofSeconds(attempt) : null;
+    }
 
     int D1_BATCH_SIZE = 50;
 

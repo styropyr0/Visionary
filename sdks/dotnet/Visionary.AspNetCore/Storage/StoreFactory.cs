@@ -4,6 +4,7 @@ using System.Linq;
 using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Logging;
 
 namespace Styropyr0.Visionary;
 
@@ -32,7 +33,7 @@ internal static class StoreFactory
     };
 
     /// <summary>Returns null when nothing is configured: collection is off.</summary>
-    public static IStore? Create(VisionaryOptions o)
+    public static IStore? Create(VisionaryOptions o, ILogger? logger = null)
     {
         if (o.DataSource is { } ds)
         {
@@ -49,6 +50,10 @@ internal static class StoreFactory
             return new SqlStore(ct => OpenAsync(factory(), ct), d, $"the application's connection factory ({Name(d)})");
         }
         var url = o.DatabaseUrl;
+        if (PushStore.IsUrl(url))
+        {
+            return new PushStore(url!, logger);
+        }
         if (!string.IsNullOrEmpty(url) && !url.StartsWith("d1:", StringComparison.OrdinalIgnoreCase))
         {
             return FromUrl(url);

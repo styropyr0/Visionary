@@ -1,6 +1,7 @@
 import type { DbStats } from "./system/recorder.js";
 import type { Explainer } from "./telemetry/explain.js";
 import type { Logger } from "./log.js";
+import { pushEnvironment } from "./store/push.js";
 
 /** Who made a request. Only `id` is required. */
 export interface User {
@@ -25,14 +26,16 @@ export interface Options {
   db?: unknown;
   /** The SQL flavour of `db`; detected when left out. */
   dialect?: Dialect;
-  /** postgres://, mysql://, sqlite:///abs/path.db, sqlite://relative.db or d1:// */
+  /** postgres://, mysql://, sqlite:///abs/path.db, sqlite://relative.db, d1://, or
+   * visionary:// (Settings → API keys → Data push) to send rows to the Visionary server over HTTP */
   databaseUrl?: string;
   d1?: { accountId?: string; databaseId?: string; apiToken?: string; apiBase?: string };
   /** Labels this process's rows (default: the hostname, or the service when the hostname is a container ID) */
   instance?: string;
   service?: string;
   /** Required: where this copy runs, such as production or stage (VISIONARY_ENVIRONMENT).
-   * Without a valid one nothing is collected; see `normalizeEnvironment`. */
+   * Without a valid one nothing is collected; see `normalizeEnvironment`.
+   * The one in a visionary:// URL wins. */
   environment?: string;
   /** The release; defaults to the platform's commit variable. */
   version?: string;
@@ -167,10 +170,13 @@ export function normalizeEnvironment(value: string | undefined): string {
 /** The configuration from the environment, with `opts` taking precedence. */
 export function resolveConfig(opts: Options = {}, env: Env = process.env): Config {
   const s = (key: string, def = ""): string => (env[key] ?? "").trim() || def;
+  const databaseUrl = opts.databaseUrl ?? s("VISIONARY_DATABASE_URL");
+  // The server files every row under the key's environment
+  const pushed = opts.db ? "" : pushEnvironment(databaseUrl);
   return {
     db: opts.db,
     dialect: opts.dialect ?? "",
-    databaseUrl: opts.databaseUrl ?? s("VISIONARY_DATABASE_URL"),
+    databaseUrl,
     d1: {
       accountId: opts.d1?.accountId ?? s("D1_ACCOUNT_ID"),
       databaseId: opts.d1?.databaseId ?? s("D1_DATABASE_ID"),
@@ -179,7 +185,7 @@ export function resolveConfig(opts: Options = {}, env: Env = process.env): Confi
     },
     instance: opts.instance ?? s("VISIONARY_INSTANCE"),
     service: opts.service ?? s("VISIONARY_SERVICE"),
-    environment: normalizeEnvironment(opts.environment ?? s("VISIONARY_ENVIRONMENT")),
+    environment: normalizeEnvironment(pushed || (opts.environment ?? s("VISIONARY_ENVIRONMENT"))),
 
     version: opts.version ?? releaseFromEnv(env),
     logRequests: opts.logRequests ?? parseBool(s("VISIONARY_LOG_REQUESTS"), true),

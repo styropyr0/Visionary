@@ -48,6 +48,14 @@ VISIONARY_SERVICE=orders-api   # any name; tells services apart on the dashboard
 VISIONARY_ENVIRONMENT=production   # required: production, stage, ...
 ```
 
+If the service cannot or should not reach the database, use a data push URL
+instead, from Settings → API keys → Data push. It needs no JDBC driver and
+carries the environment (see [Pushing over HTTP](#pushing-over-http)):
+
+```sh
+VISIONARY_DATABASE_URL=visionary://vis_KEY@visionary.example.com?environment=production
+```
+
 The same names also work as `-D` system properties or in
 `application.properties` (`VISIONARY_SERVICE=orders-api`; use the names
 exactly as written, not `visionary.service`).
@@ -91,11 +99,13 @@ and depend on `io.github.styropyr0:visionary-spring-boot-starter:0.1.0-SNAPSHOT`
 
 ## Databases
 
-The application and the Visionary server must point at the same database. The
-first match wins:
+The application and the Visionary server must point at the same database,
+unless rows are pushed to the server with a `visionary://` URL. The first
+match wins:
 
 | Setting | Backend | Driver dependency |
 |---|---|---|
+| `VISIONARY_DATABASE_URL=visionary://vis_KEY@host?environment=production` | the Visionary server, over HTTP | none |
 | `VISIONARY_DATABASE_URL=d1://` | Cloudflare D1, using the `D1_*` variables | none |
 | `VISIONARY_DATABASE_URL=postgres://user:pass@host:5432/db` (or `postgresql://`) | PostgreSQL | `org.postgresql:postgresql` |
 | `VISIONARY_DATABASE_URL=mysql://user:pass@host:3306/db` (or `mariadb://`) | MySQL 8+ / MariaDB | `com.mysql:mysql-connector-j` or `org.mariadb.jdbc:mariadb-java-client` |
@@ -125,6 +135,23 @@ first match wins:
   transaction of multi-row INSERTs.
 
 Old rows are deleted by the Visionary server, following Settings → Data (Retention).
+
+### Pushing over HTTP
+
+A `visionary://` URL sends rows to the Visionary server instead of a
+database. Create one in Settings → API keys → Data push and set it as
+`VISIONARY_DATABASE_URL`:
+
+- **Environment:** the one in the URL wins over `VISIONARY_ENVIRONMENT`.
+- **HTTPS** is used except for `localhost`, `127.x.x.x` and `::1`. Add
+  `&tls=off` for plain HTTP to another host, such as a Docker service
+  (`visionary://vis_KEY@visionary:8090?environment=stage&tls=off`).
+- **Server unreachable:** a failed batch is retried for up to a minute, then
+  dropped. Requests are never held up.
+- **Tables and old rows** are the server's job; the retention variables have
+  no effect.
+- **The key** can only add data and read the settings the starter follows.
+  Keep it secret all the same.
 
 ## Recipes
 
@@ -569,8 +596,9 @@ deploy.
 - **Writing:** requests, spans and errors go into one in-memory queue of 5000
   entries that never blocks; when it is full, entries are dropped and the
   count is logged. The writer flushes every batch (500 entries; 50 on D1) or
-  3 seconds, retrying a failed batch twice; on PostgreSQL and MySQL up to 4
-  batches are written at once. `Visionary.writerStats()` returns the rows
+  3 seconds, retrying a failed batch twice (for up to a minute when pushing
+  over HTTP); on PostgreSQL, MySQL and over HTTP up to 4 batches are written
+  at once. `Visionary.writerStats()` returns the rows
   queued, written and dropped, for load tests and health checks. System
   samples are written 4 at a time; while the database is unreachable, up to
   an hour of them is kept.
@@ -628,7 +656,7 @@ properties, or `application.properties` under the same names. Booleans take
 | `D1_API_BASE` | `https://api.cloudflare.com/client/v4` | Another D1 API URL (a proxy). |
 | `VISIONARY_USE_APP_DATASOURCE` | `false` | Write through the application's own `DataSource` when no URL or D1 is set. |
 | `VISIONARY_SERVICE` | none | Names the service when several share a database. |
-| `VISIONARY_ENVIRONMENT` | none, required | Where this copy runs: `production`, `stage`, ... Lowercased; letters, digits, `.`, `_` and `-`, 63 at most. Without it collection is off. |
+| `VISIONARY_ENVIRONMENT` | none, required | Where this copy runs: `production`, `stage`, ... Lowercased; letters, digits, `.`, `_` and `-`, 63 at most. Without it collection is off. A `visionary://` URL carries it. |
 | `VISIONARY_RELEASE` | the platform's commit variable | The version on deploy markers. See [Release markers](#release-markers). |
 | `VISIONARY_INSTANCE` | hostname, or the service (else `java-app`) when the hostname is a container ID | Labels this server on the System page. |
 | `VISIONARY_LOG_REQUESTS` | `true` | Log requests to `api_logs`. |
@@ -669,6 +697,8 @@ the Visionary dashboard under Settings, not in the service.
 | `visionary: no environment set ...; collection is off` | `VISIONARY_ENVIRONMENT` is unset or not a valid name. | Set it to `production`, `stage` or another name of lowercase letters, digits, `.`, `_` and `-`. |
 | `visionary: disabled: no JDBC driver for ...` | The driver for the URL is not on the classpath. | Add the driver from [Databases](#databases). |
 | `visionary: disabled: VISIONARY_USE_APP_DATASOURCE=true but the application has no single DataSource bean` | Zero or several `DataSource` beans. | Use `VISIONARY_DATABASE_URL` instead, or mark one bean `@Primary`. |
+| `visionary push: status 401: ...` | The data push key was revoked, has expired or is mistyped. | Create a new one in Settings → API keys and set its URL. |
+| `visionary: the server did not take every row` | The Visionary server is older than this starter. | Update the server. |
 | No `visionary: writing to ...` line at all | The app is not a servlet web application (WebFlux server, or no web server). | Use Spring MVC; this starter needs a servlet container. |
 | Nothing shows up, no errors | The app and the server use different databases (another file, another D1 database, another schema). | Use the exact same URL or D1 IDs in both. For SQLite, use an absolute path. |
 | Some requests are missing | `VISIONARY_LOG_PATH_PREFIX` excludes them. | Unset it, or set the prefix your routes really start with. |

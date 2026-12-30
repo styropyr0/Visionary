@@ -75,7 +75,9 @@ type Config struct {
 	Database *sql.DB
 	Dialect  Dialect
 	// DatabaseURL (postgres://, mysql://, sqlite:///path, or d1://) is opened
-	// by the SDK; see OpenURL for the drivers it needs.
+	// by the SDK; see OpenURL for the drivers it needs. A visionary:// URL
+	// (Settings → API keys → Data push) sends rows to the Visionary server
+	// over HTTP instead, and needs no driver.
 	DatabaseURL string
 	D1          D1Config
 	// Instance labels this server's rows (defaults to the hostname, or to
@@ -211,7 +213,7 @@ type SystemConfig struct {
 // FromEnv builds a Config from VISIONARY_* variables. Request logging and
 // system metrics are on by default; set them to false to opt out.
 //
-//	VISIONARY_DATABASE_URL               (postgres://, mysql://, sqlite:///path, d1://)
+//	VISIONARY_DATABASE_URL               (postgres://, mysql://, sqlite:///path, d1://, visionary://)
 //	D1_ACCOUNT_ID, D1_DATABASE_ID, D1_API_TOKEN, D1_API_BASE
 //	VISIONARY_INSTANCE                   (default: hostname; in a container named by its ID, the service or go-app)
 //	VISIONARY_LOG_REQUESTS=true|false    (default true)
@@ -229,7 +231,7 @@ type SystemConfig struct {
 //	VISIONARY_SYSTEM_RETENTION_DAYS      (default 0, off: the server applies Settings → Retention)
 //	VISIONARY_SYSTEM_GPU=true|false      (default true, GPU columns through nvidia-smi or amdgpu)
 //	VISIONARY_SERVICE                   (default: none)
-//	VISIONARY_ENVIRONMENT                (required: production, stage, ...)
+//	VISIONARY_ENVIRONMENT                (required: production, stage, ...; a visionary:// URL carries it)
 //	VISIONARY_RELEASE                    (default: RAILWAY_GIT_COMMIT_SHA, RENDER_GIT_COMMIT,
 //	                                      VERCEL_GIT_COMMIT_SHA, HEROKU_SLUG_COMMIT, SOURCE_VERSION,
 //	                                      GIT_COMMIT, GITHUB_SHA or K_REVISION; hashes cut to 12)
@@ -341,6 +343,8 @@ func openStore(cfg Config) (store, error) {
 			return nil, errUnknownDialect
 		}
 		return sqlStore{db: cfg.Database, d: cfg.Dialect}, nil
+	case isPushURL(cfg.DatabaseURL):
+		return newPushStore(cfg.DatabaseURL, cfg.Logger)
 	case cfg.DatabaseURL != "" && !strings.HasPrefix(strings.ToLower(cfg.DatabaseURL), "d1:"):
 		db, d, err := OpenURL(cfg.DatabaseURL)
 		if err != nil {
@@ -359,6 +363,9 @@ func New(cfg Config) (*Agent, error) {
 	db, err := openStore(cfg)
 	if err != nil {
 		return nil, err
+	}
+	if p, ok := db.(*pushStore); ok && p.environment != "" {
+		cfg.Environment = p.environment
 	}
 	environment, ok := NormalizeEnvironment(cfg.Environment)
 	if !ok {

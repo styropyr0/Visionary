@@ -36,6 +36,10 @@ export function optionalRequire<T = any>(name: string): T | undefined {
   }
 }
 
-export function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+/** `background` lets the process exit meanwhile. */
+export function sleep(ms: number, background = false): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, ms);
+    if (background) timer.unref();
+  });
 }

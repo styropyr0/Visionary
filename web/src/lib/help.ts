@@ -123,15 +123,20 @@ app.UseVisionary(); // first, before exception handlers, auth and routing`,
   },
   connect: {
     id: "connect",
-    title: "2. Point it at the same database",
+    title: "2. Connect it to Visionary",
     intro:
-      "Server SDKs never call this server: they write to a database, and this server reads the same one. So give the service the exact database this Visionary server uses, a name and its environment. Without `VISIONARY_ENVIRONMENT` the SDK warns once and collects nothing. A different database, schema or file means nothing shows up here. Browser and mobile apps, OpenTelemetry and the host agent are different: they post to this server over HTTPS with a key.",
+      "There are two ways, set in the same variable. **Over HTTP**: the service sends to this server and never touches the database, which suits a service on another machine or network. Make the URL in Settings → API keys → Create key → Data push. **Straight to the database**: the service writes to the exact database this server reads; a different database, schema or file means nothing shows up here. Either way give the service a name and an environment. Without an environment the SDK warns once and collects nothing.",
     any: {
       label: "Service environment",
-      note: "One of `postgres://`, `mysql://` or `sqlite:///path/to/file.db` (on Windows `sqlite:///C:/path/file.db`; SQLite only works when the service and this server share the file). For Cloudflare D1, leave the URL out and set `D1_ACCOUNT_ID`, `D1_DATABASE_ID` and `D1_API_TOKEN` to the same D1 database. In a `.env` file, comments start with `#`; a line starting with `;` stops the whole file from loading.",
-      code: `VISIONARY_DATABASE_URL=postgres://user:pass@host:5432/visionary   # the same database as this server
-VISIONARY_SERVICE=my-api                                          # any name; tells services apart
-VISIONARY_ENVIRONMENT=production                                  # required: production, stage, …`,
+      note: "Over HTTP the SDK uses HTTPS, except for `localhost`; add `&tls=off` to reach another plain HTTP address, such as a Docker service name. The key can only add data for its own environment, and rows wait up to a minute while this server restarts. For a database, use one of `postgres://`, `mysql://` or `sqlite:///path/to/file.db` (on Windows `sqlite:///C:/path/file.db`; SQLite only works when the service and this server share the file). For Cloudflare D1, leave the URL out and set `D1_ACCOUNT_ID`, `D1_DATABASE_ID` and `D1_API_TOKEN` to the same D1 database. In a `.env` file, comments start with `#`; a line starting with `;` stops the whole file from loading.",
+      code: `VISIONARY_SERVICE=my-api           # any name; tells services apart
+
+# Over HTTP, with the URL from Settings → API keys (it carries the environment)
+VISIONARY_DATABASE_URL=visionary://vis_KEY@visionary.example.com?environment=production
+
+# or straight to the database this server uses
+# VISIONARY_DATABASE_URL=postgres://user:pass@host:5432/visionary
+# VISIONARY_ENVIRONMENT=production   # required here: production, stage, …`,
     },
   },
   verify: {
@@ -140,7 +145,7 @@ VISIONARY_ENVIRONMENT=production                                  # required: pr
     intro:
       "Deploy or restart the service and send it one request. It shows up on the API overview and in Requests within a few seconds, and the service appears in the service picker. Open Performance → Slowest requests and open one: time no call accounts for shows as Untracked, which points at a database or HTTP client that still needs its hook.",
     any: {
-      note: "Nothing yet? Look at the service's log. `no database configured … collection is off` means `VISIONARY_DATABASE_URL` (or the `D1_*` variables) is not set in that process. A connection error means the URL is wrong or unreachable from there. No message and still no data: check the service writes to the same database (and schema, or SQLite file) this server reads. `visionary: queue full` means the database can't keep up; SQLite and D1 suit modest traffic, PostgreSQL and MySQL the rest.",
+      note: "Nothing yet? Look at the service's log. `no database configured … collection is off` means `VISIONARY_DATABASE_URL` (or the `D1_*` variables) is not set in that process. A connection error means the URL is wrong or unreachable from there. With a `visionary://` URL, status 401 means the key is wrong, expired or revoked. No message and still no data: check the service writes to the same database (and schema, or SQLite file) this server reads. `visionary: queue full` means the database can't keep up; SQLite and D1 suit modest traffic, PostgreSQL and MySQL the rest.",
     },
   },
   user: {
@@ -1415,7 +1420,7 @@ export const HELP: Record<Route, PageHelp> = {
       "Admins change the team's settings and see the audit log; editors change alerts and dashboards and can ask for a profile now; viewers only read. Everyone sets their own preferences.",
       "Workspaces are enforced by the server on every read, so a member can't reach another team's services by editing a link or writing SQL. Someone in several workspaces switches under the logo; data without a service name is seen only by people who see everything.",
       "Hidden pages stay reachable by their link; Settings always shows.",
-      "API keys: Read calls the HTTP API as a viewer and never changes anything; Editor and Admin call it with those roles' rights, for Terraform and scripts; Server and Client ingest send data; SCIM provisions people.",
+      "API keys: Read calls the HTTP API as a viewer and never changes anything; Editor and Admin call it with those roles' rights, for Terraform and scripts; Server and Client ingest send data; Data push gives a visionary:// URL server SDKs send through instead of the database; SCIM provisions people.",
       "Configuration exports alert rules, channels, silences, uptime checks, saved panels, dashboards, saved log searches and hidden pages as one YAML or JSON file, matched by name. Channel URLs and keys, secret headers and browser secrets stay behind. Importing shows a preview of what is created, updated or unchanged before anything is written, and never deletes.",
       "Deleting data needs a preview first and typing delete to confirm; it is recorded in the audit log and never touches settings, dashboards, alert rules or uptime checks.",
       "Time partitioning (Data, PostgreSQL only) keeps one partition per day for the busiest tables, so retention drops whole days and charts read only theirs. It pays off from a few million rows a day; converting a table with rows copies it first, so do it at a quiet hour.",

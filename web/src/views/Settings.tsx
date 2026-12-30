@@ -14,6 +14,7 @@ import {
   type AuditEntry,
   type AuditPage,
   type KeyScope,
+  pushUrl,
   type Members,
   type Role,
 } from "../lib/team";
@@ -398,7 +399,7 @@ function KeysTab() {
         ) : list.length === 0 ? (
           <div className="settings-empty">
             <KeyRound size={18} />
-            <span>No active keys. Create one for scripts (read), Terraform (editor or admin), SDKs and OTLP (server ingest) or browser and mobile apps (client ingest).</span>
+            <span>No active keys. Create one for scripts (read), Terraform (editor or admin), services sending over HTTP (data push), OTLP and host agents (server ingest) or browser and mobile apps (client ingest).</span>
           </div>
         ) : (
           <div className="table-wrap">
@@ -502,12 +503,23 @@ function CreateKey({ onClose, onCreated }: { onClose: () => void; onCreated: () 
   const [busy, setBusy] = useState(false);
   const [secret, setSecret] = useState<string | null>(null);
 
-  const ingest = scope === "server" || scope === "client";
+  const push = scope === "push";
+  const ingest = push || scope === "server" || scope === "client";
   const env = environment.trim().toLowerCase();
+
+  // A push URL replaces a database URL, and nobody expects those to stop working
+  const pickScope = (next: KeyScope) => {
+    if (next !== scope && (next === "push" || push)) setExpires(next === "push" ? "0" : "90");
+    setScope(next);
+  };
 
   const submit = async () => {
     if (!name.trim()) {
       setErr("Name the key after what will use it.");
+      return;
+    }
+    if (push && !env) {
+      setErr("Say which environment this key sends for, such as production or stage.");
       return;
     }
     if (ingest && env && !validEnvironment(env)) {
@@ -530,9 +542,10 @@ function CreateKey({ onClose, onCreated }: { onClose: () => void; onCreated: () 
   };
 
   if (secret) {
+    const shown = push ? pushUrl(secret, env, window.location) : secret;
     return (
       <Modal
-        title="Copy your new key"
+        title={push ? "Copy your data push URL" : "Copy your new key"}
         onClose={onClose}
         footer={
           <button type="button" className="btn primary" onClick={onClose}>
@@ -542,12 +555,22 @@ function CreateKey({ onClose, onCreated }: { onClose: () => void; onCreated: () 
       >
         <div className="notice">
           <AlertTriangle size={16} />
-          <span>This is the only time the key is shown. Store it somewhere safe now.</span>
+          <span>This is the only time the {push ? "URL" : "key"} is shown. Store it somewhere safe now.</span>
         </div>
         <div className="key-secret">
-          <code className="mono">{secret}</code>
-          <CopyButton text={secret} />
+          <code className="mono">{shown}</code>
+          <CopyButton text={shown} />
         </div>
+        {push && (
+          <>
+            <p className="settings-desc">
+              Set it as <code>VISIONARY_DATABASE_URL</code> in the service, next to <code>VISIONARY_SERVICE</code>. It carries the environment, so <code>VISIONARY_ENVIRONMENT</code> isn't needed.
+            </p>
+            <p className="settings-desc">
+              The host is the address you opened this page on. If the service reaches this server by another one (a public domain, a Docker service name), change it in the URL. Add <code>tls=off</code> only for a plain HTTP address on a private network: the key and the data then travel unencrypted.
+            </p>
+          </>
+        )}
         {scope === "read" && (
           <p className="settings-desc">
             Use it as <code>Authorization: Bearer {secret.slice(0, 12)}…</code> on GET requests such as <code>/api/overview/latency</code>, or POST{" "}
@@ -582,7 +605,7 @@ function CreateKey({ onClose, onCreated }: { onClose: () => void; onCreated: () 
           <span>Scope</span>
           <div className="scope-picks" role="radiogroup" aria-label="Scope">
             {(Object.keys(SCOPE_INFO) as KeyScope[]).map((s) => (
-              <button type="button" key={s} role="radio" aria-checked={scope === s} className={`scope-pick ${scope === s ? "on" : ""}`} onClick={() => setScope(s)}>
+              <button type="button" key={s} role="radio" aria-checked={scope === s} className={`scope-pick ${scope === s ? "on" : ""}`} onClick={() => pickScope(s)}>
                 <strong>{SCOPE_INFO[s].label}</strong>
                 <span>{SCOPE_INFO[s].detail}</span>
               </button>
@@ -595,9 +618,13 @@ function CreateKey({ onClose, onCreated }: { onClose: () => void; onCreated: () 
         </div>
         {ingest && (
           <label className="field">
-            <span>Environment (optional)</span>
+            <span>{push ? "Environment" : "Environment (optional)"}</span>
             <input className="input mono" value={environment} maxLength={63} onChange={(e) => setEnvironment(e.target.value)} placeholder="production" spellCheck={false} />
-            <span className="settings-desc">Data sent with this key that doesn't name its own environment is filed under this one. Use it for log shippers, syslog and OpenTelemetry senders that can't set it.</span>
+            <span className="settings-desc">
+              {push
+                ? "Everything sent with this key is filed under this environment, whatever the service says. Make one key per environment."
+                : "Data sent with this key that doesn't name its own environment is filed under this one. Use it for log shippers, syslog and OpenTelemetry senders that can't set it."}
+            </span>
           </label>
         )}
         {err && <span className="form-error">{err}</span>}

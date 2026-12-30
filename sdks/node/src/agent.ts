@@ -13,6 +13,7 @@ import { collectMetrics, configureMetrics, metricsLimit } from "./metrics.js";
 import { RateLimits } from "./ratelimit/poller.js";
 import { SkipList } from "./skip.js";
 import { openStore } from "./store/open.js";
+import { PushStore } from "./store/push.js";
 import type { Table, Value } from "./store/sql.js";
 import { insertSQL } from "./store/sql.js";
 import type { Schema, Store } from "./store/store.js";
@@ -264,13 +265,17 @@ export class Agent {
       if (this.started) {
         const deadline = Date.now() + timeoutMs;
         this.flushMetrics();
-        await Promise.all([
+        const flushed = Promise.all([
           this.writer?.close(timeoutMs),
           this.logWriter?.close(timeoutMs),
           this.metricWriter?.close(timeoutMs),
           this.recorder?.close(),
           this.rateLimits?.close(),
         ]);
+        // Requests to a server that does not answer must not outlast the timeout
+        const cut = this.store instanceof PushStore ? setTimeout(() => void this.store?.close(), timeoutMs) : undefined;
+        await flushed;
+        clearTimeout(cut);
         if (Date.now() > deadline) this.logger.warn("visionary: close took longer than its timeout");
       }
       await this.store?.close().catch(() => undefined);

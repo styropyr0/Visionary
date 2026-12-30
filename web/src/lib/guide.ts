@@ -40,7 +40,7 @@ export const GUIDE: GuideSection[] = [
     steps: [
       {
         title: "Connect a service",
-        text: "Open **Help** in the top right of any page and follow **1. Add the SDK to your service**: install the package, add its middleware, and set `VISIONARY_DATABASE_URL`, `VISIONARY_SERVICE` and `VISIONARY_ENVIRONMENT`. Browser and mobile apps post to this server instead, with a client key from **Settings → API keys**.",
+        text: "Open **Help** in the top right of any page and follow **1. Add the SDK to your service**: install the package, add its middleware, and set `VISIONARY_DATABASE_URL`, `VISIONARY_SERVICE` and `VISIONARY_ENVIRONMENT`. If the service runs somewhere that shouldn't reach the database, create a **Data push** key in **Settings → API keys** and use the `visionary://` URL it gives you as `VISIONARY_DATABASE_URL`: the service then sends to this server over HTTP. Browser and mobile apps post to this server instead, with a client key from **Settings → API keys**.",
       },
       {
         title: "Pick a time range",
@@ -90,7 +90,7 @@ export const GUIDE: GuideSection[] = [
       },
       {
         title: "Production and staging",
-        text: "Everything that sends data says which environment it runs in: server SDKs and the host agent from `VISIONARY_ENVIRONMENT` (required: without it they collect nothing), browser and mobile SDKs from the `environment` you give them, OpenTelemetry from `deployment.environment.name`. The same service can then run in `production` and `stage` without mixing. The **Environment** switcher in the sidebar picks which one every page shows, and **All environments** shows them together. Alert rules can be limited to one, so stage doesn't page anyone. Data from a source that can't name its environment takes the one set on its API key, or the default in **Settings → Server**. For a hard wall between environments (separate logins, no shared load), run a second Visionary with its own database; **Settings → Configuration** copies rules, dashboards and checks across.",
+        text: "Everything that sends data says which environment it runs in: server SDKs and the host agent from `VISIONARY_ENVIRONMENT` (required: without it they collect nothing) or from their data push URL, browser and mobile SDKs from the `environment` you give them, OpenTelemetry from `deployment.environment.name`. The same service can then run in `production` and `stage` without mixing. The **Environment** switcher in the sidebar picks which one every page shows, and **All environments** shows them together. Alert rules can be limited to one, so stage doesn't page anyone. Data from a source that can't name its environment takes the one set on its API key, or the default in **Settings → Server**. For a hard wall between environments (separate logins, no shared load), run a second Visionary with its own database; **Settings → Configuration** copies rules, dashboards and checks across.",
       },
     ],
   },

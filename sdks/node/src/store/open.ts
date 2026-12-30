@@ -3,6 +3,7 @@ import type { Logger } from "../log.js";
 import { D1Store } from "./d1.js";
 import { MysqlStore } from "./mysql.js";
 import { PostgresStore } from "./postgres.js";
+import { PushStore } from "./push.js";
 import { SqliteStore, sqlitePath } from "./sqlite.js";
 import type { Store } from "./store.js";
 
@@ -17,7 +18,7 @@ export function openStore(cfg: Config, logger: Logger): Store | undefined {
     return accountId && databaseId && apiToken ? new D1Store(accountId, databaseId, apiToken, apiBase) : undefined;
   }
   const sep = url.indexOf("://");
-  if (sep < 0) throw new Error("visionary: VISIONARY_DATABASE_URL needs a scheme (postgres://, mysql://, sqlite://, d1://)");
+  if (sep < 0) throw new Error("visionary: VISIONARY_DATABASE_URL needs a scheme (postgres://, mysql://, sqlite://, d1://, visionary://)");
   const scheme = url.slice(0, sep).split("+")[0]!.toLowerCase();
   const rest = url.slice(sep + 3);
   switch (scheme) {
@@ -30,6 +31,8 @@ export function openStore(cfg: Config, logger: Logger): Store | undefined {
     case "sqlite":
     case "sqlite3":
       return SqliteStore.open(sqlitePath(rest));
+    case "visionary":
+      return new PushStore(url, logger);
     case "d1": {
       // d1:// uses the D1_* variables; d1://ACCOUNT/DATABASE overrides the ids.
       const [account, database] = rest.split("/").filter(Boolean);

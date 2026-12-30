@@ -153,17 +153,27 @@ export interface Members {
   sign_ins?: SignIn[];
 }
 
-export type KeyScope = "read" | "editor" | "admin" | "server" | "client" | "scim" | "ci";
+export type KeyScope = "read" | "editor" | "admin" | "server" | "client" | "scim" | "ci" | "push";
 
 export const SCOPE_INFO: Record<KeyScope, { label: string; detail: string }> = {
   read: { label: "Read", detail: "Calls the HTTP API with viewer rights (GET, queries, the analyst). Send it as Authorization: Bearer <key>." },
   editor: { label: "Editor", detail: "The HTTP API with editor rights: change alert rules, channels, silences, uptime checks and dashboards, from Terraform or scripts. Keep it secret." },
   admin: { label: "Admin", detail: "The HTTP API with admin rights: everything an editor can, plus API keys and importing configuration. Keep it secret." },
-  server: { label: "Server ingest", detail: "SDKs and OTLP exporters sending from your servers. Keep it secret." },
+  server: { label: "Server ingest", detail: "OTLP exporters, log shippers and host agents sending from your servers. Keep it secret." },
+  push: { label: "Data push", detail: "Server SDKs send over HTTP instead of opening your database to them. You get a visionary:// URL to use as VISIONARY_DATABASE_URL. It can only add data, for one environment. Keep it secret." },
   client: { label: "Client ingest", detail: "Browser and mobile apps. It ships inside the app, so treat it as public: it can only send events." },
   scim: { label: "SCIM", detail: "Your identity provider adds, changes and removes people through /scim/v2 (Settings → Sign-in → Single sign-on). Keep it secret." },
   ci: { label: "CI", detail: "Pipelines run uptime checks (POST /api/uptime/runs) and report Playwright tests, and nothing else, so a leaked key cannot change your setup. Keep it secret." },
 };
+
+const LOOPBACK = /^(localhost|.*\.localhost|127(\.\d+){3}|\[::1\])$/i;
+
+/** The URL a data push key is used through. SDKs assume http for localhost and https elsewhere, so it says so when that is wrong. */
+export function pushUrl(secret: string, environment: string, at: { protocol: string; host: string; hostname: string }): string {
+  const http = at.protocol === "http:";
+  const tls = http === LOOPBACK.test(at.hostname) ? "" : http ? "&tls=off" : "&tls=on";
+  return `visionary://${secret}@${at.host}?environment=${environment}${tls}`;
+}
 
 export interface ApiKey {
   id: number;
