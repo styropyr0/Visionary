@@ -10,9 +10,11 @@
 <ellipse cx="825.0" cy="64" rx="125.0" ry="14" fill="#2a1f0e" stroke="#f5a524" stroke-width="1.5"/>
 <text x="825.0" y="106" class="b" text-anchor="middle">Your SQL database</text>
 <text x="825.0" y="128" class="m" text-anchor="middle">PostgreSQL · MySQL · SQLite · D1</text>
-<path d="M340 95 H694" stroke="#656c76" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
-<text x="517" y="84" class="t" text-anchor="middle">write rows in batches</text>
-<text x="517" y="114" class="m" text-anchor="middle">with the database URL</text>
+<path d="M340 78 H694" stroke="#656c76" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<text x="517" y="67" class="t" text-anchor="middle">straight, with the database URL</text>
+<path d="M340 112 H490 V284" stroke="#656c76" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<text x="504" y="150" class="t">or over HTTP</text>
+<text x="504" y="170" class="m">with a visionary:// URL</text>
 <rect x="30" y="176" width="320" height="336" rx="12" fill="#10151c" stroke="#3d444d" stroke-dasharray="5 5"/>
 <text x="48" y="204" class="h">EVERYTHING ELSE</text>
 <rect x="48" y="220" width="284" height="32" rx="7" fill="#151b23" stroke="#3d444d"/><text x="62" y="241" class="t">Browser and mobile SDKs</text>

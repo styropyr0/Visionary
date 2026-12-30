@@ -30,13 +30,17 @@ shows, how to read it, and the code or settings that fill it, in your language.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/architecture-dark.svg">
-  <img src="docs/architecture-light.svg" alt="Server SDKs write rows straight into your SQL database. Browser and mobile SDKs, OpenTelemetry, Prometheus, log shippers, syslog, the host agent and CI webhooks post to the Visionary server with a key. The server reads and writes the database and serves the dashboard, alerts, uptime checks, security detectors and the AI analyst." width="100%">
+  <img src="docs/architecture-light.svg" alt="Server SDKs write rows straight into your SQL database, or send them to the Visionary server over HTTP with a visionary:// URL. Browser and mobile SDKs, OpenTelemetry, Prometheus, log shippers, syslog, the host agent and CI webhooks post to the Visionary server with a key. The server reads and writes the database and serves the dashboard, alerts, uptime checks, security detectors and the AI analyst." width="100%">
 </picture>
 
-- **Server SDKs** (Go, Node, Python, Ruby, Java/Spring, .NET) write straight
-  into the database, batched in the background. A service that shouldn't reach
-  the database sends the same data to the server over HTTP instead, with a
-  `visionary://` URL.
+- **Server SDKs** (Go, Node, Python, Ruby, Java/Spring, .NET) send what they
+  record in batches, in the background, one of two ways. You pick with
+  `VISIONARY_DATABASE_URL`:
+  - **Straight into the database**, with its URL: for services on the same
+    network as the database.
+  - **To the Visionary server over HTTP**, with a `visionary://` URL from a
+    **Data push** key: for services elsewhere, so the database is never opened
+    to them. The server stores the rows, and every feature works the same.
 - **Everything else** posts to the Visionary server over HTTP with a key: the
   browser and mobile SDKs, OpenTelemetry (OTLP over HTTP, or gRPC if you turn
   it on), Prometheus remote_write, log shippers (Fluent Bit, Vector, Filebeat,

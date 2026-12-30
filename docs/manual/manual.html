@@ -165,7 +165,12 @@ td { font-variant-numeric: tabular-nums; }
   <div class="cap">Figure 1. Server SDKs write straight to your database, or post to the server with a <code>visionary://</code> URL; everything else posts to the server with a key.</div>
 </div>
 <ul>
-  <li><b>Server SDKs</b> (Go, Node, Python, Ruby, Java/Spring, .NET) write straight into the database, batched in the background. They need the database URL. A service that shouldn't reach the database sends the same data to the server over HTTP instead, with a <code>visionary://</code> URL.</li>
+  <li><b>Server SDKs</b> (Go, Node, Python, Ruby, Java/Spring, .NET) send what they record in batches, in the background, one of two ways. You pick with <code>VISIONARY_DATABASE_URL</code>:
+    <ul>
+      <li><b>Straight into the database</b>, with its URL: for services on the same network as the database.</li>
+      <li><b>To the Visionary server over HTTP</b>, with a <code>visionary://</code> URL from a <b>Data push</b> key: for services elsewhere, so the database is never opened to them. The server stores the rows, and every feature works the same.</li>
+    </ul>
+  </li>
   <li><b>Everything else</b> posts to the Visionary server over HTTP with a key: the browser and mobile SDKs, OpenTelemetry (OTLP over HTTP, or gRPC if you turn it on), Prometheus remote_write, log shippers (Fluent Bit, Vector, Filebeat, Logstash, Promtail and Alloy), syslog, the host agent and CI webhooks. They never need database credentials.</li>
   <li><b>The server</b> draws the dashboard, runs alerts, uptime checks and security detectors, and keeps its settings in the same database.</li>
 </ul>
@@ -970,7 +975,7 @@ visionary.init({ explain: [visionary.explainWith(pool)] });         <span class=
 <h1 class="appendix">C. Licence</h1>
 <p>Visionary is source-available under the Visionary Source-Available License (VSAL) v2.0. You can use, run and modify it for free for any purpose, including in a company and in production, to monitor your own applications, even ones that make money, and you can ship the SDKs inside your apps.</p>
 <p>You can't sell it, charge for access to it, or offer it to others as a hosted or managed service; that needs a separate agreement with the author. The full text is in the <code>LICENSE</code> file of the repository.</p>
-<p style="margin-top:10mm;color:#59636e;font-size:9pt">This manual describes Visionary {{VERSION}}. It is generated from <code>docs/manual/</code>; run <code>python docs/manual/build.py</code> after a release to publish the matching edition.</p>
+<p style="margin-top:10mm;color:#59636e;font-size:9pt">This manual describes Visionary {{VERSION}}.</p>
 
 <!--/BODY-->
 </body>

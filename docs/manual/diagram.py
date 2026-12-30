@@ -54,9 +54,13 @@ def build(c):
     s.append(f'<text x="{dx + dw / 2}" y="{dy + 78}" class="m" text-anchor="middle">PostgreSQL · MySQL · SQLite · D1</text>')
 
     # SDKs -> database
-    s.append(f'<path d="M340 95 H694" stroke="{c["arrow"]}" stroke-width="1.6" fill="none" marker-end="url(#a)"/>')
-    s.append(f'<text x="517" y="84" class="t" text-anchor="middle">write rows in batches</text>')
-    s.append(f'<text x="517" y="114" class="m" text-anchor="middle">with the database URL</text>')
+    s.append(f'<path d="M340 78 H694" stroke="{c["arrow"]}" stroke-width="1.6" fill="none" marker-end="url(#a)"/>')
+    s.append(f'<text x="517" y="67" class="t" text-anchor="middle">straight, with the database URL</text>')
+
+    # SDKs -> server
+    s.append(f'<path d="M340 112 H490 V284" stroke="{c["arrow"]}" stroke-width="1.6" fill="none" marker-end="url(#a)"/>')
+    s.append(f'<text x="504" y="150" class="t">or over HTTP</text>')
+    s.append(f'<text x="504" y="170" class="m">with a visionary:// URL</text>')
 
     # everything else
     s.append(f'<rect x="30" y="176" width="320" height="336" rx="12" fill="{c["group"]}" stroke="{c["line"]}" stroke-dasharray="5 5"/>')
